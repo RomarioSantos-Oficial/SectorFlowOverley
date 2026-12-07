@@ -101,6 +101,34 @@ class MapOverlayFeaturesTest(unittest.TestCase):
 
     def test_player_fill_preserves_category_color(self) -> None:
         self.assertEqual(self.widget._class_color("Hypercar").name(), "#123456")
+        self.assertEqual(self.widget._class_color("INNOVATIVE").name(), "#5a5b5d")
+        self.assertEqual(
+            self.widget._class_marker_category("Garage 56"),
+            "INV",
+        )
+        team_car = SimpleNamespace(
+            vehicle_class="UNKNOWN",
+            team_name="Hendrick Motorsport 2023 #24",
+        )
+        self.assertEqual(
+            self.widget._class_marker_category(
+                self.widget._driver_class_name(team_car)
+            ),
+            "INV",
+        )
+        self.assertEqual(
+            self.widget._vehicle_color(team_car, None).name(),
+            "#5a5b5d",
+        )
+        self.config["show_only_same_class"] = True
+        innovative_player = SimpleNamespace(vehicle_class="INNOVATIVE")
+        self.assertEqual(
+            self.widget._filter_drivers(
+                [team_car, innovative_player],
+                innovative_player,
+            ),
+            [team_car, innovative_player],
+        )
         player = SimpleNamespace(
             is_player=True,
             in_pits=False,
@@ -246,6 +274,8 @@ class MapOverlayFeaturesTest(unittest.TestCase):
 
     def test_editor_exposes_and_emits_custom_marker_settings(self) -> None:
         editor = MapEditor(self.config)
+        self.assertIn("INV", editor.class_color_buttons)
+        self.assertEqual(editor.class_color_buttons["INV"].text(), "#5a5b5d")
         emitted: list[dict] = []
         editor.config_changed.connect(emitted.append)
         editor._set("leader_marker_text", "👑")
@@ -286,10 +316,12 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             "class_leader_marker_image": "",
             "same_class_leader_marker": True,
             "class_leader_marker_texts": {
-                "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "", "GTE": ""
+                "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "", "GTE": "",
+                "INV": ""
             },
             "class_leader_marker_images": {
-                "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "", "GTE": ""
+                "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "", "GTE": "",
+                "INV": ""
             },
             "vehicle_outline_player_width": 3.0,
             "use_track_distance_positions": True,
@@ -298,6 +330,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
         for config in [defaults, *configs]:
             for key, value in expected.items():
                 self.assertEqual(config[key], value, key)
+            self.assertEqual(config["class_colors"]["INV"], "#5a5b5d")
             self.assertEqual(config["colors"]["vehicle_player"], "#FF54B8")
             self.assertEqual(config["colors"]["vehicle_player_marker"], "#FF54B8")
             self.assertEqual(config["colors"]["leader_marker_overall"], "#F5C451")

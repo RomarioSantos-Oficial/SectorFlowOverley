@@ -69,7 +69,8 @@
     "LMGT3": "#00A651",
     "LMP2": "#0072CE",
     "LMP3": "#7F3FBF",
-    "GTE": "#F58220"
+    "GTE": "#F58220",
+    "INV": "#5a5b5d"
   },
   "colors": {
     "background": "#0A0F17",
@@ -107,13 +108,15 @@
     "LMP2": "",
     "LMP3": "",
     "LMGT3": "",
-    "GTE": ""
+    "GTE": "",
+    "INV": ""
   },
   "class_leader_marker_images": {
     "HYPERCAR": "",
     "LMP2": "",
     "LMP3": "",
     "LMGT3": "",
-    "GTE": ""
+    "GTE": "",
+    "INV": ""
   }
 }

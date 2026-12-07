@@ -1707,6 +1707,10 @@ class TrackMapWidget(QWidget):
     def _class_marker_category(class_name: str) -> str:
         normalized = str(class_name or "UNKNOWN").strip().upper()
         aliases = {
+            "INV": "INV",
+            "INNOVATIVE": "INV",
+            "GARAGE 56": "INV",
+            "HENDRICK MOTORSPORT 2023 #24": "INV",
             "HYPER": "HYPERCAR",
             "HYPERCAR": "HYPERCAR",
             "LMP2": "LMP2",
@@ -1727,6 +1731,14 @@ class TrackMapWidget(QWidget):
             ),
         )
 
+    @staticmethod
+    def _driver_class_name(driver: Any) -> str:
+        vehicle_class = str(
+            getattr(driver, "vehicle_class", "UNKNOWN") or "UNKNOWN"
+        )
+        team_name = str(getattr(driver, "team_name", "") or "")
+        return f"{vehicle_class} {team_name}".strip()
+
     def _leader_marker_style(
         self,
         driver: Any,
@@ -1744,9 +1756,7 @@ class TrackMapWidget(QWidget):
                 ),
             )
 
-        vehicle_class = str(
-            getattr(driver, "vehicle_class", "UNKNOWN") or "UNKNOWN"
-        )
+        vehicle_class = self._driver_class_name(driver)
         category = self._class_marker_category(vehicle_class)
         text = str(
             self.config.get("class_leader_marker_text", "🏆") or ""
@@ -1920,16 +1930,7 @@ class TrackMapWidget(QWidget):
                 True,
             )
         ):
-            return self._class_color(
-                str(
-                    getattr(
-                        driver,
-                        "vehicle_class",
-                        "UNKNOWN",
-                    )
-                    or "UNKNOWN"
-                )
-            )
+            return self._class_color(self._driver_class_name(driver))
 
         if int(
             getattr(
@@ -1992,6 +1993,10 @@ class TrackMapWidget(QWidget):
 
         normalized = class_name.strip().upper()
         aliases = {
+            "INV": "INV",
+            "INNOVATIVE": "INV",
+            "GARAGE 56": "INV",
+            "HENDRICK MOTORSPORT 2023 #24": "INV",
             "HYPER": "HYPERCAR",
             "HYPERCAR": "HYPERCAR",
             "LMP2": "LMP2",
@@ -2016,6 +2021,11 @@ class TrackMapWidget(QWidget):
             color = QColor(
                 user_colors[category]
             )
+            self._class_color_cache[cache_key] = color
+            return QColor(color)
+
+        if category == "INV":
+            color = QColor("#5a5b5d")
             self._class_color_cache[cache_key] = color
             return QColor(color)
 
@@ -2061,20 +2071,10 @@ class TrackMapWidget(QWidget):
 
         for driver in drivers:
             if same_class_only and player is not None:
-                if str(
-                    getattr(
-                        driver,
-                        "vehicle_class",
-                        "",
-                    )
-                    or ""
-                ) != str(
-                    getattr(
-                        player,
-                        "vehicle_class",
-                        "",
-                    )
-                    or ""
+                if self._class_marker_category(
+                    self._driver_class_name(driver)
+                ) != self._class_marker_category(
+                    self._driver_class_name(player)
                 ):
                     continue
 

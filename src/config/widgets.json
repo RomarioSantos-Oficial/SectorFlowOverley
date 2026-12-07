@@ -528,7 +528,8 @@
         "LMGT3": "#00A651",
         "LMP2": "#0072CE",
         "LMP3": "#7F3FBF",
-        "GTE": "#F58220"
+        "GTE": "#F58220",
+        "INV": "#5a5b5d"
       },
       "colors": {
         "background": "#0A0F17",
@@ -567,14 +568,16 @@
         "LMP2": "",
         "LMP3": "",
         "LMGT3": "",
-        "GTE": ""
+        "GTE": "",
+        "INV": ""
       },
       "class_leader_marker_images": {
         "HYPERCAR": "",
         "LMP2": "",
         "LMP3": "",
         "LMGT3": "",
-        "GTE": ""
+        "GTE": "",
+        "INV": ""
       }
     },
     "standings": {
@@ -649,7 +652,8 @@
         "LMP2": "#1265A8",
         "LMP3": "#8548F6",
         "LMGT3": "#058B12",
-        "LMGT4": "#D98200"
+        "LMGT4": "#D98200",
+        "INV": "#5a5b5d"
       },
       "colors": {
         "background": "#090D12",
@@ -877,7 +881,8 @@
         "LMP2": "#1265A8",
         "LMP3": "#8548F6",
         "LMGT3": "#058B12",
-        "LMGT4": "#D98200"
+        "LMGT4": "#D98200",
+        "INV": "#5a5b5d"
       },
       "colors": {
         "background": "#090D12",
@@ -1639,7 +1644,8 @@
         "LMGT3": "#00A651",
         "LMP2": "#0072CE",
         "LMP3": "#7F3FBF",
-        "GTE": "#F58220"
+        "GTE": "#F58220",
+        "INV": "#5a5b5d"
       },
       "colors": {
         "background": "#0A0F17",
@@ -1678,14 +1684,16 @@
         "LMP2": "",
         "LMP3": "",
         "LMGT3": "",
-        "GTE": ""
+        "GTE": "",
+        "INV": ""
       },
       "class_leader_marker_images": {
         "HYPERCAR": "",
         "LMP2": "",
         "LMP3": "",
         "LMGT3": "",
-        "GTE": ""
+        "GTE": "",
+        "INV": ""
       }
     },
     "standings": {
@@ -1760,7 +1768,8 @@
         "LMP2": "#1265A8",
         "LMP3": "#8548F6",
         "LMGT3": "#058B12",
-        "LMGT4": "#D98200"
+        "LMGT4": "#D98200",
+        "INV": "#5a5b5d"
       },
       "colors": {
         "background": "#090D12",
@@ -1988,7 +1997,8 @@
         "LMP2": "#1265A8",
         "LMP3": "#8548F6",
         "LMGT3": "#058B12",
-        "LMGT4": "#D98200"
+        "LMGT4": "#D98200",
+        "INV": "#5a5b5d"
       },
       "colors": {
         "background": "#090D12",
@@ -2663,7 +2673,8 @@
             "LMGT3": "#00A651",
             "LMP2": "#0072CE",
             "LMP3": "#7F3FBF",
-            "GTE": "#F58220"
+            "GTE": "#F58220",
+            "INV": "#5a5b5d"
           },
           "colors": {
             "background": "#0A0F17",
@@ -2702,14 +2713,16 @@
             "LMP2": "",
             "LMP3": "",
             "LMGT3": "",
-            "GTE": ""
+            "GTE": "",
+            "INV": ""
           },
           "class_leader_marker_images": {
             "HYPERCAR": "",
             "LMP2": "",
             "LMP3": "",
             "LMGT3": "",
-            "GTE": ""
+            "GTE": "",
+            "INV": ""
           }
         },
         "standings": {
@@ -2784,7 +2797,8 @@
             "LMP2": "#1265A8",
             "LMP3": "#8548F6",
             "LMGT3": "#058B12",
-            "LMGT4": "#D98200"
+            "LMGT4": "#D98200",
+            "INV": "#5a5b5d"
           },
           "colors": {
             "background": "#090D12",
@@ -3012,7 +3026,8 @@
             "LMP2": "#1265A8",
             "LMP3": "#8548F6",
             "LMGT3": "#058B12",
-            "LMGT4": "#D98200"
+            "LMGT4": "#D98200",
+            "INV": "#5a5b5d"
           },
           "colors": {
             "background": "#090D12",
@@ -3687,7 +3702,8 @@
             "LMGT3": "#00A651",
             "LMP2": "#0072CE",
             "LMP3": "#7F3FBF",
-            "GTE": "#F58220"
+            "GTE": "#F58220",
+            "INV": "#5a5b5d"
           },
           "colors": {
             "background": "#0A0F17",
@@ -3726,14 +3742,16 @@
             "LMP2": "",
             "LMP3": "",
             "LMGT3": "",
-            "GTE": ""
+            "GTE": "",
+            "INV": ""
           },
           "class_leader_marker_images": {
             "HYPERCAR": "",
             "LMP2": "",
             "LMP3": "",
             "LMGT3": "",
-            "GTE": ""
+            "GTE": "",
+            "INV": ""
           }
         },
         "standings": {
@@ -3808,7 +3826,8 @@
             "LMP2": "#1265A8",
             "LMP3": "#8548F6",
             "LMGT3": "#058B12",
-            "LMGT4": "#D98200"
+            "LMGT4": "#D98200",
+            "INV": "#5a5b5d"
           },
           "colors": {
             "background": "#090D12",
@@ -4036,7 +4055,8 @@
             "LMP2": "#1265A8",
             "LMP3": "#8548F6",
             "LMGT3": "#058B12",
-            "LMGT4": "#D98200"
+            "LMGT4": "#D98200",
+            "INV": "#5a5b5d"
           },
           "colors": {
             "background": "#090D12",
