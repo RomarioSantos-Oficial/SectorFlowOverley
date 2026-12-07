@@ -120,7 +120,8 @@ BRANDS = {
     "ad25": "Adess", "adess": "Adess", "d09": "Duqueine",
     "jsp325": "Ligier", "g61": "Ginetta",
     "vandervell": "Vanwall", "vanwall": "Vanwall",
-    "sgc_007": "Glickenhaus", "chevrolet": "Corvette",
+    "sgc_007": "Glickenhaus", "camaro": "Chevrolet",
+    "chevrolet": "Corvette",
 }
 
 BADGE_IMAGE_ALIASES = {

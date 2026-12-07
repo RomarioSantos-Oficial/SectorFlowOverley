@@ -83,7 +83,7 @@ class StandingsEditor(QDialog):
         text.setWordWrap(True)
         form.addRow(text)
         maximum_categories = QSpinBox()
-        maximum_categories.setRange(1, 5)
+        maximum_categories.setRange(1, 10)
         maximum_categories.setValue(
             int(self.config.get("maximum_categories", 3))
         )

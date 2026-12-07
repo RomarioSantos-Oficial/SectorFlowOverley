@@ -29,6 +29,7 @@ class StandingsAssetsTests(unittest.TestCase):
             "Ginetta_G61Evo_2025": "Ginetta",
             "Vandervell_680_2023": "Vanwall",
             "SGC_007_2023": "Glickenhaus",
+            "NASCAR Garage 56 Chevrolet Camaro ZL1": "Chevrolet",
         }
         for vehicle, brand in expected.items():
             with self.subTest(vehicle=vehicle):

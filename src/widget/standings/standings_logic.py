@@ -42,6 +42,11 @@ CLASS_RULES = (
     ("GTE", ("gte",), "#F58220"),
     ("LMGT3", ("lmgt3", "gt3"), "#058B12"),
     ("LMGT4", ("lmgt4", "gt4"), "#D98200"),
+    (
+        "INV",
+        ("innovative", "garage 56", "garage56", "hendrick motorsport 2023 #24"),
+        "#5a5b5d",
+    ),
 )
 
 
@@ -252,7 +257,7 @@ class StandingsLogic:
                 _live_scoring_value(item, "position", 9999) or 9999
             ),
         )
-        class_positions = self._class_positions(drivers)
+        class_positions = self._class_positions(drivers, metadata)
         rows = [
             self._row_from_driver(
                 driver,
@@ -1002,6 +1007,10 @@ class StandingsLogic:
             change = self._start_overall[slot_id] - overall
         name = str(getattr(driver, "driver_name", "") or "")
         extra = metadata.get(normalize_identity(name), DriverMetadata(driver_name=name))
+        team_name = (
+            extra.team_name
+            or str(getattr(driver, "team_name", "") or "")
+        )
         vehicle_name = extra.vehicle_name or str(getattr(driver, "vehicle_name", "") or "")
         vehicle_filename = str(getattr(driver, "vehicle_filename", "") or "")
         catalog_entry = vehicle_catalog.get(
@@ -1009,7 +1018,9 @@ class StandingsLogic:
             {},
         )
         class_name = str(getattr(driver, "vehicle_class", "") or "UNKNOWN")
-        class_key, display_name, _ = canonical_class(class_name, self.config)
+        class_key, display_name, _ = canonical_class(
+            f"{class_name} {team_name}", self.config
+        )
         is_player = bool(getattr(driver, "is_player", False))
         current_lap_invalidated = bool(
             getattr(driver, "current_lap_invalidated", False)
@@ -1223,10 +1234,7 @@ class StandingsLogic:
             class_position=class_position,
             position_change=change,
             driver_name=name,
-            team_name=(
-                extra.team_name
-                or str(getattr(driver, "team_name", "") or "")
-            ),
+            team_name=team_name,
             vehicle_name=vehicle_name,
             vehicle_model=vehicle_model,
             class_name=display_name,
@@ -1463,7 +1471,7 @@ class StandingsLogic:
                 ordered.append(player_item)
         maximum_classes = max(
             1,
-            min(5, int(self.config.get("maximum_categories", 3))),
+            min(10, int(self.config.get("maximum_categories", 3))),
         )
         if len(ordered) > maximum_classes:
             selected = ordered[:maximum_classes]
@@ -1614,11 +1622,26 @@ class StandingsLogic:
         return rows[:limit]
 
     @staticmethod
-    def _class_positions(drivers: list[Any]) -> dict[int, int]:
+    def _class_positions(
+        drivers: list[Any],
+        metadata: dict[str, DriverMetadata],
+    ) -> dict[int, int]:
         counters: dict[str, int] = {}
         result: dict[int, int] = {}
         for driver in drivers:
-            key, _, _ = canonical_class(str(getattr(driver, "vehicle_class", "") or "UNKNOWN"), {})
+            name = str(getattr(driver, "driver_name", "") or "")
+            extra = metadata.get(
+                normalize_identity(name),
+                DriverMetadata(driver_name=name),
+            )
+            team_name = (
+                extra.team_name
+                or str(getattr(driver, "team_name", "") or "")
+            )
+            class_name = str(getattr(driver, "vehicle_class", "") or "UNKNOWN")
+            key, _, _ = canonical_class(
+                f"{class_name} {team_name}", {}
+            )
             counters[key] = counters.get(key, 0) + 1
             result[int(getattr(driver, "slot_id", 0) or 0)] = counters[key]
         return result
@@ -1823,7 +1846,8 @@ def canonical_class(value: str, config: dict[str, Any]) -> tuple[str, str, str]:
     custom = config.get("class_colors", {}) if isinstance(config, dict) else {}
     for key, keywords, default_color in CLASS_RULES:
         if any(keyword in lower for keyword in keywords) or lower == key.casefold():
-            return key, key, str(custom.get(key, default_color))
+            display_name = "Garage 56" if key == "INV" else key
+            return key, display_name, str(custom.get(key, default_color))
     cleaned = re.sub(r"[^A-Za-z0-9]", "", str(value or "UNKNOWN")).upper()[:12] or "UNKNOWN"
     return cleaned, cleaned, str(custom.get(cleaned, "#1D5C91"))
 
