@@ -1078,6 +1078,8 @@ class OverlayManager(QObject):
         self._last_widget_update.clear()
         for widget_id, widget in self.widgets.items():
             config = self.config_data.get("widgets", {}).get(widget_id, {})
+            if hasattr(widget, "set_session_active"):
+                widget.set_session_active(self.session_active)
             is_enabled = bool(config.get("enabled", False))
             is_url_source = bool(widget.property("sectorflow_url_source"))
             if is_enabled and not is_url_source and (
