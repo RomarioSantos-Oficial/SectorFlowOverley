@@ -182,9 +182,11 @@ class UrlEditor(QDialog):
 
     def _base_urls(self) -> list[str]:
         port = int(self.config.get("port", 8765))
-        return [f"http://sectorflow.local:{port}"] + [
-            f"http://{host}:{port}" for host in self._network_hosts()
-        ]
+        bases = [f"http://{host}:{port}" for host in self._network_hosts()]
+        mdns_url = f"http://sectorflow.local:{port}"
+        if mdns_url not in bases:
+            bases.append(mdns_url)
+        return bases
 
     def _refresh_links(self) -> None:
         bases = self._base_urls()
