@@ -53,7 +53,7 @@ a = Analysis(
         'PySide6.QtWebChannel',
         'PySide6.QtMultimedia',
         'PySide6.QtMultimediaWidgets',
-        'PySide6.QtWidgets',
+        'zeroconf',
         # Módulos internos do projeto
         'src',
         'src.telemetry',

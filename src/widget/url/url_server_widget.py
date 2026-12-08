@@ -13,6 +13,12 @@ from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPoint, QTimer, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+try:
+    from zeroconf import ServiceInfo, Zeroconf
+except ImportError:  # Permite executar o código-fonte sem a dependência opcional.
+    ServiceInfo = None
+    Zeroconf = None
+
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
@@ -38,6 +44,8 @@ class UrlServerWidget(QWidget):
         self._output_requested = False
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
+        self._mdns: Any | None = None
+        self._mdns_info: Any | None = None
         self.last_error = ""; self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         self._timer = QTimer(self); self._timer.timeout.connect(self.capture_frames)
         self.update_config(config)
@@ -154,11 +162,48 @@ class UrlServerWidget(QWidget):
         try:
             self._server = _Server((host, port), Handler); self.last_error = ""
             self._thread = threading.Thread(target=self._server.serve_forever, name="SectorFlow-URL", daemon=True); self._thread.start()
+            self._start_mdns(port)
         except OSError as exc:
             self.last_error = str(exc); self._server = None
 
+    def _start_mdns(self, port: int) -> None:
+        if Zeroconf is None or ServiceInfo is None:
+            return
+        try:
+            addresses = [
+                socket.inet_aton(host)
+                for host in self._network_ipv4_addresses()
+            ]
+            if not addresses:
+                return
+            info = ServiceInfo(
+                "_http._tcp.local.",
+                "SectorFlow._http._tcp.local.",
+                addresses=addresses,
+                port=port,
+                properties={"path": "/", "app": "SectorFlow"},
+                server="sectorflow.local.",
+            )
+            mdns = Zeroconf()
+            mdns.register_service(info, allow_name_change=False)
+            self._mdns = mdns
+            self._mdns_info = info
+        except Exception:
+            self._mdns = None
+            self._mdns_info = None
+
     def stop_server(self) -> None:
         self._timer.stop()
+        mdns, mdns_info = self._mdns, self._mdns_info
+        self._mdns = None
+        self._mdns_info = None
+        if mdns is not None:
+            try:
+                if mdns_info is not None:
+                    mdns.unregister_service(mdns_info)
+                mdns.close()
+            except Exception:
+                pass
         server, self._server = self._server, None
         thread, self._thread = self._thread, None
         if server is not None:
@@ -195,17 +240,30 @@ class UrlServerWidget(QWidget):
 
     def local_addresses(self) -> list[str]:
         port = int(self.config.get("port", 8765))
-        values = {f"http://127.0.0.1:{port}"}
+        values = [f"http://sectorflow.local:{port}"]
+        addresses = self._network_ipv4_addresses()
+        values.extend(f"http://{address}:{port}" for address in addresses)
+        values.append(f"http://127.0.0.1:{port}")
+        return values
+
+    @staticmethod
+    def _network_ipv4_addresses() -> list[str]:
+        addresses: list[str] = []
+
+        def add(address: str) -> None:
+            if address and not address.startswith("127.") and address not in addresses:
+                addresses.append(address)
+
         try:
-            addresses = {
-                str(info[4][0])
-                for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-            }
-            addresses.update(socket.gethostbyname_ex(socket.gethostname())[2])
-            values.update(
-                f"http://{address}:{port}"
-                for address in addresses
-                if address and not address.startswith("127.")
-            )
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(("8.8.8.8", 80))
+                add(str(probe.getsockname()[0]))
+        except OSError:
+            pass
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                add(str(info[4][0]))
+            for address in socket.gethostbyname_ex(socket.gethostname())[2]:
+                add(address)
         except OSError: pass
-        return sorted(values)
+        return addresses
