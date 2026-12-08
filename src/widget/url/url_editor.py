@@ -177,7 +177,7 @@ class UrlEditor(QDialog):
         except OSError:
             pass
         if not hosts:
-            hosts.add("127.0.0.1")
+            hosts.append("127.0.0.1")
         return sorted(hosts)
 
     def _base_urls(self) -> list[str]:
