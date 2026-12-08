@@ -381,9 +381,10 @@ class RadarWidget(QWidget):
         is_blue_radar: bool,
         is_blue_context: bool,
     ) -> bool:
-        return order > 0 and (
-            is_blue_radar or is_blue_context or order != 1
-        )
+        # O radar amarelo mostra somente a posição dos carros na pista, sem
+        # os números de ordem. A identificação numérica permanece disponível
+        # apenas no radar dedicado da bandeira azul.
+        return is_blue_radar and order > 0
 
     @staticmethod
     def _draw_order_badge(
