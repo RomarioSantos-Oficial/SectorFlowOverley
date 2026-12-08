@@ -460,7 +460,9 @@ class FlagsWidget(QWidget):
         self.blue_ativa = False
         self.green_ativa = False
         self.widget_visivel = False
-        self._session_active = True
+        # O OverlayManager inicia fora de uma sessão; o widget só pode voltar
+        # a abrir quando receber explicitamente set_session_active(True).
+        self._session_active = False
         self.tempo_ultima_ativacao = 0.0
         self.ultimo_timestamp = 0
 
@@ -1418,6 +1420,11 @@ class FlagsWidget(QWidget):
         self,
     ) -> None:
         agora = time.time()
+        if not bool(self.config.get("enabled", False)):
+            if self.isVisible():
+                self.hide()
+            self.widget_visivel = False
+            return
         alguma_ativa = (
             self.yellow_ativa
             or self.blue_ativa
@@ -1472,12 +1479,8 @@ class FlagsWidget(QWidget):
         )
 
         if (
-            self.widget_visivel
-            and (
-                agora
-                - self.tempo_ultima_ativacao
-            )
-            >= duracao
+            not self.widget_visivel
+            or agora - self.tempo_ultima_ativacao >= duracao
         ):
             self.hide()
             self.widget_visivel = False
@@ -1495,6 +1498,12 @@ class FlagsWidget(QWidget):
                 Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                 self.edit_mode,
             )
+
+        if not bool(self.config.get("enabled", False)):
+            self.hide()
+            self.widget_visivel = False
+            self.update()
+            return
 
         if self.edit_mode:
             # Exibe uma bandeira amarela de exemplo para facilitar o
