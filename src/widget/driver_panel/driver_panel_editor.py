@@ -422,6 +422,7 @@ class DriverPanelEditor(QDialog):
         speed_position = QComboBox()
         speed_position.addItem("Dentro do círculo", "inside")
         speed_position.addItem("Ao lado da marcha", "beside_gear")
+        speed_position.addItem("Abaixo da marcha", "below_gear")
         speed_position.setCurrentIndex(max(0, speed_position.findData(str(self.config.get("speed_position", "inside")))))
         speed_position.currentIndexChanged.connect(
             lambda _index: self._set_root("speed_position", speed_position.currentData())

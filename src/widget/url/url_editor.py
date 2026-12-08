@@ -29,6 +29,11 @@ AVAILABLE = tuple(
     definition.widget_id for definition in WIDGET_DEFINITIONS
     if definition.implemented and definition.widget_id != "url"
 )
+WIDGET_LABELS = {
+    definition.widget_id: definition.title
+    for definition in WIDGET_DEFINITIONS
+    if definition.implemented and definition.widget_id != "url"
+}
 
 
 class UrlEditor(QDialog):
@@ -104,7 +109,7 @@ class UrlEditor(QDialog):
             box = QCheckBox("Compartilhar")
             box.setChecked(key in chosen)
             box.toggled.connect(lambda value, current=key: self._toggle(current, value))
-            widgets_form.addRow(key.replace("_", " ").title() + ":", box)
+            widgets_form.addRow(WIDGET_LABELS.get(key, key.replace("_", " ").title()) + ":", box)
             url_line = QLineEdit()
             url_line.setReadOnly(True)
             copy_button = QPushButton("Copiar")
