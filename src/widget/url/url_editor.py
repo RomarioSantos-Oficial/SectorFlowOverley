@@ -6,8 +6,19 @@ from typing import Any
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QFormLayout, QGroupBox, QHBoxLayout,
-    QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget, QTabWidget,
+    QApplication,
+    QCheckBox,
+    QDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+    QTabWidget,
 )
 
 from src.ui.widget_registry import WIDGET_DEFINITIONS
@@ -28,21 +39,26 @@ class UrlEditor(QDialog):
         super().__init__(parent)
         self.config = deepcopy(config)
         self.url_rows: dict[str, tuple[QLineEdit, QPushButton]] = {}
-        self.setWindowTitle("Editar servidor URL")
-        self.resize(820, 700)
+        self.dashboard_line: QLineEdit | None = None
+        self.dashboard_copy: QPushButton | None = None
+        self.setWindowTitle("Compartilhamento de widgets na rede")
+        self.resize(860, 720)
         root = QVBoxLayout(self)
         tabs = QTabWidget()
         root.addWidget(tabs, 1)
 
-        connection_page = add_editor_tab(tabs, "Conexão")
+        connection_page = add_editor_tab(tabs, "Rede local")
         connection_page.addWidget(QLabel(
-            "Configure o servidor que publica os overlays. Cada widget possui "
-            "um endereço próprio para usar como fonte de navegador no OBS."
+            "Este servidor compartilha os overlays com celulares e computadores "
+            "conectados à mesma rede Wi-Fi ou por cabo. Abra o link do painel no "
+            "outro dispositivo para escolher um widget."
         ))
-        connection = QGroupBox("Servidor")
+        connection = QGroupBox("Servidor de compartilhamento")
         form = QFormLayout(connection)
         host = QLineEdit(str(self.config.get("bind_host", "0.0.0.0")))
-        host.editingFinished.connect(lambda: self._set("bind_host", host.text().strip() or "0.0.0.0"))
+        host.editingFinished.connect(
+            lambda: self._set("bind_host", host.text().strip() or "0.0.0.0")
+        )
         form.addRow("Endereço de escuta:", host)
         port = QSpinBox()
         port.setRange(1024, 65535)
@@ -55,31 +71,52 @@ class UrlEditor(QDialog):
         fps.valueChanged.connect(lambda value: self._set("fps", value))
         form.addRow("Atualizações por segundo:", fps)
         connection_page.addWidget(connection)
+
+        links = QGroupBox("Link para outros dispositivos")
+        links_form = QFormLayout(links)
+        self.dashboard_line = QLineEdit()
+        self.dashboard_line.setReadOnly(True)
+        self.dashboard_copy = QPushButton("Copiar")
+        self.dashboard_copy.clicked.connect(self._copy_dashboard_url)
+        dashboard_row = QWidget()
+        dashboard_layout = QHBoxLayout(dashboard_row)
+        dashboard_layout.setContentsMargins(0, 0, 0, 0)
+        dashboard_layout.addWidget(self.dashboard_line, 1)
+        dashboard_layout.addWidget(self.dashboard_copy)
+        links_form.addRow("Painel compartilhado:", dashboard_row)
+        connection_page.addWidget(links)
+        connection_page.addWidget(QLabel(
+            "Se o link não abrir, confira se os dispositivos estão na mesma rede, "
+            "se o firewall do Windows permitiu o SectorFlow e se a rede não está "
+            "com isolamento de clientes ativado."
+        ))
         connection_page.addStretch(1)
 
-        widgets_page = add_editor_tab(tabs, "Widgets publicados")
+        widgets_page = add_editor_tab(tabs, "Widgets compartilhados")
         widgets_page.addWidget(QLabel(
-            "Ative somente os widgets que deseja disponibilizar. Copie a URL "
-            "correspondente para adicioná-la ao OBS."
+            "Ative os widgets que deseja compartilhar. Cada link pode ser aberto "
+            "separadamente no celular, em outro PC ou como fonte de navegador no OBS."
         ))
         group = QGroupBox("Publicação individual")
         widgets_form = QFormLayout(group)
         chosen = set(self.config.get("published_widgets", []))
         for key in AVAILABLE:
-            box = QCheckBox("Publicar")
+            box = QCheckBox("Compartilhar")
             box.setChecked(key in chosen)
             box.toggled.connect(lambda value, current=key: self._toggle(current, value))
             widgets_form.addRow(key.replace("_", " ").title() + ":", box)
             url_line = QLineEdit()
             url_line.setReadOnly(True)
             copy_button = QPushButton("Copiar")
-            copy_button.clicked.connect(lambda _checked=False, current=key: self._copy_url(current))
+            copy_button.clicked.connect(
+                lambda _checked=False, current=key: self._copy_url(current)
+            )
             row = QWidget()
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(0, 0, 0, 6)
             row_layout.addWidget(url_line, 1)
             row_layout.addWidget(copy_button)
-            widgets_form.addRow("Endereço:", row)
+            widgets_form.addRow("Link:", row)
             self.url_rows[key] = (url_line, copy_button)
         widgets_page.addWidget(group)
         widgets_page.addStretch(1)
@@ -106,23 +143,51 @@ class UrlEditor(QDialog):
             selected.append(key)
         self._set("published_widgets", selected)
 
-    def _network_ip(self) -> str:
+    def _network_hosts(self) -> list[str]:
+        hosts: set[str] = set()
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                address = str(info[4][0])
+                if address and not address.startswith("127."):
+                    hosts.add(address)
+        except OSError:
+            pass
         try:
             addresses = socket.gethostbyname_ex(socket.gethostname())[2]
-            return next((value for value in addresses if not value.startswith("127.")), "127.0.0.1")
+            hosts.update(value for value in addresses if not value.startswith("127."))
         except OSError:
-            return "127.0.0.1"
+            pass
+        if not hosts:
+            hosts.add("127.0.0.1")
+        return sorted(hosts)
+
+    def _base_urls(self) -> list[str]:
+        port = int(self.config.get("port", 8765))
+        return [f"http://{host}:{port}" for host in self._network_hosts()]
 
     def _refresh_links(self) -> None:
-        host = self._network_ip()
-        port = int(self.config.get("port", 8765))
+        bases = self._base_urls()
+        primary = bases[0]
+        if self.dashboard_line is not None:
+            self.dashboard_line.setText(primary + "/")
+            self.dashboard_line.setToolTip("Links alternativos: " + ", ".join(bases[1:]))
         selected = set(self.config.get("published_widgets", []))
         for key, (line, button) in self.url_rows.items():
-            line.setText(f"http://{host}:{port}/widget/{key}")
+            line.setText(f"{primary}/widget/{key}")
             active = key in selected
             line.setEnabled(active)
             button.setEnabled(active)
-            line.setToolTip(tr("URL ativa para OBS") if active else tr("Ative Publicar para liberar esta URL"))
+            line.setToolTip(
+                tr("URL ativa para OBS") if active
+                else tr("Ative Publicar para liberar esta URL")
+            )
+
+    def _copy_dashboard_url(self) -> None:
+        if self.dashboard_line is None:
+            return
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(self.dashboard_line.text())
 
     def _copy_url(self, key: str) -> None:
         line, _button = self.url_rows[key]
