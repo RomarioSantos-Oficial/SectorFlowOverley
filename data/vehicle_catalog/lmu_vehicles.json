@@ -3388,5 +3388,80 @@
     "manufacturer": "Ferrari",
     "model": "WEC 2026, GT3, Ferrari 296 LMGT3 Evo",
     "description": "Vista AF Corse 2026 #54:LM"
+  },
+  "elms202626elms26": {
+    "manufacturer": "Oreca",
+    "model": "ELMS 2026, LMP2_ELMS, Oreca 07",
+    "description": "ELMS 2026 #26:ELMS26"
+  },
+  "genesismagmaracing202617wec2": {
+    "manufacturer": "Genesis",
+    "model": "WEC 2026, Hypercar, Genesis GMR-001",
+    "description": "Genesis Magma Racing 2026 #17:WEC2"
+  },
+  "genesismagmaracing202619wec2": {
+    "manufacturer": "Genesis",
+    "model": "WEC 2026, Hypercar, Genesis GMR-001",
+    "description": "Genesis Magma Racing 2026 #19:WEC2"
+  },
+  "hendrickmotorsport202324alt": {
+    "manufacturer": "Chevrolet",
+    "model": "WEC 2023, Innovative, Chevrolet Camaro ZL1",
+    "description": "Hendrick Motorsport 2023 #24:ALT"
+  },
+  "hendrickmotorsport202324grg": {
+    "manufacturer": "Chevrolet",
+    "model": "WEC 2023, Innovative, Chevrolet Camaro ZL1",
+    "description": "Hendrick Motorsport 2023 #24:GRG"
+  },
+  "hendrickmotorsport202324lm": {
+    "manufacturer": "Chevrolet",
+    "model": "WEC 2023, Innovative, Chevrolet Camaro ZL1",
+    "description": "Hendrick Motorsport 2023 #24:LM"
+  },
+  "jmwmotorsport202466lm": {
+    "manufacturer": "Ferrari",
+    "model": "WEC 2024, GT3, Ferrari 296 LMGT3",
+    "description": "JMW Motorsport 2024 #66:LM"
+  },
+  "teamwrt202632bra": {
+    "manufacturer": "BMW",
+    "model": "WEC 2026, GT3, BMW M4 LMGT3",
+    "description": "Team WRT 2026 #32:BRA"
+  },
+  "teamwrt202632ita": {
+    "manufacturer": "BMW",
+    "model": "WEC 2026, GT3, BMW M4 LMGT3",
+    "description": "Team WRT 2026 #32:ITA"
+  },
+  "teamwrt202669bra": {
+    "manufacturer": "BMW",
+    "model": "WEC 2026, GT3, BMW M4 LMGT3",
+    "description": "Team WRT 2026 #69:BRA"
+  },
+  "teamwrt202669imola": {
+    "manufacturer": "BMW",
+    "model": "WEC 2026, GT3, BMW M4 LMGT3",
+    "description": "Team WRT 2026 #69:Imola"
+  },
+  "teamwrt202669ita": {
+    "manufacturer": "BMW",
+    "model": "WEC 2026, GT3, BMW M4 LMGT3",
+    "description": "Team WRT 2026 #69:ITA"
+  },
+  "teamwrt202669jpn": {
+    "manufacturer": "BMW",
+    "model": "WEC 2026, GT3, BMW M4 LMGT3",
+    "description": "Team WRT 2026 #69:JPN"
+  },
+  "teamwrt202669spn": {
+    "manufacturer": "BMW",
+    "model": "WEC 2026, GT3, BMW M4 LMGT3",
+    "description": "Team WRT 2026 #69:SPN"
+  },
+  "teamwrt202669usa": {
+    "manufacturer": "BMW",
+    "model": "WEC 2026, GT3, BMW M4 LMGT3",
+    "description": "Team WRT 2026 #69:USA"
   }
 }
