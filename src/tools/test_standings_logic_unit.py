@@ -456,6 +456,59 @@ class StandingsLogicUnitTests(unittest.TestCase):
         self.assertEqual(len(player_category.rows), 4)
         self.assertEqual(len(other_category.rows), 2)
 
+    def test_innovative_category_and_more_than_five_visible_classes(self) -> None:
+        drivers = [
+            DriverData(
+                slot_id=index,
+                driver_name=f"Driver {index}",
+                vehicle_class=vehicle_class,
+                position=index,
+            )
+            for index, vehicle_class in enumerate(
+                (
+                    "Hypercar",
+                    "LMP2",
+                    "LMP3",
+                    "LMGTE",
+                    "LMGT3",
+                    "LMGT4",
+                    "INNOVATIVE",
+                ),
+                start=1,
+            )
+        ]
+        session = SessionData(connected=True, session=10, drivers=drivers)
+
+        categories = StandingsLogic({"maximum_categories": 7}).build(
+            session, {}, "MEM"
+        ).categories
+
+        self.assertEqual(len(categories), 7)
+        innovative = next(
+            category for category in categories if category.class_key == "INV"
+        )
+        self.assertEqual(innovative.class_name, "Garage 56")
+        self.assertEqual(innovative.color, "#5a5b5d")
+        for alias in ("INV", "Garage 56"):
+            with self.subTest(alias=alias):
+                self.assertEqual(canonical_class(alias, {})[:2], ("INV", "Garage 56"))
+
+    def test_hendrick_garage_56_team_identifies_innovative_class(self) -> None:
+        driver = DriverData(
+            slot_id=24,
+            driver_name="Hendrick Driver",
+            team_name="Hendrick Motorsport 2023 #24",
+            vehicle_class="UNKNOWN",
+            position=1,
+        )
+        session = SessionData(connected=True, session=10, drivers=[driver])
+
+        categories = StandingsLogic({}).build(session, {}, "MEM").categories
+
+        self.assertEqual(len(categories), 1)
+        self.assertEqual(categories[0].class_key, "INV")
+        self.assertEqual(categories[0].class_name, "Garage 56")
+
     def test_distant_yellow_and_penalty_do_not_override_selected_rows(self) -> None:
         drivers = [
             DriverData(

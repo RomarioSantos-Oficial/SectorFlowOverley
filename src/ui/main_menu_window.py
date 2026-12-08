@@ -76,6 +76,9 @@ class MainMenuWindow(QMainWindow):
         self.content_tabs.addTab(self.lap_archive_page, tr("Voltas"))
         self.lap_recorder = LapRecorder(self.lap_archive_page.store)
         self.lap_recorder.set_owner_key(self.lap_archive_page.owner_key)
+        self.lap_archive_page.reference_deleted.connect(
+            self.lap_recorder.discard_pending_lap
+        )
         root.addWidget(self.content_tabs, 1)
         root.addWidget(self._build_footer())
         self._apply_style()
@@ -138,7 +141,7 @@ class MainMenuWindow(QMainWindow):
     @staticmethod
     def _load_header_config() -> dict[str, str]:
         defaults = {
-            "version": "1.1",
+            "version": "1.2",
             "update_note": "Novidades e correções da versão atual.",
             "update_note_key": "",
             "update_note_addendum": "",
@@ -392,7 +395,7 @@ class MainMenuWindow(QMainWindow):
 
     def _refresh_dynamic_translations(self) -> None:
         """Reaplica textos que mudam depois que a janela foi traduzida."""
-        version = str(self.version_label.property("sectorflowVersion") or "1.1")
+        version = str(self.version_label.property("sectorflowVersion") or "1.2")
         self.version_label.setText(f"{tr('Versão')} {version}")
         if hasattr(self, "discord_button"):
             self.discord_button.setToolTip(tr("Abrir servidor do Discord"))

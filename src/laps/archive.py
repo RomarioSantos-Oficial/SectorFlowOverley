@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.laps.timing import resolve_live_lap_elapsed
+
 
 TRACE_POINTS = 240
 TRACE_MAX_POINTS = 3000
@@ -225,7 +227,11 @@ class LapArchiveStore:
             )
 
     def save_if_better(self, record: LapRecord) -> list[LapRecord]:
-        """Store category and exact-model PBs from one validated lap."""
+        """Update category PB and this exact model's PB independently.
+
+        A new lap can improve only the model record, only the category record,
+        or both. Records for other models are never overwritten.
+        """
         scopes = ["category"]
         if record.car_model or record.car_filename:
             scopes.append("model")
@@ -256,6 +262,7 @@ class LapArchiveStore:
         return saved
 
     def _save_scope_if_better(self, record: LapRecord) -> bool:
+        """Replace one scope key only when the incoming lap is strictly faster."""
         track_key, category_key = _key(record.track), _key(record.category)
         car_key = _key(record.car_filename or record.car_model) if record.scope == "model" else ""
         compressed = gzip.compress(
@@ -326,20 +333,57 @@ class LapArchiveStore:
     def all_personal_bests(self, owner_key: str | None = None) -> list[LapRecord]:
         with self._connection() as db:
             rows = db.execute(
-                "SELECT * FROM personal_bests WHERE owner_key=? ORDER BY track, category, scope, lap_seconds",
+                """SELECT * FROM personal_bests WHERE owner_key=?
+                   ORDER BY track_key, category_key,
+                   CASE WHEN scope='category' THEN 0 ELSE 1 END,
+                   CASE WHEN scope='model' THEN lap_seconds ELSE 0 END,
+                   car_model COLLATE NOCASE""",
                 (owner_key or local_owner_key(),),
             ).fetchall()
         return [self._from_row(row) for row in rows]
 
     def delete_personal_best(self, record_id: str, owner_key: str | None = None) -> bool:
-        """Delete one saved local personal-best reference for its owner only."""
+        """Delete the selected PB and its matching category/model copy, if any."""
         normalized_id = _clean(record_id)
+        normalized_owner = owner_key or local_owner_key()
         if not normalized_id:
             return False
         with self._connection() as db:
+            selected_row = db.execute(
+                "SELECT * FROM personal_bests WHERE record_id=? AND owner_key=?",
+                (normalized_id, normalized_owner),
+            ).fetchone()
+            if selected_row is None:
+                return False
+
+            selected = self._from_row(selected_row)
+            candidates = db.execute(
+                """SELECT * FROM personal_bests
+                   WHERE owner_key=? AND track_key=? AND category_key=?
+                   AND session_key=? AND car_model=? AND car_filename=?
+                   AND ABS(lap_seconds - ?) <= 0.000001""",
+                (
+                    normalized_owner,
+                    selected_row["track_key"],
+                    selected_row["category_key"],
+                    selected.session_key,
+                    selected.car_model,
+                    selected.car_filename,
+                    selected.lap_seconds,
+                ),
+            ).fetchall()
+            matching_ids = [
+                str(row["record_id"])
+                for row in candidates
+                if self._from_row(row).trace == selected.trace
+            ]
+            if normalized_id not in matching_ids:
+                matching_ids.append(normalized_id)
+
+            placeholders = ",".join("?" for _ in matching_ids)
             cursor = db.execute(
-                "DELETE FROM personal_bests WHERE record_id=? AND owner_key=?",
-                (normalized_id, owner_key or local_owner_key()),
+                f"DELETE FROM personal_bests WHERE owner_key=? AND record_id IN ({placeholders})",
+                (normalized_owner, *matching_ids),
             )
         return cursor.rowcount > 0
 
@@ -467,6 +511,9 @@ class LapRecorder:
         self._pending_samples: list[tuple[float, float, float, float, float]] | None = None
         self._pending_since = 0.0
         self._pending_scoring_laps: int | None = None
+        # Counter value for which the sample buffer was already reset. LMU's
+        # scoring and telemetry lap counters can arrive on different frames.
+        self._last_reset_scoring_laps: int | None = None
         self._active = False
         self._last_finished_key = ""
         self._last_trace_time = 0.0
@@ -488,6 +535,7 @@ class LapRecorder:
         self._pending_samples = None
         self._pending_since = 0.0
         self._pending_scoring_laps = None
+        self._last_reset_scoring_laps = None
 
     @staticmethod
     def _player_driver(session: Any) -> Any | None:
@@ -541,6 +589,7 @@ class LapRecorder:
             self._pending_samples = None
             self._pending_since = 0.0
             self._pending_scoring_laps = None
+            self._last_reset_scoring_laps = None
         self._driver_slot = int(getattr(driver, "slot_id", -1))
 
         live = getattr(driver, "live_scoring", None)
@@ -553,32 +602,51 @@ class LapRecorder:
         )
         lap_marker = max(scoring_laps, telemetry_laps)
         now = time.monotonic()
-        if self._last_scoring_laps is None:
-            self._last_scoring_laps = scoring_laps
+        previous_scoring_laps = self._last_scoring_laps
+        if previous_scoring_laps is None:
+            previous_scoring_laps = scoring_laps
+        scoring_advanced = scoring_laps > previous_scoring_laps
+        marker_advanced = (
+            self._lap_marker is not None and lap_marker > self._lap_marker
+        )
 
         if self._lap_marker is None:
             self._lap_marker = lap_marker
-        elif lap_marker > self._lap_marker:
-            if lap_marker == self._lap_marker + 1 and self._samples:
-                # Keep the just-finished lap apart from the new lap. LMU can
-                # advance mLapNumber before mTotalLaps/last_lap_s are ready.
-                self._pending_samples = list(self._samples)
-                self._pending_since = now
-                self._pending_scoring_laps = self._last_scoring_laps
-            else:
-                self._pending_samples = None
-                self._pending_since = 0.0
-                self._pending_scoring_laps = None
-            self._samples.clear()
-            self._last_recorded_distance_m = None
-            self._lap_marker = lap_marker
-        elif lap_marker < self._lap_marker:
+        elif lap_marker < self._lap_marker or scoring_laps < previous_scoring_laps:
+            # A session/counter reset is not a completed lap. Discard stale
+            # samples and pending timing rather than attaching them to a new lap.
             self._samples.clear()
             self._last_recorded_distance_m = None
             self._pending_samples = None
             self._pending_since = 0.0
             self._pending_scoring_laps = None
+            self._last_reset_scoring_laps = None
             self._lap_marker = lap_marker
+        elif marker_advanced:
+            self._lap_marker = lap_marker
+            # mLapNumber can change before mTotalLaps. Capture the trace now,
+            # then wait for the official scoring counter/time to catch up.
+            # If scoring already reset this same lap, this is only the delayed
+            # telemetry counter catching up and must not create another lap.
+            if self._last_reset_scoring_laps != scoring_laps:
+                if self._pending_samples is None:
+                    self._pending_samples = list(self._samples)
+                    self._pending_since = now
+                    self._pending_scoring_laps = previous_scoring_laps
+                self._samples.clear()
+                self._last_recorded_distance_m = None
+                self._last_reset_scoring_laps = scoring_laps
+        elif scoring_advanced:
+            # mTotalLaps may update first while mLapNumber is still one lap
+            # ahead/behind. It is also a valid line-crossing signal: capture
+            # the completed trace here so we do not wait for the other counter.
+            if self._pending_samples is None:
+                self._pending_samples = list(self._samples)
+                self._pending_since = now
+                self._pending_scoring_laps = previous_scoring_laps
+                self._samples.clear()
+                self._last_recorded_distance_m = None
+            self._last_reset_scoring_laps = scoring_laps
 
         if (
             self._pending_samples is not None
@@ -602,11 +670,22 @@ class LapRecorder:
             else:
                 length = float(getattr(session, "track_length_m", 0.0) or 0.0)
                 distance = float(live.get("lap_distance_m", getattr(driver, "lap_distance_m", 0.0)) or 0.0)
-                elapsed = float(live.get("time_into_lap_s", getattr(driver, "time_into_lap_s", 0.0)) or 0.0)
-                if elapsed <= 0.0:
-                    event = float(getattr(session, "current_event_time_s", 0.0) or getattr(session, "current_time_s", 0.0) or 0.0)
-                    start = float(getattr(driver, "lap_start_event_time_s", 0.0) or 0.0)
-                    elapsed = event - start if event > start > 0.0 else 0.0
+                raw_elapsed = float(
+                    live.get("time_into_lap_s", getattr(driver, "time_into_lap_s", 0.0)) or 0.0
+                )
+                lap_start = float(
+                    live.get("lap_start_event_time_s")
+                    or getattr(driver, "lap_start_event_time_s", 0.0)
+                    or 0.0
+                )
+                event_time = float(
+                    getattr(session, "current_time_s", 0.0)
+                    or getattr(session, "current_event_time_s", 0.0)
+                    or 0.0
+                )
+                elapsed = resolve_live_lap_elapsed(
+                    raw_elapsed, event_time, lap_start
+                )
                 if (
                     length > 0.0 and -1.0 <= distance <= length * 1.05 and elapsed >= 0.0
                     and (
@@ -645,7 +724,13 @@ class LapRecorder:
         sector1 = float(getattr(driver, "last_sector1_s", 0.0) or 0.0)
         sector2 = float(getattr(driver, "last_sector2_s", 0.0) or 0.0)
         sector3 = float(getattr(driver, "last_sector3_s", 0.0) or 0.0)
-        if min(sector1, sector2, sector3) < 0.0 or sum((sector1, sector2, sector3)) <= 0.0:
+        # Sector timing may arrive a frame later than the official lap time.
+        # Missing splits should not discard an otherwise valid complete lap;
+        # zero values remain unavailable and are handled by the Delta sector UI.
+        if any(
+            not math.isfinite(value) or value < 0.0
+            for value in (sector1, sector2, sector3)
+        ):
             return None
         return LapRecord(
             record_id=str(uuid.uuid4()), scope="category",
@@ -712,6 +797,12 @@ class LapRecorder:
             })
         return output
 
+    def discard_pending_lap(self) -> None:
+        """Drop a just-finished lap waiting for official timing after PB deletion."""
+        self._pending_samples = None
+        self._pending_since = 0.0
+        self._pending_scoring_laps = None
+
     def finish_session(self) -> None:
         if self._session_key and self._session_key != self._last_finished_key:
             self._last_finished_key = self._session_key
@@ -724,4 +815,5 @@ class LapRecorder:
         self._pending_samples = None
         self._pending_since = 0.0
         self._pending_scoring_laps = None
+        self._last_reset_scoring_laps = None
         self._active = False

@@ -22,6 +22,7 @@ from .delta_personal_best import (
     DeltaPositionSynchronizer,
 )
 from src.laps.archive import LapArchiveStore, local_owner_key
+from src.laps.timing import resolve_live_lap_elapsed
 from src.widget.standings.standings_logic import StandingsLogic
 
 
@@ -514,7 +515,8 @@ class DeltaWidget(QWidget):
         owner = local_owner_key()
         cache_key = (owner, track.casefold(), category.casefold(), model.casefold(), filename.casefold(), scope)
         now = time.monotonic()
-        if cache_key != self._personal_best_cache_key or now >= self._next_personal_best_check:
+        cache_key_changed = cache_key != self._personal_best_cache_key
+        if cache_key_changed:
             if self.lap_archive is None:
                 self.lap_archive = LapArchiveStore()
             record = self.lap_archive.best(
@@ -534,7 +536,7 @@ class DeltaWidget(QWidget):
                 else (None, None, None)
             )
             self._personal_best_cache_key = cache_key
-            self._next_personal_best_check = now + 2.0
+            self._next_personal_best_check = now + 0.25
 
         live = getattr(driver, "live_scoring", None)
         live = live if isinstance(live, dict) else {}
@@ -560,11 +562,37 @@ class DeltaWidget(QWidget):
             self._completed_lap_delta_until = (
                 now + 1.35 if self._completed_lap_delta is not None else 0.0
             )
-            self._personal_best_lap_count = lap_count
+            self._personal_best_lap_count = scoring_laps
         elif scoring_laps < previous_lap_count:
             self._personal_best_lap_count = scoring_laps
             self._completed_lap_delta = None
             self._completed_lap_delta_until = 0.0
+
+        # Compare the lap that just crossed the line against the reference
+        # that was active during that lap BEFORE refreshing a newly saved PB.
+        # Otherwise the archive can replace the reference first and make a
+        # record lap compare against itself (zero delta), or erase the delta
+        # from the completed lap entirely.
+        if not cache_key_changed and now >= self._next_personal_best_check:
+            if self.lap_archive is None:
+                self.lap_archive = LapArchiveStore()
+            record = self.lap_archive.best(
+                track, category, model, filename, scope, owner,
+            )
+            self._personal_best_trace = record.trace if record is not None else []
+            self._personal_best_lap_seconds = (
+                float(record.lap_seconds) if record is not None else 0.0
+            )
+            self._personal_best_sectors = (
+                (
+                    float(record.sector1) if record.sector1 > 0.0 else None,
+                    float(record.sector2) if record.sector2 > 0.0 else None,
+                    float(record.sector3) if record.sector3 > 0.0 else None,
+                )
+                if record is not None
+                else (None, None, None)
+            )
+            self._next_personal_best_check = now + 0.25
 
         if (
             self._completed_lap_delta is not None
@@ -582,21 +610,22 @@ class DeltaWidget(QWidget):
         distance = float(
             live.get("lap_distance_m", getattr(driver, "lap_distance_m", 0.0)) or 0.0
         )
-        elapsed = float(
+        raw_elapsed = float(
             live.get("time_into_lap_s", getattr(driver, "time_into_lap_s", 0.0)) or 0.0
         )
-        if elapsed <= 0.0:
-            event_time = float(
-                getattr(session, "current_event_time_s", 0.0)
-                or getattr(session, "current_time_s", 0.0)
-                or 0.0
-            )
-            lap_start = float(
-                live.get("lap_start_event_time_s", getattr(driver, "lap_start_event_time_s", 0.0))
-                or 0.0
-            )
-            if event_time > lap_start > 0.0:
-                elapsed = event_time - lap_start
+        lap_start = float(
+            live.get("lap_start_event_time_s")
+            or getattr(driver, "lap_start_event_time_s", 0.0)
+            or 0.0
+        )
+        event_time = float(
+            getattr(session, "current_time_s", 0.0)
+            or getattr(session, "current_event_time_s", 0.0)
+            or 0.0
+        )
+        elapsed = resolve_live_lap_elapsed(
+            raw_elapsed, event_time, lap_start
+        )
         if (
             not math.isfinite(track_length)
             or track_length <= 0.0
