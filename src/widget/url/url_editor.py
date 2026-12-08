@@ -149,17 +149,31 @@ class UrlEditor(QDialog):
         self._set("published_widgets", selected)
 
     def _network_hosts(self) -> list[str]:
-        hosts: set[str] = set()
+        hosts: list[str] = []
+
+        def add(address: str) -> None:
+            if address and not address.startswith("127.") and address not in hosts:
+                hosts.append(address)
+
+        # O connect UDP não envia dados; ele apenas pede ao sistema o endereço
+        # escolhido para a rota de saída ativa. Isso evita priorizar Hyper-V,
+        # VPN ou adaptadores virtuais sobre o Wi-Fi/Ethernet em uso.
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(("8.8.8.8", 80))
+                add(str(probe.getsockname()[0]))
+        except OSError:
+            pass
         try:
             for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
                 address = str(info[4][0])
-                if address and not address.startswith("127."):
-                    hosts.add(address)
+                add(address)
         except OSError:
             pass
         try:
             addresses = socket.gethostbyname_ex(socket.gethostname())[2]
-            hosts.update(value for value in addresses if not value.startswith("127."))
+            for address in addresses:
+                add(address)
         except OSError:
             pass
         if not hosts:

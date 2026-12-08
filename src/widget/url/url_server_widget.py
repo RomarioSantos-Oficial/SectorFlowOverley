@@ -195,17 +195,24 @@ class UrlServerWidget(QWidget):
 
     def local_addresses(self) -> list[str]:
         port = int(self.config.get("port", 8765))
-        values = {f"http://127.0.0.1:{port}"}
+        addresses: list[str] = []
+
+        def add(address: str) -> None:
+            if address and not address.startswith("127.") and address not in addresses:
+                addresses.append(address)
+
         try:
-            addresses = {
-                str(info[4][0])
-                for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-            }
-            addresses.update(socket.gethostbyname_ex(socket.gethostname())[2])
-            values.update(
-                f"http://{address}:{port}"
-                for address in addresses
-                if address and not address.startswith("127.")
-            )
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(("8.8.8.8", 80))
+                add(str(probe.getsockname()[0]))
+        except OSError:
+            pass
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                add(str(info[4][0]))
+            for address in socket.gethostbyname_ex(socket.gethostname())[2]:
+                add(address)
         except OSError: pass
-        return sorted(values)
+        values = {f"http://127.0.0.1:{port}"}
+        values.update(f"http://{address}:{port}" for address in addresses)
+        return list(values)
