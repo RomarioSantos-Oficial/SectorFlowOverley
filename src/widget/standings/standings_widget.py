@@ -637,7 +637,6 @@ class StandingsWidget(QWidget):
             ("show_header_grip", self.view.grip_text, 0.145, "pista.png"),
             ("show_header_track_limits", self.view.track_limits_text, 0.20, "⚠"),
             ("show_header_split", self._split_text(), 0.13, ""),
-            ("show_header_source", self.view.source_text, 0.115, ""),
         )
         now = time.monotonic()
         hold_seconds = max(
@@ -657,7 +656,6 @@ class StandingsWidget(QWidget):
                 "show_header_grip": {"", "--"},
                 "show_header_track_limits": {"", "-- / --"},
                 "show_header_split": {""},
-                "show_header_source": {"", "MEM"},
             }
             is_placeholder = value in placeholders.get(key, {""})
             if value and not is_placeholder:

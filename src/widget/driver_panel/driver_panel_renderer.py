@@ -152,7 +152,13 @@ class DriverPanelRenderer:
             str(config.get("speed_position", "inside")) == "beside_gear"
             and show("gear")
         )
-        wheel_visible = show("steering") or (show("speed") and not speed_beside_gear)
+        speed_below_gear = (
+            str(config.get("speed_position", "inside")) == "below_gear"
+            and show("gear")
+        )
+        wheel_visible = show("steering") or (
+            show("speed") and not speed_beside_gear and not speed_below_gear
+        )
         pedal_count = (
             sum(bool(pedal_flags.get(key, True)) for key in ("brake", "throttle", "clutch"))
             if show("pedals") else 0
@@ -638,6 +644,10 @@ class DriverPanelRenderer:
             bool(config.get("elements", {}).get("speed", True))
             and str(config.get("speed_position", "inside")) == "beside_gear"
         )
+        speed_below = (
+            bool(config.get("elements", {}).get("speed", True))
+            and str(config.get("speed_position", "inside")) == "below_gear"
+        )
         inner = rect.adjusted(3.0 * scale, 2.0 * scale, -3.0 * scale, -2.0 * scale)
         if speed_beside:
             gear_rect = QRectF(inner.left(), inner.top(), inner.width() * 0.42, inner.height())
@@ -655,6 +665,27 @@ class DriverPanelRenderer:
             speed_text = f"{speed_value:.0f}"
             speed_scale = max(0.35, min(3.0, float(config.get("speed_font_scale", 1.0))))
             speed_preferred = min(inner.height() * 0.58, speed_rect.width() * 0.45) * speed_scale
+            painter.setFont(self._fit(config, speed_rect, speed_text, speed_preferred, 7.0, True))
+            painter.setPen(QColor(config.get("colors", {}).get("speed", "#FFFFFF")))
+            painter.drawText(speed_rect, Qt.AlignmentFlag.AlignCenter, speed_text)
+        elif speed_below:
+            gear_rect = QRectF(
+                inner.left(), inner.top(), inner.width(), inner.height() * 0.58
+            )
+            speed_rect = QRectF(
+                inner.left(), inner.top() + inner.height() * 0.58,
+                inner.width(), inner.height() * 0.42
+            )
+            gear_preferred = min(gear_rect.height() * 0.82, gear_rect.width() * 0.88) * gear_scale
+            painter.setFont(self._fit(config, gear_rect, gear, gear_preferred, 8.0, True))
+            painter.setPen(gear_color)
+            painter.drawText(gear_rect, Qt.AlignmentFlag.AlignCenter, gear)
+
+            unit = str(config.get("speed_unit", "km/h"))
+            speed_value = data.speed_kmh * 0.621371 if unit == "mph" else data.speed_kmh
+            speed_text = f"{speed_value:.0f}"
+            speed_scale = max(0.35, min(3.0, float(config.get("speed_font_scale", 1.0))))
+            speed_preferred = min(speed_rect.height() * 0.78, speed_rect.width() * 0.40) * speed_scale
             painter.setFont(self._fit(config, speed_rect, speed_text, speed_preferred, 7.0, True))
             painter.setPen(QColor(config.get("colors", {}).get("speed", "#FFFFFF")))
             painter.drawText(speed_rect, Qt.AlignmentFlag.AlignCenter, speed_text)
@@ -742,7 +773,7 @@ class DriverPanelRenderer:
 
         speed_position = str(config.get("speed_position", "inside"))
         gear_visible = bool(elements.get("gear", True))
-        draw_speed_inside = speed_position != "beside_gear" or not gear_visible
+        draw_speed_inside = speed_position == "inside" or not gear_visible
         if bool(elements.get("speed", True)) and draw_speed_inside:
             unit = str(config.get("speed_unit", "km/h"))
             speed_value = data.speed_kmh * 0.621371 if unit == "mph" else data.speed_kmh
