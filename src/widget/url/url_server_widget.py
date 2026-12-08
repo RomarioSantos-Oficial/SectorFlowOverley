@@ -240,10 +240,10 @@ class UrlServerWidget(QWidget):
 
     def local_addresses(self) -> list[str]:
         port = int(self.config.get("port", 8765))
-        values = [f"http://sectorflow.local:{port}"]
         addresses = self._network_ipv4_addresses()
-        values.extend(f"http://{address}:{port}" for address in addresses)
+        values = [f"http://{address}:{port}" for address in addresses]
         values.append(f"http://127.0.0.1:{port}")
+        values.append(f"http://sectorflow.local:{port}")
         return values
 
     @staticmethod
