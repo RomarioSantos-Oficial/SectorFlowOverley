@@ -169,8 +169,24 @@ class UrlServerWidget(QWidget):
     def closeEvent(self, event) -> None: self.stop_server(); event.accept()
 
     def _index_html(self) -> str:
-        port=int(self.config.get("port",8765)); rows="".join(f'<li><a href="/widget/{html.escape(k)}">{html.escape(k)}</a></li>' for k in self.sources)
-        return f'<!doctype html><meta charset="utf-8"><title>Sector Flow URL</title><style>body{{font:16px Arial;background:#090d15;color:#fff}}a{{color:#67e8f9}}</style><h1>Sector Flow Widgets</h1><p>Porta {port}</p><ul>{rows}</ul>'
+        rows = "".join(
+            f'<li><a href="/widget/{html.escape(key, quote=True)}">'
+            f'{html.escape(key.replace("_", " ").title())}</a></li>'
+            for key in sorted(self.sources)
+        )
+        if not rows:
+            rows = "<li>Nenhum widget foi publicado ainda.</li>"
+        return (
+            '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>SectorFlow · Compartilhamento</title>'
+            '<style>body{font:16px Arial;background:#090d15;color:#fff;max-width:720px;'
+            'margin:0 auto;padding:24px}a{color:#67e8f9;font-size:18px}li{margin:14px 0}'
+            '.hint{color:#aab6c7}</style>'
+            '<h1>SectorFlow</h1><h2>Widgets compartilhados</h2>'
+            '<p class="hint">Abra um dos links abaixo neste dispositivo ou use-o '
+            'como fonte de navegador no OBS.</p><ul>' + rows + '</ul></html>'
+        )
 
     def _widget_html(self, widget_id: str) -> str:
         if widget_id not in self.sources: return '<!doctype html><meta charset="utf-8"><body>Widget não publicado</body>'
@@ -178,9 +194,18 @@ class UrlServerWidget(QWidget):
         return f'''<!doctype html><html><head><meta charset="utf-8"><style>html,body{{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}}img{{display:block;width:100%;height:100%;object-fit:contain}}</style></head><body><img id="w"><script>const i=document.getElementById('w');function tick(){{i.src='/frame/{safe}.png?t='+Date.now()}}tick();setInterval(tick,{delay});</script></body></html>'''
 
     def local_addresses(self) -> list[str]:
-        port=int(self.config.get("port",8765)); values={f"http://127.0.0.1:{port}"}
+        port = int(self.config.get("port", 8765))
+        values = {f"http://127.0.0.1:{port}"}
         try:
-            for address in socket.gethostbyname_ex(socket.gethostname())[2]:
-                if not address.startswith("127."): values.add(f"http://{address}:{port}")
+            addresses = {
+                str(info[4][0])
+                for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+            }
+            addresses.update(socket.gethostbyname_ex(socket.gethostname())[2])
+            values.update(
+                f"http://{address}:{port}"
+                for address in addresses
+                if address and not address.startswith("127.")
+            )
         except OSError: pass
         return sorted(values)

@@ -23,7 +23,7 @@ WIDGET_DEFINITIONS: list[WidgetDefinition] = [
     WidgetDefinition("lap_timer", "Lap Timer", "Corrida", True, True),
     WidgetDefinition("tires", "Tyres", "Carro", True, True),
     WidgetDefinition("damage", "Damage", "Carro", True, True),
-    WidgetDefinition("url", "URL", "Sistema", True, True),
+    WidgetDefinition("url", "Compartilhamento de rede", "Sistema", True, True),
     WidgetDefinition("weather", "Weather", "Estratégia", True, True),
     WidgetDefinition("flags", "Flags", "Corrida", True, True),
     WidgetDefinition("radar", "Radar", "Corrida", True, True),
