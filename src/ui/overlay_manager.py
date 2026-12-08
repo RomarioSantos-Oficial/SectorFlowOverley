@@ -746,15 +746,15 @@ class OverlayManager(QObject):
 
     def update_player_data(self, player_data: Any) -> None:
         widget = self.widgets.get("driver_panel")
-        if widget is not None and widget.isVisible():
+        if widget is not None and self._should_update_telemetry_widget("driver_panel", widget):
             widget.update_telemetry(player_data)
 
 
         tires = self.widgets.get("tires")
-        if tires is not None and tires.isVisible():
+        if tires is not None and self._should_update_telemetry_widget("tires", tires):
             tires.update_telemetry(player_data)
         damage = self.widgets.get("damage")
-        if damage is not None and damage.isVisible():
+        if damage is not None and self._should_update_telemetry_widget("damage", damage):
             damage.update_telemetry(player_data)
 
     def update_fast_player_data(self, player_data: Any) -> None:
@@ -764,8 +764,20 @@ class OverlayManager(QObject):
         ):
             return
         widget = self.widgets.get("driver_panel")
-        if widget is not None and widget.isVisible():
+        if widget is not None and self._should_update_telemetry_widget("driver_panel", widget):
             widget.update_telemetry(player_data)
+
+    def _should_update_telemetry_widget(self, widget_id: str, widget: QWidget) -> bool:
+        """Retorna se um widget precisa de dados locais ou de um cliente remoto."""
+        if widget.isVisible():
+            return True
+        controller = self.widgets.get("url")
+        return (
+            isinstance(controller, UrlServerWidget)
+            and bool(self.config_data.get("widgets", {}).get("url", {}).get("enabled", False))
+            and widget_id in controller.sources
+            and controller.is_client_active(widget_id)
+        )
 
     def update_session_data(self, session: Any) -> None:
         self._update_split_server_lifecycle(session)
