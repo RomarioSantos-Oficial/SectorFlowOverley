@@ -37,6 +37,7 @@ from .delta_history_store import DeltaHistoryStore
 from .lmu_online_client import LMUOnlineIdentityClient
 from .standings_layout import (
     allocate_column_widths,
+    column_alignment,
     column_specs as _layout_column_specs,
     minimum_panel_width as _layout_minimum_panel_width,
     preferred_panel_width as _layout_preferred_panel_width,
@@ -1282,7 +1283,15 @@ class StandingsWidget(QWidget):
             painter.setFont(legend_font)
             painter.setPen(QColor(colors.get("muted", "#A7AFBA")))
             label = painter.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, max(1, int(cell.width()-2)))
-            painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, label)
+            if column_alignment(key) == "left":
+                # Cabecalho do piloto acompanha o nome: esquerda, mesmo recuo.
+                painter.drawText(
+                    cell.adjusted(8 * self._scale, 0, -6 * self._scale, 0),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    label,
+                )
+            else:
+                painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, label)
             painter.restore()
             if key != first_column_key:
                 painter.setPen(
@@ -1654,7 +1663,7 @@ class StandingsWidget(QWidget):
                 QColor(colors.get("text", "#FFFFFF")),
             )
         elif key == "laps":
-            self._text(painter, rect, f"{row.display_lap:02d}", 0.70, True, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self._text(painter, rect, f"{row.display_lap:02d}", 0.70, True, alignment=Qt.AlignmentFlag.AlignCenter)
         elif key == "pit":
             if not row.pit_status_visible:
                 return
@@ -1696,7 +1705,7 @@ class StandingsWidget(QWidget):
             else:
                 color = QColor(colors.get("last_lap", "#FFFFFF"))
             self._row_text_fitted(
-                painter, rect, format_lap(row.best_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                painter, rect, format_lap(row.best_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignCenter
             )
         elif key == "last":
             if (
@@ -1707,7 +1716,7 @@ class StandingsWidget(QWidget):
                     colors.get("invalid_lap", "#FF3B45")
                 )
                 text = format_lap(row.last_lap_s)
-                self._row_text_fitted(painter, rect, text, True, color, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self._row_text_fitted(painter, rect, text, True, color, alignment=Qt.AlignmentFlag.AlignCenter)
                 return
             if row.last_lap_s <= 0:
                 color = QColor(colors.get("muted", "#A7AFBA"))
@@ -1720,10 +1729,10 @@ class StandingsWidget(QWidget):
             else:
                 color = QColor(colors.get("last_lap", "#FFFFFF"))
             self._row_text_fitted(
-                painter, rect, format_lap(row.last_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                painter, rect, format_lap(row.last_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignCenter
             )
         elif key == "interval":
-            self._text(painter, rect, row.interval_text, 0.68, True, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self._text(painter, rect, row.interval_text, 0.68, True, alignment=Qt.AlignmentFlag.AlignCenter)
         elif key == "delta":
             value = row.rolling_delta_s
             if value is None:
@@ -1760,7 +1769,7 @@ class StandingsWidget(QWidget):
                 )
             self._text(painter, rect, row.rolling_delta_text, 0.68, True)
         elif key == "gap":
-            self._text(painter, rect, row.gap_text, 0.68, True, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self._text(painter, rect, row.gap_text, 0.68, True, alignment=Qt.AlignmentFlag.AlignCenter)
         elif key == "penalty":
             # Esta coluna nao herda o fundo da linha: quando nao ha aviso ela
             # fica realmente transparente, inclusive nas linhas vizinhas.
@@ -1863,7 +1872,7 @@ class StandingsWidget(QWidget):
                 0.58,
                 True,
                 QColor(colors.get("muted", "#A7AFBA")),
-                alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                alignment=Qt.AlignmentFlag.AlignCenter,
             )
         elif key == "tyre":
             compounds = row.tyre_compounds or (
@@ -1882,7 +1891,7 @@ class StandingsWidget(QWidget):
                     color = QColor(colors.get("energy_mid", "#E49127"))
                 else:
                     color = QColor(colors.get("energy_high", "#FFFFFF"))
-                self._text(painter, rect, f"{prefix}{value:.1f} L", 0.62, True, color, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self._text(painter, rect, f"{prefix}{value:.1f} L", 0.62, True, color, alignment=Qt.AlignmentFlag.AlignCenter)
             else:
                 self._draw_percent(painter, rect, row.energy_percent, "energy")
         elif key == "damage":
@@ -2068,7 +2077,7 @@ class StandingsWidget(QWidget):
                 color = colors.get("damage_mid", "#E87531")
             else:
                 color = colors.get("damage_low", "#FFFFFF")
-        self._text(painter, rect, f"{value:.1f}%" if kind == "energy" else f"{value:.0f}%", 0.68, True, QColor(color), alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._text(painter, rect, f"{value:.1f}%" if kind == "energy" else f"{value:.0f}%", 0.68, True, QColor(color), alignment=Qt.AlignmentFlag.AlignCenter)
 
     def _draw_tyre(
         self, painter: QPainter, rect: QRectF, compounds: tuple[str, ...]

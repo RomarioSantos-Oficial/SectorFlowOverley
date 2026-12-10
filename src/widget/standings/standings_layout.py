@@ -48,6 +48,18 @@ ColumnSpec = tuple[str, float, float, bool]
 
 # Ordem de encolhimento: menor número cede espaço primeiro. Colunas fora
 # da tabela são numéricas e só encolhem no modo proporcional (fator).
+def column_alignment(key: str) -> str:
+    """Alinhamento horizontal da celula/cabecalho de uma coluna.
+
+    Regra do standings: o nome do piloto fica justificado a esquerda da
+    celula dele; todo o resto (gap, tempos, voltas, combustivel/energia,
+    dano, penalidades, status, posicao, numero...) fica centralizado no
+    meio da respectiva celula, inclusive os tracos de "sem dado"
+    ("--", "--:--.---"). Vale para as linhas e para os cabecalhos.
+    """
+    return "left" if str(key) == "driver" else "center"
+
+
 SHRINK_PRIORITY: dict[str, int] = {
     "driver": 0,
     "brand": 1,
