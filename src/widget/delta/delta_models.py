@@ -41,6 +41,9 @@ class FastestLapData:
 @dataclass(slots=True)
 class DeltaViewData:
     delta_s: float = 0.0
+    # False = sem volta de referencia valida para comparar (mostra
+    # "--.---" neutro em vez de um numero errado ou do delta do jogo).
+    delta_available: bool = True
     session_time_text: str = "--:--:--"
     session_name: str = "Waiting"
     track_state: str = "Unknown"

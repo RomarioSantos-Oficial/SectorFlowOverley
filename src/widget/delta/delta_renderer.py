@@ -159,6 +159,7 @@ class DeltaRenderer:
             data.delta_s,
             config,
             scale,
+            available=bool(getattr(data, "delta_available", True)),
         )
 
         if layout.history is not None:
@@ -526,6 +527,7 @@ class DeltaRenderer:
         delta_s: float,
         config: dict[str, Any],
         scale: float,
+        available: bool = True,
     ) -> None:
         """
         Direção solicitada:
@@ -610,6 +612,22 @@ class DeltaRenderer:
             # Ganho/perda desligado pelo usuario: painel, trilho e linha
             # central permanecem (layout intacto), sem preenchimento,
             # marcador nem numero.
+            return
+
+        if not available:
+            # Sem volta de referencia valida nesta pista/carro/categoria:
+            # estado claro e neutro, nunca um numero inventado nem o
+            # delta do jogo disfarcado de comparacao pessoal.
+            value = "--.---"
+            painter.setFont(
+                self._fit_font(
+                    config, number, value, number.height() * 0.63, 12, True,
+                )
+            )
+            painter.setPen(muted)
+            draw_text_legible(
+                painter, number, Qt.AlignmentFlag.AlignCenter, value,
+            )
             return
 
         max_delta = max(

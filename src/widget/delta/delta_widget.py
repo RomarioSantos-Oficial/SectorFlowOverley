@@ -23,7 +23,7 @@ from .delta_sector_tracker import DeltaSectorTracker
 from .delta_session_tracker import DeltaSessionTracker
 from .delta_personal_best import (
     completed_lap_delta,
-    interpolate_trace_elapsed,
+    reference_delta,
     DeltaPositionSynchronizer,
 )
 from src.laps.archive import LapArchiveStore, local_owner_key
@@ -329,13 +329,20 @@ class DeltaWidget(QWidget):
             else 0.0
         )
 
-        self._target_delta = raw_delta
-        self._smooth_delta.set_target(
-            raw_delta
+        compare_personal = config_bool(
+            self.config.get("compare_personal_best", True), True
         )
-        self._delta_history.append(
-            raw_delta
-        )
+        if compare_personal:
+            # Comparacao pessoal ligada: o delta do jogo (mDeltaBest)
+            # NUNCA entra como reserva. Sem referencia valida o widget
+            # mostra "--.---" em vez de ganho/perda de outra referencia.
+            self._target_delta = 0.0
+            self.view_data.delta_available = False
+        else:
+            self._target_delta = raw_delta
+            self._smooth_delta.set_target(raw_delta)
+            self._delta_history.append(raw_delta)
+            self.view_data.delta_available = True
 
         result = self.session_tracker.update(
             session,
@@ -366,12 +373,16 @@ class DeltaWidget(QWidget):
             self._completed_lap_delta_until = 0.0
             self._delta_position_sync.reset()
 
-        personal_best_delta = self._personal_best_delta(session, player)
-        if personal_best_delta is not None:
-            self._target_delta = personal_best_delta
-            self._smooth_delta.set_target(personal_best_delta)
-            if self._delta_history:
-                self._delta_history[-1] = personal_best_delta
+        if compare_personal:
+            personal_best_delta = self._personal_best_delta(session, player)
+            if personal_best_delta is not None:
+                self._target_delta = personal_best_delta
+                self._smooth_delta.set_target(personal_best_delta)
+                self._delta_history.append(personal_best_delta)
+                self.view_data.delta_available = True
+            else:
+                self._smooth_delta.reset(0.0)
+                self.view_data.delta_available = False
 
         always_visible = config_bool(
             self.config.get(
@@ -500,7 +511,7 @@ class DeltaWidget(QWidget):
             result.session_key,
             personal_best_sectors=(
                 self._personal_best_sectors
-                if bool(self.config.get("compare_personal_best", True))
+                if config_bool(self.config.get("compare_personal_best", True), True)
                 else None
             ),
         )
@@ -516,7 +527,7 @@ class DeltaWidget(QWidget):
         self.update()
 
     def _personal_best_delta(self, session: Any, player: Any) -> float | None:
-        if not bool(self.config.get("compare_personal_best", True)) or player is None:
+        if not config_bool(self.config.get("compare_personal_best", True), True) or player is None:
             return None
         driver = next(
             (row for row in (getattr(session, "drivers", []) or []) if bool(getattr(row, "is_player", False))),
@@ -533,7 +544,8 @@ class DeltaWidget(QWidget):
         if scope not in {"category", "model"}:
             scope = "category"
         owner = local_owner_key()
-        cache_key = (owner, track.casefold(), category.casefold(), model.casefold(), filename.casefold(), scope)
+        track_length_key = int(round(float(getattr(session, "track_length_m", 0.0) or 0.0) / 50.0))
+        cache_key = (owner, track.casefold(), str(track_length_key), category.casefold(), model.casefold(), filename.casefold(), scope)
         now = time.monotonic()
         cache_key_changed = cache_key != self._personal_best_cache_key
         if cache_key_changed:
@@ -541,6 +553,7 @@ class DeltaWidget(QWidget):
                 self.lap_archive = LapArchiveStore()
             record = self.lap_archive.best(
                 track, category, model, filename, scope, owner,
+                track_length_m=float(getattr(session, "track_length_m", 0.0) or 0.0),
             )
             self._personal_best_trace = record.trace if record is not None else []
             self._personal_best_lap_seconds = (
@@ -598,6 +611,7 @@ class DeltaWidget(QWidget):
                 self.lap_archive = LapArchiveStore()
             record = self.lap_archive.best(
                 track, category, model, filename, scope, owner,
+                track_length_m=float(getattr(session, "track_length_m", 0.0) or 0.0),
             )
             self._personal_best_trace = record.trace if record is not None else []
             self._personal_best_lap_seconds = (
@@ -623,6 +637,13 @@ class DeltaWidget(QWidget):
             self._completed_lap_delta = None
 
         if bool(getattr(player, "current_lap_invalidated", False)):
+            return None
+        if (
+            bool(getattr(driver, "in_pits", False))
+            or bool(getattr(driver, "pitting", False))
+            or bool(getattr(driver, "in_garage", False))
+        ):
+            # Pit/garagem nao e volta comparavel: sem numero errado.
             return None
 
         trace = self._personal_best_trace
@@ -660,16 +681,18 @@ class DeltaWidget(QWidget):
             elapsed_s=elapsed,
             speed_kmh=float(getattr(player, "speed_kmh", 0.0) or 0.0),
             lap_marker=lap_marker,
+            track_length_m=track_length,
         )
         if synced_distance is None:
             return None
         fraction = max(0.0, min(1.0, synced_distance / track_length))
-        reference_elapsed = interpolate_trace_elapsed(trace, fraction)
-        if reference_elapsed is None:
-            return None
-        # Positivo = tempo perdido contra o PB; negativo = tempo ganho.
-        # Esta e a diferenca acumulada na mesma distancia da pista.
-        return elapsed - reference_elapsed
+        # Positivo = tempo perdido contra a melhor volta de referencia;
+        # negativo = tempo ganho. Diferenca acumulada na MESMA distancia
+        # da pista, com o traco normalizado (origem na linha e escala no
+        # tempo oficial) — metodo do TinyPedal, sem usar o delta do jogo.
+        return reference_delta(
+            trace, fraction, elapsed, self._personal_best_lap_seconds
+        )
 
     def _clear_fastest_announcement(self) -> None:
         self._fastest_fade.stop()

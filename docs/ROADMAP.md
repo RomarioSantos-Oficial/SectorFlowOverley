@@ -204,3 +204,15 @@ teste em sessão real antes de virar padrão.
   acelerador/freio/embreagem/volante a partir da telemetria existente,
   com métrica de sobreposição de pedais; desenho do widget fica para a
   conferência visual no Windows.
+
+## Correção — Delta contra a melhor volta de referência
+
+- Ganho/perda calculado por distância na pista contra o traço da
+  melhor volta válida naquela pista/carro/categoria (conceito do
+  TinyPedal), com traço normalizado (origem na linha, escala no tempo
+  oficial) e interpolação na mesma posição.
+- Com a comparação pessoal ligada, o delta do jogo (mDeltaBest) não
+  entra mais como reserva: sem referência válida, o widget mostra
+  "--.---". Volta com pit/garagem não vira referência; categoria é
+  canonizada (IC, P2E) e layout diferente da mesma pista não mistura.
+- Testes em `src/tools/test_delta_reference.py`.

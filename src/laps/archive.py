@@ -101,6 +101,34 @@ def _key(value: str) -> str:
     return _clean(value).casefold()
 
 
+def _category_key(value: str) -> str:
+    """Chave canonica da categoria para a referencia do delta.
+
+    A mesma classe pode chegar com grafias diferentes ("Garage 56",
+    "Innovative", "LMP2_ELMS"); sem canonizar, a melhor volta salva
+    numa grafia nao era encontrada na outra — ou pior, a referencia
+    de outra categoria era usada. Espelha src/widget/base/classes.py.
+    """
+    lower = _clean(value).casefold()
+    if lower == "inv":
+        lower = "innovative"
+    rules = (
+        ("ic", ("innovative", "garage 56", "garage56", "camaro",
+                "hendrick motorsport 2023 #24")),
+        ("p2e", ("lmp2_elms", "lmp2 elms", "elms lmp2", "p2e")),
+        ("hypercar", ("hyper", "lmh", "lmdh")),
+        ("lmp2", ("lmp2",)),
+        ("lmp3", ("lmp3",)),
+        ("gte", ("gte",)),
+        ("lmgt3", ("lmgt3", "gt3")),
+        ("lmgt4", ("lmgt4", "gt4")),
+    )
+    for key, keywords in rules:
+        if lower == key or any(word in lower for word in keywords):
+            return key
+    return _key(value)
+
+
 def is_online_session(session: Any) -> bool:
     """Only persist laps when LMU exposes a real multiplayer server name.
 
@@ -134,6 +162,7 @@ class LapRecord:
     upload_after: float | None = None
     owner_key: str = "offline"
     driver_name: str = ""
+    track_length_m: float = 0.0
 
     def public_payload(self, display_name: str) -> dict[str, Any]:
         return {
@@ -215,9 +244,19 @@ class LapArchiveStore:
                     owner_key TEXT NOT NULL DEFAULT 'offline',
                     driver_name TEXT NOT NULL DEFAULT '',
                     pending_upload INTEGER NOT NULL DEFAULT 0,
-                    upload_after REAL
+                    upload_after REAL,
+                    track_length_m REAL NOT NULL DEFAULT 0
                 )"""
             )
+            columns = {
+                str(row["name"])
+                for row in db.execute("PRAGMA table_info(personal_bests)")
+            }
+            if "track_length_m" not in columns:
+                db.execute(
+                    "ALTER TABLE personal_bests "
+                    "ADD COLUMN track_length_m REAL NOT NULL DEFAULT 0"
+                )
             db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS pb_scope_key ON personal_bests "
                 "(owner_key, scope, track_key, category_key, car_key)"
@@ -257,6 +296,7 @@ class LapArchiveStore:
                 upload_after=record.upload_after,
                 owner_key=record.owner_key,
                 driver_name=record.driver_name,
+                track_length_m=record.track_length_m,
             )
             if self._save_scope_if_better(candidate):
                 saved.append(candidate)
@@ -264,7 +304,7 @@ class LapArchiveStore:
 
     def _save_scope_if_better(self, record: LapRecord) -> bool:
         """Replace one scope key only when the incoming lap is strictly faster."""
-        track_key, category_key = _key(record.track), _key(record.category)
+        track_key, category_key = _key(record.track), _category_key(record.category)
         car_key = _key(record.car_filename or record.car_model) if record.scope == "model" else ""
         compressed = gzip.compress(
             json.dumps(record.trace, separators=(",", ":")).encode("utf-8"),
@@ -283,8 +323,8 @@ class LapArchiveStore:
                     record_id, scope, track, track_key, category, category_key,
                     car_model, car_filename, car_key, car_number, slot_id,
                     lap_seconds, sector1, sector2, sector3, trace_gzip,
-                    saved_at, session_key, owner_key, driver_name, pending_upload, upload_after
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    saved_at, session_key, owner_key, driver_name, pending_upload, upload_after, track_length_m
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(owner_key, scope, track_key, category_key, car_key) DO UPDATE SET
                     record_id=excluded.record_id, track=excluded.track,
                     category=excluded.category, car_model=excluded.car_model,
@@ -295,7 +335,8 @@ class LapArchiveStore:
                     saved_at=excluded.saved_at, session_key=excluded.session_key,
                     driver_name=excluded.driver_name,
                     pending_upload=excluded.pending_upload,
-                    upload_after=excluded.upload_after""",
+                    upload_after=excluded.upload_after,
+                    track_length_m=excluded.track_length_m""",
                 (
                     record.record_id, record.scope, record.track, track_key,
                     record.category, category_key, record.car_model,
@@ -304,6 +345,7 @@ class LapArchiveStore:
                     record.sector2, record.sector3, compressed, record.saved_at,
                     record.session_key, record.owner_key, record.driver_name,
                     1 if record.pending_upload else 0, record.upload_after,
+                    float(record.track_length_m or 0.0),
                 ),
             )
         return True
@@ -322,16 +364,40 @@ class LapArchiveStore:
             pending_upload=bool(row["pending_upload"]),
             upload_after=float(row["upload_after"]) if row["upload_after"] is not None else None,
             owner_key=str(row["owner_key"]), driver_name=str(row["driver_name"]),
+            track_length_m=float(row["track_length_m"] or 0.0) if "track_length_m" in row.keys() else 0.0,
         )
 
-    def best(self, track: str, category: str, car_model: str = "", car_filename: str = "", scope: str = "category", owner_key: str | None = None) -> LapRecord | None:
+    def best(self, track: str, category: str, car_model: str = "", car_filename: str = "", scope: str = "category", owner_key: str | None = None, track_length_m: float = 0.0) -> LapRecord | None:
         car_key = _key(car_filename or car_model) if scope == "model" else ""
+        owner = owner_key or local_owner_key()
         with self._connection() as db:
-            row = db.execute(
-                "SELECT * FROM personal_bests WHERE owner_key=? AND scope=? AND track_key=? AND category_key=? AND car_key=?",
-                (owner_key or local_owner_key(), scope, _key(track), _key(category), car_key),
-            ).fetchone()
-        return self._from_row(row) if row else None
+            row = None
+            # Chave canonica primeiro; grafia antiga como reserva para
+            # registros salvos antes da canonizacao.
+            for category_key in dict.fromkeys((_category_key(category), _key(category))):
+                row = db.execute(
+                    "SELECT * FROM personal_bests WHERE owner_key=? AND scope=? AND track_key=? AND category_key=? AND car_key=?",
+                    (owner, scope, _key(track), category_key, car_key),
+                ).fetchone()
+                if row is not None:
+                    break
+        if row is None:
+            return None
+        record = self._from_row(row)
+        # Mesma pista com outro layout/comprimento nao e a mesma
+        # referencia: se os dois comprimentos sao conhecidos e diferem
+        # mais de 1%, nao usa (registro antigo sem comprimento vale).
+        try:
+            wanted = float(track_length_m or 0.0)
+        except (TypeError, ValueError):
+            wanted = 0.0
+        if (
+            wanted > 0.0
+            and record.track_length_m > 0.0
+            and abs(record.track_length_m - wanted) / wanted > 0.01
+        ):
+            return None
+        return record
 
     def all_personal_bests(self, owner_key: str | None = None) -> list[LapRecord]:
         with self._connection() as db:
@@ -522,6 +588,8 @@ class LapRecorder:
         self._last_trace_time = 0.0
         self._driver_name = ""
         self._owner_key = local_owner_key()
+        self._lap_contaminated = False
+        self._pending_contaminated = False
 
     def set_owner_key(self, owner_key: str) -> None:
         normalized = _clean(owner_key) or "offline"
@@ -636,6 +704,8 @@ class LapRecorder:
                     self._pending_samples = list(self._samples)
                     self._pending_since = now
                     self._pending_scoring_laps = previous_scoring_laps
+                    self._pending_contaminated = self._lap_contaminated
+                    self._lap_contaminated = False
                 self._samples.clear()
                 self._last_recorded_distance_m = None
                 self._last_reset_scoring_laps = scoring_laps
@@ -647,6 +717,8 @@ class LapRecorder:
                 self._pending_samples = list(self._samples)
                 self._pending_since = now
                 self._pending_scoring_laps = previous_scoring_laps
+                self._pending_contaminated = self._lap_contaminated
+                self._lap_contaminated = False
                 self._samples.clear()
                 self._last_recorded_distance_m = None
             self._last_reset_scoring_laps = scoring_laps
@@ -657,14 +729,25 @@ class LapRecorder:
             and scoring_laps > self._pending_scoring_laps
             and now - self._pending_since >= 1.0
         ):
-            record = self._complete_lap(
-                session, driver, samples=self._pending_samples
-            )
+            record = None
+            if not self._pending_contaminated:
+                record = self._complete_lap(
+                    session, driver, samples=self._pending_samples
+                )
+            self._pending_contaminated = False
             if record is not None:
                 saved.extend(self.store.save_if_better(record))
             self._pending_samples = None
             self._pending_since = 0.0
             self._pending_scoring_laps = None
+        if (
+            bool(getattr(driver, "in_pits", False))
+            or bool(getattr(driver, "pitting", False))
+            or bool(getattr(driver, "in_garage", False))
+        ):
+            # Volta com pit/garagem (saida, entrada ou parada) nunca vira
+            # referencia: o traco dela nao representa a volta limpa.
+            self._lap_contaminated = True
         if now - self._last_sample_at >= 0.035:
             self._last_sample_at = now
             if bool(getattr(player, "current_lap_invalidated", False)):
@@ -746,6 +829,7 @@ class LapRecorder:
             trace=trace, saved_at=time.time(), session_key=self._session_key,
             owner_key=self._owner_key,
             driver_name=_clean(getattr(driver, "driver_name", "")),
+            track_length_m=length,
         )
 
     @staticmethod
@@ -767,6 +851,30 @@ class LapRecorder:
             return None
         if max(b[0] - a[0] for a, b in zip(unique, unique[1:])) > 0.12:
             return None
+        # Tempo regredindo = amostra de pit/teleporte/outra volta: a
+        # volta nao serve de referencia.
+        if any(b[1] < a[1] - 0.05 for a, b in zip(unique, unique[1:])):
+            return None
+        # Normaliza origem e escala do tempo: o traco nasce em 0 na
+        # linha e termina no tempo oficial da volta. Sem isso, o delta
+        # ao vivo (que nasce em 0) comparava contra um traco deslocado
+        # e mostrava ganho/perda errado naquela posicao da pista.
+        (d0, t0), (d1, t1) = unique[0][:2], unique[1][:2]
+        origin = t0 - (t1 - t0) * (d0 / (d1 - d0)) if d1 > d0 and t1 > t0 else t0
+        origin = max(0.0, min(origin, t0))
+        unique = [
+            (d, max(0.0, t - origin), th, br, sp)
+            for d, t, th, br, sp in unique
+        ]
+        if lap_seconds is not None and math.isfinite(float(lap_seconds)) and float(lap_seconds) > 0.0:
+            span_elapsed = unique[-1][1]
+            if span_elapsed > 0.0:
+                factor = float(lap_seconds) / span_elapsed
+                if 0.9 <= factor <= 1.1:
+                    unique = [
+                        (d, t * factor, th, br, sp)
+                        for d, t, th, br, sp in unique
+                    ]
         output: list[dict[str, float]] = []
         cursor = 0
         point_count = max(
