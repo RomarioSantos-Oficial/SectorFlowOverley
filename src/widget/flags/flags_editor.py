@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
 
 from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import FLAGS_COLOR_DEFAULTS
+from src.widget.base.config_defaults import config_bool
 
 
 class FlagsEditor(QDialog):
@@ -101,12 +103,10 @@ class FlagsEditor(QDialog):
         ):
             check = QCheckBox()
             check.setChecked(
-                bool(
-                    self.config.get(
+                config_bool(self.config.get(
                         key,
                         default,
-                    )
-                )
+                    ), default)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -402,7 +402,7 @@ class FlagsEditor(QDialog):
             str(
                 self.config.get(
                     "font_name",
-                    "Arial",
+                    "Segoe UI",
                 )
             )
         )
@@ -481,7 +481,7 @@ class FlagsEditor(QDialog):
                 )
                 .get(
                     key,
-                    "#FFFFFF",
+                    FLAGS_COLOR_DEFAULTS.get(key, "#FFFFFF"),
                 )
             )
             button.clicked.connect(
@@ -513,7 +513,7 @@ class FlagsEditor(QDialog):
             )
             .get(
                 key,
-                "#FFFFFF",
+                FLAGS_COLOR_DEFAULTS.get(key, "#FFFFFF"),
             )
         )
         selected = QColorDialog.getColor(

@@ -15,6 +15,7 @@ from src.widget.base.style import (
     resolve_tokens,
 )
 from .fuel_time_tracker import FuelTimeData, FuelTimeTracker
+from src.widget.base.config_defaults import config_bool
 
 class FuelTimeWidget(QWidget):
     geometry_changed=Signal(str,float,float,float,float); selected=Signal(str)
@@ -95,7 +96,7 @@ class FuelTimeWidget(QWidget):
             ("ALVO/VOLTA", self._v(data.target_fuel_per_lap_l, " L"), "FINAL", self._v(data.finish_fuel_l, " L")),
             ("PIT EM", self._v(data.pit_in_laps, " v"), "PARADAS", "--" if data.stops_needed is None else str(data.stops_needed)),
         ]
-        if bool(self.config.get("show_energy", True)):
+        if config_bool(self.config.get("show_energy", True), True):
             rows.append(
                 (
                     "ENERGIA/VOLTA",

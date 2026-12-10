@@ -19,6 +19,7 @@ from .battery_models import (
     BatteryLapMetrics,
     BatteryViewData,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 class BatteryLapTracker:
@@ -131,6 +132,11 @@ class BatteryLapTracker:
                 self.reset()
                 self._session_key = session_key
                 self._last_session_time = session_time
+            # "Forcar exibicao" (always_show) vale tambem sem hibrido:
+            # mostra o painel zerado, sem inventar carga. Antes o
+            # retorno antecipado tornava o controle morto em GT3/LMP2.
+            if config_bool(self.config.get("always_show", False), False):
+                return BatteryViewData(available=True)
             return BatteryViewData()
         charge_pct, source_name = (
             self._charge_percent(
@@ -192,12 +198,10 @@ class BatteryLapTracker:
             or raw_available
         )
         available = (
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "always_show",
                     False,
-                )
-            )
+                ), False)
             or self._ever_available
         )
 
@@ -463,12 +467,10 @@ class BatteryLapTracker:
         self._last_charge_pct = charge_pct
 
         if (
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "ignore_pit_charge_changes",
                     True,
-                )
-            )
+                ), True)
             and in_pits
         ):
             return
@@ -602,12 +604,10 @@ class BatteryLapTracker:
 
         if (
             0.0 < virtual_energy <= 1.0
-            and bool(
-                self.config.get(
+            and config_bool(self.config.get(
                     "allow_virtual_energy_fallback",
                     False,
-                )
-            )
+                ), False)
         ):
             return values[
                 "virtual_energy"

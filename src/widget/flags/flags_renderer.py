@@ -20,6 +20,7 @@ from src.widget.base.style import (
 )
 
 from .flags_models import FlagState, FlagTarget
+from src.widget.base.config_defaults import config_bool
 
 
 class FlagsRenderer:
@@ -29,15 +30,11 @@ class FlagsRenderer:
         config: dict[str, Any],
         state: FlagState | None = None,
     ) -> int:
-        show_radar = bool(
-            config.get("show_radar", True)
-        )
-        show_details = bool(
-            config.get(
+        show_radar = config_bool(config.get("show_radar", True), True)
+        show_details = config_bool(config.get(
                 "show_target_details",
                 True,
-            )
-        )
+            ), True)
         ratio = 0.27 if (
             show_radar or show_details
         ) else 0.20
@@ -168,12 +165,10 @@ class FlagsRenderer:
         radar_width = (
             content.width() * 0.29
             if (
-                bool(
-                    config.get(
+                config_bool(config.get(
                         "show_radar",
                         True,
-                    )
-                )
+                    ), True)
                 and bool(state.radar_targets)
             )
             else 0.0
@@ -266,12 +261,10 @@ class FlagsRenderer:
         )
 
         if (
-            bool(
-                config.get(
+            config_bool(config.get(
                     "show_target_details",
                     True,
-                )
-            )
+                ), True)
             and state.target is not None
         ):
             self._draw_target(

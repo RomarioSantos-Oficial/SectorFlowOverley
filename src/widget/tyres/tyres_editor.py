@@ -38,6 +38,8 @@ from PySide6.QtWidgets import (
 
 from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import TYRES_COLOR_DEFAULTS, config_bool
+from src.widget.base.config_defaults import config_bool
 
 
 class TyresEditor(QDialog):
@@ -103,7 +105,7 @@ class TyresEditor(QDialog):
             (
                 "show_compound",
                 "Composto dianteiro/traseiro:",
-                True,
+                False,
             ),
             (
                 "show_position_labels",
@@ -170,12 +172,10 @@ class TyresEditor(QDialog):
         for key, label, default in options:
             check = QCheckBox()
             check.setChecked(
-                bool(
-                    self.config.get(
+                config_bool(self.config.get(
                         key,
                         default,
-                    )
-                )
+                    ), default)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -275,7 +275,7 @@ class TyresEditor(QDialog):
 
         enabled = QCheckBox()
         enabled.setChecked(
-            bool(self.config.get("lmp3_temperature_mode", True))
+            config_bool(self.config.get("lmp3_temperature_mode", True), True)
         )
         enabled.toggled.connect(
             lambda value: self._set("lmp3_temperature_mode", value)
@@ -306,7 +306,7 @@ class TyresEditor(QDialog):
 
         enabled = QCheckBox()
         enabled.setChecked(
-            bool(self.config.get("lmp2_temperature_mode", True))
+            config_bool(self.config.get("lmp2_temperature_mode", True), True)
         )
         enabled.toggled.connect(
             lambda value: self._set("lmp2_temperature_mode", value)
@@ -341,7 +341,7 @@ class TyresEditor(QDialog):
         form = QFormLayout(group)
 
         enabled = QCheckBox()
-        enabled.setChecked(bool(self.config.get("gte_profile_mode", True)))
+        enabled.setChecked(config_bool(self.config.get("gte_profile_mode", True), True))
         enabled.toggled.connect(
             lambda value: self._set("gte_profile_mode", value)
         )
@@ -394,7 +394,7 @@ class TyresEditor(QDialog):
 
         enabled = QCheckBox()
         enabled.setChecked(
-            bool(self.config.get("hyper_temperature_mode", True))
+            config_bool(self.config.get("hyper_temperature_mode", True), True)
         )
         enabled.toggled.connect(
             lambda value: self._set("hyper_temperature_mode", value)
@@ -430,7 +430,7 @@ class TyresEditor(QDialog):
 
         enabled = QCheckBox()
         enabled.setChecked(
-            bool(self.config.get("gt3_temperature_mode", True))
+            config_bool(self.config.get("gt3_temperature_mode", True), True)
         )
         enabled.toggled.connect(
             lambda value: self._set("gt3_temperature_mode", value)
@@ -574,21 +574,21 @@ class TyresEditor(QDialog):
         settings = [
             (
                 "tyre_cold_limit_c",
-                "Pneu: fim do azul:",
+                "Pneu: fim do azul (modo fixo):",
                 0.0,
                 150.0,
                 70.0,
             ),
             (
                 "tyre_optimal_limit_c",
-                "Pneu: fim do verde:",
+                "Pneu: fim do verde (modo fixo):",
                 0.0,
                 180.0,
                 90.0,
             ),
             (
                 "tyre_warm_limit_c",
-                "Pneu: fim do amarelo:",
+                "Pneu: fim do amarelo (modo fixo):",
                 0.0,
                 220.0,
                 100.0,
@@ -780,12 +780,10 @@ class TyresEditor(QDialog):
 
         show_background = QCheckBox()
         show_background.setChecked(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_background",
                     True,
-                )
-            )
+                ), True)
         )
         show_background.toggled.connect(
             lambda value: self._set(
@@ -802,7 +800,7 @@ class TyresEditor(QDialog):
             float(
                 self.config.get(
                     "panel_margin",
-                    6.0,
+                    4.0,
                 )
             )
         )
@@ -820,7 +818,7 @@ class TyresEditor(QDialog):
             float(
                 self.config.get(
                     "wear_font_scale",
-                    0.95,
+                    1.265,
                 )
             )
         )
@@ -839,7 +837,7 @@ class TyresEditor(QDialog):
             str(
                 self.config.get(
                     "font_name",
-                    "Bahnschrift Condensed",
+                    "Segoe UI",
                 )
             )
         )
@@ -945,7 +943,7 @@ class TyresEditor(QDialog):
                 )
                 .get(
                     key,
-                    "#FFFFFF",
+                    TYRES_COLOR_DEFAULTS.get(key, "#FFFFFF"),
                 )
             )
             button.clicked.connect(
@@ -977,7 +975,7 @@ class TyresEditor(QDialog):
             )
             .get(
                 key,
-                "#FFFFFF",
+                TYRES_COLOR_DEFAULTS.get(key, "#FFFFFF"),
             )
         )
         selected = QColorDialog.getColor(

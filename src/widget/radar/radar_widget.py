@@ -12,6 +12,7 @@ from src.widget.base.style import (
     legible_panel_opacity,
     resolve_tokens,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 class RadarWidget(QWidget):
@@ -60,7 +61,7 @@ class RadarWidget(QWidget):
                 if abs(x) <= self._side_range and -self._ahead_range <= y <= self._behind_range:
                     targets.append((driver, x, y, source))
         self.targets = targets
-        if bool(self.config.get("auto_hide_when_clear", True)) and not self.edit_mode:
+        if config_bool(self.config.get("auto_hide_when_clear", True), True) and not self.edit_mode:
             self.setVisible(bool(targets))
         elif not self.isVisible():
             self.show()
@@ -156,7 +157,7 @@ class RadarWidget(QWidget):
         colors = self.config.get("colors", {})
         tokens = resolve_tokens(self.config)
         area = QRectF(2, 2, self.width()-4, self.height()-4)
-        if bool(self.config.get("show_background", False)):
+        if config_bool(self.config.get("show_background", False), False):
             # Moldura padrao da base, com piso de opacidade: fundo ligado
             # nao lava sobre asfalto claro. Desligado continua desligado
             # e os halos abaixo garantem a leitura.
@@ -174,7 +175,7 @@ class RadarWidget(QWidget):
         meters = max(self._side_range, self._ahead_range, self._behind_range)
         scale = min(area.width(), area.height()) * .46 / meters
 
-        if bool(self.config.get("show_marks", True)):
+        if config_bool(self.config.get("show_marks", True), True):
             p.setBrush(Qt.BrushStyle.NoBrush)
             # Halo escuro sob os circulos: a cor configurada (cinza
             # semitransparente no padrao) nao some sobre fundo claro.
@@ -213,8 +214,18 @@ class RadarWidget(QWidget):
         vehicle_width = float(self.config.get("vehicle_width_m", 2.0))
         vehicle_length = float(self.config.get("vehicle_length_m", 5.0))
         overlap_min_x = vehicle_width * .9
-        overlap_max_x = vehicle_width * (float(self.config.get("overlap_nearby_range_multiplier", 5.0)) + .9)
-        overlap_critical_x = vehicle_width * (float(self.config.get("overlap_critical_range_multiplier", 1.0)) + .9)
+        # As distancias do editor (nearby/critical_side_distance_m) nao
+        # eram lidas: o indicador usava multiplicadores internos fora
+        # do editor. Agora valem as distancias configuradas; os
+        # multiplicadores antigos so entram se a chave faltar.
+        if "nearby_side_distance_m" in self.config:
+            overlap_max_x = max(overlap_min_x, float(self.config["nearby_side_distance_m"]))
+        else:
+            overlap_max_x = vehicle_width * (float(self.config.get("overlap_nearby_range_multiplier", 5.0)) + .9)
+        if "critical_side_distance_m" in self.config:
+            overlap_critical_x = max(overlap_min_x, float(self.config["critical_side_distance_m"]))
+        else:
+            overlap_critical_x = vehicle_width * (float(self.config.get("overlap_critical_range_multiplier", 1.0)) + .9)
         nearest_left, nearest_right = -overlap_max_x, overlap_max_x
         for driver, x, y, _source in self.targets:
             px, py = cx + x*scale, cy + y*scale

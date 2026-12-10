@@ -37,6 +37,8 @@ from PySide6.QtWidgets import (
 
 from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import BATTERY_COLOR_DEFAULTS, config_bool
+from src.widget.base.config_defaults import config_bool
 
 
 class BatteryEditor(QDialog):
@@ -178,12 +180,10 @@ class BatteryEditor(QDialog):
         for key, label, default in options:
             check = QCheckBox()
             check.setChecked(
-                bool(
-                    self.config.get(
+                config_bool(self.config.get(
                         key,
                         default,
-                    )
-                )
+                    ), default)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -326,12 +326,10 @@ class BatteryEditor(QDialog):
 
         ignore_pit = QCheckBox()
         ignore_pit.setChecked(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "ignore_pit_charge_changes",
                     True,
-                )
-            )
+                ), True)
         )
         ignore_pit.toggled.connect(
             lambda value:
@@ -528,7 +526,7 @@ class BatteryEditor(QDialog):
             str(
                 self.config.get(
                     "font_name",
-                    "Bahnschrift Condensed",
+                    "Segoe UI",
                 )
             )
         )
@@ -629,7 +627,7 @@ class BatteryEditor(QDialog):
                 )
                 .get(
                     key,
-                    "#FFFFFF",
+                    BATTERY_COLOR_DEFAULTS.get(key, "#FFFFFF"),
                 )
             )
             button.clicked.connect(
@@ -661,7 +659,7 @@ class BatteryEditor(QDialog):
             )
             .get(
                 key,
-                "#FFFFFF",
+                BATTERY_COLOR_DEFAULTS.get(key, "#FFFFFF"),
             )
         )
         selected = QColorDialog.getColor(

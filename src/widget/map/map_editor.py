@@ -45,6 +45,8 @@ from .map_motion import (
     normalize_map_fps,
     normalized_leader_text,
 )
+from src.widget.base.config_defaults import MAP_CLASS_COLOR_DEFAULTS, MAP_COLOR_DEFAULTS, config_bool
+from src.widget.base.config_defaults import config_bool
 
 
 class MapEditor(QDialog):
@@ -202,12 +204,10 @@ class MapEditor(QDialog):
         for key, label, default in options:
             check = QCheckBox()
             check.setChecked(
-                bool(
-                    self.config.get(
+                config_bool(self.config.get(
                         key,
                         default,
-                    )
-                )
+                    ), default)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -291,12 +291,10 @@ class MapEditor(QDialog):
         ):
             check = QCheckBox()
             check.setChecked(
-                bool(
-                    self.config.get(
+                config_bool(self.config.get(
                         key,
                         default,
-                    )
-                )
+                    ), default)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -652,7 +650,7 @@ class MapEditor(QDialog):
             str(
                 self.config.get(
                     "font_name",
-                    "Arial",
+                    "Segoe UI",
                 )
             )
         )
@@ -786,7 +784,7 @@ class MapEditor(QDialog):
                 )
                 .get(
                     key,
-                    "#FFFFFF",
+                    MAP_COLOR_DEFAULTS.get(key, "#FFFFFF"),
                 )
             )
             button.clicked.connect(
@@ -844,7 +842,7 @@ class MapEditor(QDialog):
         }
         class_colors = self.config.setdefault("class_colors", {})
         for category, label in class_labels.items():
-            default_color = {"IC": "#5A5B5D", "P2E": "#1B9AAA", "LMP2": "#1265A8"}.get(category, "#FFFFFF")
+            default_color = MAP_CLASS_COLOR_DEFAULTS.get(category, "#FFFFFF")
             button = QPushButton(
                 str(class_colors.get(category, default_color))
             )
@@ -860,7 +858,7 @@ class MapEditor(QDialog):
         marker_form = QFormLayout(marker_group)
         same_marker = QCheckBox("Usar o mesmo emblema em todas as categorias")
         same_marker.setChecked(
-            bool(self.config.get("same_class_leader_marker", True))
+            config_bool(self.config.get("same_class_leader_marker", True), True)
         )
         same_marker.toggled.connect(self._set_same_class_marker)
         marker_form.addRow(same_marker)
@@ -945,7 +943,7 @@ class MapEditor(QDialog):
             )
             .get(
                 key,
-                "#FFFFFF",
+                MAP_COLOR_DEFAULTS.get(key, "#FFFFFF"),
             )
         )
         selected = QColorDialog.getColor(
@@ -970,7 +968,7 @@ class MapEditor(QDialog):
         category: str,
     ) -> None:
         class_colors = self.config.setdefault("class_colors", {})
-        current = QColor(class_colors.get(category, "#FFFFFF"))
+        current = QColor(class_colors.get(category, MAP_CLASS_COLOR_DEFAULTS.get(category, "#FFFFFF")))
         selected = QColorDialog.getColor(current, self)
         if not selected.isValid():
             return

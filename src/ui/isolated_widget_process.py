@@ -24,6 +24,7 @@ from src.ui.performance import budget_scaled_interval
 from src.widget.standings.standings_assets import (
     hydrate_session_driver_countries,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 SESSION_BUFFER_SIZE = 1024 * 1024
@@ -299,11 +300,11 @@ class _IsolatedWidgetHost:
     def _apply_window_flags(self) -> None:
         visible = self.widget.isVisible()
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
-        if bool(self.config.get("always_on_top", True)):
+        if config_bool(self.config.get("always_on_top", True), True):
             flags |= Qt.WindowType.WindowStaysOnTopHint
         self.widget.setWindowFlags(flags)
         self.widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        click_through = bool(self.config.get("click_through", True)) and not bool(
+        click_through = config_bool(self.config.get("click_through", True), True) and not bool(
             self.edit_mode.value
         )
         self._set_click_through(click_through)
@@ -359,7 +360,7 @@ class _IsolatedWidgetHost:
         self._reload_config_if_changed(now)
         editing = bool(self.edit_mode.value)
         driving = bool(self.session_active.value)
-        enabled = bool(self.config.get("enabled", False))
+        enabled = config_bool(self.config.get("enabled", False), False)
 
         if editing:
             tick_interval_ms = 33

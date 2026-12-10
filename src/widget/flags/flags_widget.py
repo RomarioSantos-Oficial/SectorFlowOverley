@@ -41,6 +41,7 @@ from .flags_models import (
     FlagCar,
     FlagsSnapshot,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -811,6 +812,12 @@ class FlagsWidget(QWidget):
     ) -> None:
         self.config = config
         self.apply_config()
+        if getattr(self, "edit_mode", False):
+            # Trocar o modo de previa no editor reaplica ao vivo.
+            self.snapshot = self.logic.preview(
+                str(self.config.get("preview_mode", "yellow"))
+            )
+            self._render_snapshot()
 
     def apply_normalized_geometry(
         self,
@@ -1431,7 +1438,7 @@ class FlagsWidget(QWidget):
         self,
     ) -> None:
         agora = time.time()
-        if not bool(self.config.get("enabled", False)):
+        if not config_bool(self.config.get("enabled", False), False):
             if self.isVisible():
                 self.hide()
             self.widget_visivel = False
@@ -1468,12 +1475,10 @@ class FlagsWidget(QWidget):
             self.tempo_ultima_ativacao = agora
             return
 
-        if not bool(
-            self.config.get(
+        if not config_bool(self.config.get(
                 "auto_hide_when_clear",
                 True,
-            )
-        ):
+            ), True):
             if not self.isVisible():
                 self.show()
             self.widget_visivel = True
@@ -1510,16 +1515,19 @@ class FlagsWidget(QWidget):
                 self.edit_mode,
             )
 
-        if not bool(self.config.get("enabled", False)):
+        if not config_bool(self.config.get("enabled", False), False):
             self.hide()
             self.widget_visivel = False
             self.update()
             return
 
         if self.edit_mode:
-            # Exibe uma bandeira amarela de exemplo para facilitar o
-            # posicionamento e o redimensionamento durante a edição.
-            self.snapshot = self.logic.preview("yellow")
+            # Exibe a bandeira de exemplo escolhida no editor
+            # (preview_mode) para posicionamento/redimensionamento.
+            # Antes era sempre "yellow" e o controle do editor era morto.
+            self.snapshot = self.logic.preview(
+                str(self.config.get("preview_mode", "yellow"))
+            )
             self._render_snapshot()
             self.show()
             self.widget_visivel = True
@@ -1540,12 +1548,10 @@ class FlagsWidget(QWidget):
             self.blue_card.hide()
             self.green_flag.hide()
 
-            if bool(
-                self.config.get(
+            if config_bool(self.config.get(
                     "auto_hide_when_clear",
                     True,
-                )
-            ):
+                ), True):
                 self.hide()
                 self.widget_visivel = False
             else:

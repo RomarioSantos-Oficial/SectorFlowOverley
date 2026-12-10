@@ -48,6 +48,7 @@ from src.ui.config_io import (
     restored_widget_config,
 )
 from src.ui.performance import Diagnostics, UpdateGate, effective_interval
+from src.widget.base.config_defaults import config_bool
 
 
 class OverlayManager(QObject):
@@ -588,7 +589,7 @@ class OverlayManager(QObject):
         for widget_id, config in self.config_data.get("widgets", {}).items():
             if widget_id in self.external_widget_ids:
                 continue
-            if bool(config.get("enabled", False)) and widget_id in {"driver_panel", "delta", "flags", "weather", "tires", "battery", "damage", "fuel_time", "lap_timer", "relative", "radar", "map", "standings", "url"}:
+            if config_bool(config.get("enabled", False), False) and widget_id in {"driver_panel", "delta", "flags", "weather", "tires", "battery", "damage", "fuel_time", "lap_timer", "relative", "radar", "map", "standings", "url"}:
                 self.create_widget(widget_id)
 
     def _prepare_widget(
@@ -616,7 +617,7 @@ class OverlayManager(QObject):
             widget.geometry_changed.connect(self._save_widget_geometry)
 
         self.widgets[widget_id] = widget
-        if bool(config.get("enabled", True)) and (
+        if config_bool(config.get("enabled", True), True) and (
             self.session_active or self.edit_mode
         ):
             widget.show()
@@ -861,7 +862,7 @@ class OverlayManager(QObject):
         controller = self.widgets.get("url")
         return (
             isinstance(controller, UrlServerWidget)
-            and bool(self.config_data.get("widgets", {}).get("url", {}).get("enabled", False))
+            and config_bool(self.config_data.get("widgets", {}).get("url", {}).get("enabled", False), False)
             and widget_id in controller.sources
             and controller.is_client_active(widget_id)
         )
@@ -951,7 +952,7 @@ class OverlayManager(QObject):
         # sempre depois da primeira pista livre.
         if (
             radar is not None
-            and bool(radar_config.get("enabled", False))
+            and config_bool(radar_config.get("enabled", False), False)
             and due("radar", now)
         ):
             radar.update_from_session(session)
@@ -960,9 +961,7 @@ class OverlayManager(QObject):
         battery_config = self.config_data.get("widgets", {}).get(
             "battery", {}
         )
-        if battery is not None and bool(
-            battery_config.get("enabled", False)
-        ) and due("battery", now):
+        if battery is not None and config_bool(battery_config.get("enabled", False), False) and due("battery", now):
             # Continua atualizando mesmo oculto para reaparecer ao entrar em um Hypercar.
             battery.update_from_session(session)
 
@@ -981,9 +980,7 @@ class OverlayManager(QObject):
         flags_config = self.config_data.get("widgets", {}).get(
             "flags", {}
         )
-        if flags is not None and bool(
-            flags_config.get("enabled", False)
-        ) and due("flags", now):
+        if flags is not None and config_bool(flags_config.get("enabled", False), False) and due("flags", now):
             flags.update_from_session(session)
 
         weather = self.widgets.get("weather")
@@ -999,9 +996,7 @@ class OverlayManager(QObject):
         map_config = self.config_data.get("widgets", {}).get(
             "map", {}
         )
-        if map_widget is not None and bool(
-            map_config.get("enabled", False)
-        ) and due("map", now):
+        if map_widget is not None and config_bool(map_config.get("enabled", False), False) and due("map", now):
             # Continua aprendendo o traçado enquanto o widget está habilitado.
             map_widget.update_from_session(session)
 
@@ -1009,9 +1004,7 @@ class OverlayManager(QObject):
         standings_config = self.config_data.get("widgets", {}).get(
             "standings", {}
         )
-        if standings is not None and bool(
-            standings_config.get("enabled", False)
-        ) and due("standings", now):
+        if standings is not None and config_bool(standings_config.get("enabled", False), False) and due("standings", now):
             standings.update_from_session(session)
         self._update_url_sources(session, now, due)
 
@@ -1116,7 +1109,7 @@ class OverlayManager(QObject):
                 source.setProperty("sectorflow_url_source", True)
                 source.hide()
             sources[widget_id] = source
-            if not bool(self.config_data.get("widgets", {}).get(widget_id, {}).get("enabled", False)):
+            if not config_bool(self.config_data.get("widgets", {}).get(widget_id, {}).get("enabled", False), False):
                 source.hide()
         controller.set_sources(sources)
 
@@ -1127,9 +1120,7 @@ class OverlayManager(QObject):
         due: Callable[[str, float], bool] | None = None,
     ) -> None:
         controller = self.widgets.get("url")
-        if not isinstance(controller, UrlServerWidget) or not bool(
-            self.config_data.get("widgets", {}).get("url", {}).get("enabled", False)
-        ): return
+        if not isinstance(controller, UrlServerWidget) or not config_bool(self.config_data.get("widgets", {}).get("url", {}).get("enabled", False), False): return
         is_due = self._update_due if due is None else due
         for widget_id, widget in list(controller.sources.items()):
             # Uma fonte sem OBS/navegador ativo nao recebe trabalho. O mesmo
@@ -1155,10 +1146,10 @@ class OverlayManager(QObject):
                 config = {}
             if hasattr(widget, "set_edit_mode"):
                 widget.set_edit_mode(enabled)
-            click_through = bool(config.get("click_through", True)) and not enabled
+            click_through = config_bool(config.get("click_through", True), True) and not enabled
             self._set_click_through(widget, click_through)
 
-            is_enabled = bool(config.get("enabled", False))
+            is_enabled = config_bool(config.get("enabled", False), False)
             is_url_source = bool(widget.property("sectorflow_url_source"))
             if is_enabled and not is_url_source and (
                 self.edit_mode or self.session_active
@@ -1182,7 +1173,7 @@ class OverlayManager(QObject):
             config = self.config_data.get("widgets", {}).get(widget_id, {})
             if hasattr(widget, "set_session_active"):
                 widget.set_session_active(self.session_active)
-            is_enabled = bool(config.get("enabled", False))
+            is_enabled = config_bool(config.get("enabled", False), False)
             is_url_source = bool(widget.property("sectorflow_url_source"))
             if is_enabled and not is_url_source and (
                 self.session_active or self.edit_mode
@@ -1760,7 +1751,7 @@ class OverlayManager(QObject):
     def _apply_window_flags(self, widget: QWidget, config: dict[str, Any]) -> None:
         visible = widget.isVisible()
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
-        if bool(config.get("always_on_top", True)):
+        if config_bool(config.get("always_on_top", True), True):
             flags |= Qt.WindowType.WindowStaysOnTopHint
         widget.setWindowFlags(flags)
         widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -1771,7 +1762,7 @@ class OverlayManager(QObject):
         # com F12 deixa o overlay inclicável após qualquer update_config.
         self._set_click_through(
             widget,
-            bool(config.get("click_through", True)) and not self.edit_mode,
+            config_bool(config.get("click_through", True), True) and not self.edit_mode,
         )
 
     @staticmethod

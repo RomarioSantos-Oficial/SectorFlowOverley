@@ -15,7 +15,7 @@
   "show_integrity": true,
   "show_suspension_links": false,
   "show_last_impact": true,
-  "impact_duration_s": 5.0,
+  "impact_duration_s": 5,
   "susp_light_threshold": 0.005,
   "susp_heavy_threshold": 0.4,
   "susp_totaled_threshold": 0.8,

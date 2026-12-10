@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QWidget
 from src.laps.archive import LapArchiveStore, local_owner_key
 
 from .driver_panel_renderer import DriverPanelRenderer, DriverPanelViewData
+from src.widget.base.config_defaults import config_bool
 
 
 class DriverPanelWidget(QWidget):
@@ -103,7 +104,7 @@ class DriverPanelWidget(QWidget):
             float(self.config.get("opacity", 0.96))
         )
 
-        interval = "Volta" if bool(self.config.get("compare_personal_best", False)) else str(self.config.get("graph_interval", "10 s"))
+        interval = "Volta" if config_bool(self.config.get("compare_personal_best", False), False) else str(self.config.get("graph_interval", "10 s"))
         seconds = {"5 s": 5, "10 s": 10, "15 s": 15, "20 s": 20, "30 s": 30, "45 s": 45, "60 s": 60, "90 s": 90, "120 s": 120, "180 s": 180, "300 s": 300, "600 s": 600, "Volta": 180, "Sessão": 3600}.get(interval, 10)
         history_rate = min(
             120,
@@ -281,7 +282,7 @@ class DriverPanelWidget(QWidget):
         abs_active: bool = False,
     ) -> None:
         if (
-            not bool(self.config.get("compare_personal_best", False))
+            not config_bool(self.config.get("compare_personal_best", False), False)
         ):
             return
         track = str(getattr(frame, "track_name", "") or "")
@@ -385,7 +386,7 @@ class DriverPanelWidget(QWidget):
         )
         reference_throttle: list[tuple[float, float]] = []
         reference_brake: list[tuple[float, float]] = []
-        compare_best = bool(self.config.get("compare_personal_best", False))
+        compare_best = config_bool(self.config.get("compare_personal_best", False), False)
         if compare_best:
             reference_throttle, reference_brake = self._comparison_graph()
             if self._current_lap_capture_started:
@@ -438,7 +439,7 @@ class DriverPanelWidget(QWidget):
         if not times:
             return tuple(series + [[], [], [], [], []])
 
-        interval = "Volta" if bool(self.config.get("compare_personal_best", False)) else str(self.config.get("graph_interval", "10 s"))
+        interval = "Volta" if config_bool(self.config.get("compare_personal_best", False), False) else str(self.config.get("graph_interval", "10 s"))
         seconds = {"5 s": 5.0, "10 s": 10.0, "15 s": 15.0, "20 s": 20.0, "30 s": 30.0, "45 s": 45.0, "60 s": 60.0, "90 s": 90.0, "120 s": 120.0, "180 s": 180.0, "300 s": 300.0, "600 s": 600.0}.get(interval)
         points = max(2, min(6000, int(self.config.get("graph_history_points", 240))))
         if seconds is not None:

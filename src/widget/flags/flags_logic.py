@@ -5,6 +5,7 @@ import time
 from typing import Any
 
 from .flags_models import FlagAlert, FlagCar, FlagsSnapshot
+from src.widget.base.config_defaults import config_bool
 
 
 class FlagsLogic:
@@ -41,12 +42,12 @@ class FlagsLogic:
         snapshot = FlagsSnapshot(
             yellow=(
                 self.get_yellow_flag_car_info(session)
-                if bool(self.config.get("show_yellow_flag", True))
+                if config_bool(self.config.get("show_yellow_flag", True), True)
                 else FlagAlert()
             ),
             blue=(
                 self.get_blue_flag_car_info(session)
-                if bool(self.config.get("show_blue_flag", True))
+                if config_bool(self.config.get("show_blue_flag", True), True)
                 else FlagAlert()
             ),
             green_active=self._update_green(session, now),
@@ -416,7 +417,7 @@ class FlagsLogic:
         return self._relative_lateral(player, row), -track_distance, orientation
 
     def _update_green(self, session: Any, now: float) -> bool:
-        if not bool(self.config.get("show_startlights", True)):
+        if not config_bool(self.config.get("show_startlights", True), True):
             return False
         phase = self._int(session, "game_phase")
         duration = max(
