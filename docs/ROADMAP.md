@@ -216,3 +216,32 @@ teste em sessão real antes de virar padrão.
   "--.---". Volta com pit/garagem não vira referência; categoria é
   canonizada (IC, P2E) e layout diferente da mesma pista não mistura.
 - Testes em `src/tools/test_delta_reference.py`.
+
+## Sugestões priorizadas (auditoria i18n + revisão, 2026-12-10)
+
+Lista de sugestões **não implementadas** — cada uma só entra com pedido
+expresso. Esforço: P = pequeno (dias), M = médio (semanas), G = grande.
+Impacto estimado para quem usa o overlay em corrida.
+
+| # | Sugestão | Esforço | Impacto | Base já existente |
+|---|----------|---------|---------|-------------------|
+| 1 | **Janela de pit ideal**: mostrar a volta/faixa ideal de parada (combustível, energia e pneu) com contagem regressiva e aviso visual/sonoro ao entrar na janela | M | Alto | `src/widget/strategy.py` já projeta voltas até o pit, fator limitante e paradas; falta a janela (cedo/ideal/tarde) e o aviso |
+| 2 | **Vida do pneu até o fim**: projetar desgaste por volta e dizer se o jogo de pneus chega ao fim, em que volta cruza o limite e qual pneu limita | M | Alto | Desgaste atual no Tyres + projeção de estratégia; falta a curva de desgaste por volta e o veredito "chega / não chega" |
+| 3 | **Alerta de tráfego multiclasse**: aviso antecipado de classe rápida chegando atrás (tempo até alcançar) e de tráfego lento à frente, com cor da classe | M | Alto | Spotter já tem regra de classe rápida atrás; falta tempo-para-alcançar, exibição visual no radar/relative e limiar configurável |
+| 4 | **Incidentes/track limits visível**: contador grande de pontos de track limit com margem até a punição e histórico dos últimos incidentes (setor/volta) | P–M | Alto | PEN/INFO já chegam ao Delta/Standings; falta widget/realce dedicado e o histórico por setor |
+| 5 | **Modo transmissão TV**: layout limpo para live (fonte maior, menos números, torre de classificação estilo TV, nome do piloto em destaque) como preset + tema | M | Médio–Alto | Tema Broadcast, presets e página URL/OBS já existem; falta o preset TV com torre simplificada e lower-third |
+| 6 | **Relatório pós-corrida**: resumo exportável (voltas, melhores setores, incidentes, paradas, desgaste) em HTML/PDF a partir do arquivo de voltas | M | Médio | `src/laps/` já arquiva voltas e referências; falta agregar e exportar |
+| 7 | **Comparador de voltas no menu**: sobrepor duas voltas salvas (velocidade/pedais por distância) na aba Voltas | M | Médio | Traços salvos e gráfico de inputs já existem; falta a tela de comparação |
+| 8 | **Alertas configuráveis por evento**: regras do tipo "avisar quando X" (chuva chegando, FCY, energia < Y, rival no pit) com som opcional | M | Médio | Spotter/TTS e clima já existem; falta o motor de regras e o editor |
+| 9 | **Perfis automáticos por carro/pista/sessão**: trocar layout/tema ao entrar no carro ou na pista | P–M | Médio | Perfis e presets já existem; falta o gatilho automático e a tela de associação |
+| 10 | **Importar/exportar layout**: compartilhar layout completo (posições, cores, tema) num arquivo único, com prévia antes de aplicar | P | Médio | Config já é JSON com migração/backup; falta empacotar, validar e pré-visualizar |
+| 11 | **Acessibilidade**: paleta para daltonismo, escala global de fonte dos overlays e contraste reforçado opcional por widget | P–M | Médio | Temas uniformes e Alto contraste já existem; falta a paleta daltônica e a escala global |
+| 12 | **Diagnóstico em 1 clique**: botão "exportar diagnóstico" (logs + config sem dados pessoais + versões) para suporte | P | Médio | Diagnóstico de performance já existe no rodapé; falta o pacote de suporte |
+| 13 | **Assinatura do instalador + canal beta**: fim do aviso do SmartScreen e atualização com canal estável/beta | M (depende de certificado) | Médio | Verificador de atualização e processo de release já existem (Fase C) |
+| 14 | **Segunda tela/tablet dedicada**: página URL com layout próprio para tablet (estratégia + torre), além dos widgets individuais | M | Médio | Servidor URL já compartilha widgets; falta a página combinada |
+| 15 | **VR (OpenXR)**: overlays dentro do headset | G | Alto p/ quem usa VR | Nada ainda; depende de validação de viabilidade no LMU |
+| 16 | **Outros simuladores**: camada de telemetria aberta (ACC, iRacing) reaproveitando os widgets | G | Alto | Telemetria LMU isolada em `src/telemetry/`; falta a abstração multi-jogo |
+
+Ordem sugerida de execução, se aprovadas: 4 (rápido e visível) → 1 → 2 →
+3 → 5, porque reaproveitam dados que o programa já recebe sem tocar nas
+fontes de telemetria. Itens 15 e 16 só depois de estudo de viabilidade.
