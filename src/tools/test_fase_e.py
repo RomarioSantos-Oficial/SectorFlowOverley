@@ -40,16 +40,22 @@ def _source(relative: str) -> str:
 
 
 class DefaultFlagImageTests(unittest.TestCase):
-    def test_embedded_png_is_valid_with_transparency(self) -> None:
+    def test_embedded_png_is_full_image_black_background(self) -> None:
+        # Pedido da Joana: imagem COMPLETA com fundo preto original,
+        # sem recorte e sem transparencia, igual na volta rapida.
         data = _load_default_flag_module().default_flag_png_bytes()
         self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
         width, height = struct.unpack(">II", data[16:24])
-        self.assertEqual((width, height), (512, 355))
-        # Proporcao do losango original (947x657) preservada: sem
-        # deformar ao recortar/redimensionar.
-        self.assertAlmostEqual(width / height, 947 / 657, places=2)
-        # tRNS = transparencia (fundo fora do losango transparente).
-        self.assertIn(b"tRNS", data)
+        self.assertEqual((width, height), (512, 384))
+        # Proporcao original 1152x864 (4:3) preservada, sem deformar.
+        self.assertAlmostEqual(width / height, 1152 / 864, places=2)
+        # IHDR color type 2 = RGB, sem canal alfa/transparencia.
+        self.assertEqual(data[25], 2)
+        self.assertNotIn(b"tRNS", data)
+
+    def test_fastest_lap_brand_cell_black_background(self) -> None:
+        source = _source("src/widget/delta/delta_renderer.py")
+        self.assertIn('painter.fillRect(logo_rect, QColor("#000000"))', source)
 
     def test_asset_file_matches_embedded_when_present(self) -> None:
         # O PNG canonico fica em images/flags/; o push_files so aceita

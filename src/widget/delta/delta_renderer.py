@@ -914,14 +914,17 @@ class DeltaRenderer:
         inner = rect.adjusted(padding, padding * 0.55, -padding, -padding * 0.55)
         gap = max(4.0, 10.0 * scale)
 
-        # --- Logo da montadora limpo, sem caixa/borda/fundo ---
+        # --- Logo da montadora sobre fundo preto na celula da marca ---
+        # Pedido da Joana: celula da marca com fundo preto (igual a
+        # imagem completa da bandeira padrao, fundo preto original).
         x = inner.left()
         if config_bool(config.get("show_manufacturer_logo", True), True):
             logo_w = inner.height() * 1.35
             logo_rect = QRectF(x, inner.top(), logo_w, inner.height())
+            painter.fillRect(logo_rect, QColor("#000000"))
             pixmap = self.logo_manager.pixmap(fastest.logo_path)
             if pixmap is not None and not pixmap.isNull():
-                # Sem contorno nem caixa: so o logo, integrado a faixa.
+                # Logo sobre o fundo preto da celula, sem contorno.
                 target = pixmap_contain_rect(
                     logo_rect,
                     pixmap.width(),
