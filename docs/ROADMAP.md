@@ -1,0 +1,106 @@
+# Plano de melhorias do SectorFlow
+
+Objetivo: transformar o SectorFlow num overlay profissional sem quebrar o que
+já funciona. As fases são executadas **uma de cada vez**, e cada fase só é
+considerada concluída quando os critérios de aceite dela forem atendidos.
+
+## Regra de não-regressão (vale para todas as fases)
+
+1. Antes de mexer, registrar a linha de base: `python -m compileall src run.py`
+   e o resultado dos testes executáveis sem o LMU aberto.
+2. Mudanças pequenas e separadas; nada de reescrever módulos inteiros de uma vez.
+3. Depois de cada mudança, rodar a mesma linha de base: **nenhuma falha nova**
+   é aceitável. Se surgir, a mudança causadora é revertida.
+4. Nenhuma fase muda o formato das configurações do usuário sem migração
+   automática e backup.
+5. O comportamento em pista (widgets, telemetria, instalador) só muda quando a
+   fase prevê isso explicitamente, e com teste no LMU antes de publicar.
+
+## Fase 1 — Limpeza segura (sem mudar comportamento)
+
+- Corrigir referências quebradas na documentação.
+- `requirements.txt` em UTF-8 só com dependências de execução;
+  `requirements-build.txt` com as de build (PyInstaller, Pillow etc.).
+- `LICENSE` (GPL-3.0) e `NOTICE.md` com os avisos de marca e créditos.
+- CI no GitHub Actions (Windows): compileall + testes unitários puros.
+- `.gitignore` revisado.
+
+**Aceite:** linha de base idêntica antes/depois; nenhum arquivo `.py` de
+comportamento alterado; CI verde.
+
+**Pendências anotadas para a fase seguinte (deleções/movimentações):**
+scripts descartáveis `fix_*`/`install_*`/`apply_*` em `src/tools`, arquivos de
+patch manuais em `src/ui`, bandeiras duplicadas fora de `data/flags` e testes
+misturados com ferramentas. Nada disso é apagado sem confirmar que não é
+referenciado pelo build nem pelo programa.
+
+## Fase visual — Temas uniformes (concluída localmente)
+
+- Catálogo central de temas (`src/config/themes.json` + `src/ui/theme.py`):
+  Alto contraste como tema principal/padrão; SectorFlow Dark, Broadcast e
+  Minimalista como alternativas escolhíveis pelo usuário no menu principal.
+- Tokens únicos de cor (fundo, painel, borda, texto, destaque, sucesso,
+  alerta, perigo, classes Hypercar/LMP2/GT3), fonte única (Segoe UI),
+  raio de canto e escala de espaçamento comuns.
+- Padrões do repositório alinhados ao Alto contraste; personalizações do
+  usuário preservadas nas trocas de tema; cores semânticas de cada widget
+  (bandeiras, pneus, freios, badges, mapa) intactas. Ver `docs/THEMES.md`.
+
+**Aceite:** linha de base idêntica antes/depois mais os testes puros de tema
+(`src/tools/test_theme.py`) no CI; troca de tema testada no LMU antes de
+publicar.
+
+## Fase 2 — Distribuição profissional
+
+- Assinatura digital do instalador e do executável (fim do aviso do SmartScreen).
+- Atualização automática dentro do programa, com canal estável/beta e
+  changelog exibido ao usuário.
+- Releases oficiais com hash SHA256 publicado; pacote no winget.
+- Relatório de erro opcional e botão "exportar diagnóstico" (logs +
+  configuração num zip, sem dados pessoais).
+- Logs estruturados com rotação e modo seguro de inicialização.
+
+**Aceite:** instalar e atualizar numa máquina limpa sem avisos do Windows;
+atualização preserva layout e configurações; rollback possível.
+
+## Fase 3 — Experiência de uso
+
+- Assistente de primeira abertura (detectar LMU, sugerir layout, ensinar o
+  modo edição).
+- Presets de layout (treino, corrida, streamer, triple screen) e perfis que
+  trocam por carro/pista/sessão, com importar/exportar para compartilhar.
+- Atalhos globais (teclado/volante): mostrar/esconder, modo edição, ocultar
+  no pit.
+- Modo demonstração com telemetria falsa para montar o layout sem abrir o jogo.
+- Guias de alinhamento, desfazer/refazer no modo edição, temas prontos e
+  paleta acessível para daltonismo.
+
+**Aceite:** usuário novo configura o overlay em menos de 5 minutos sem ler o
+README; perfis antigos continuam abrindo.
+
+## Fase 4 — Performance medida
+
+- Tela de diagnóstico: Hz da telemetria, ms de renderização por widget, CPU.
+- Orçamento de FPS configurável (30/60/120) e modo leve para PC fraco.
+- Repintar só o que mudou (dirty regions) nos widgets mais pesados.
+- Enxugar o pacote (assets duplicados) e medir tempo de abertura.
+
+**Aceite:** números publicados no diagnóstico; nenhuma perda mensurável de FPS
+do jogo com o layout padrão em PC de referência.
+
+## Fase 5 — Funções novas
+
+- Calculadora de estratégia de pit (combustível, energia virtual, desgaste de
+  pneu projetado, volta ideal de parada).
+- Spotter por voz (carros ao lado, bandeiras, penalidades).
+- Gráfico de inputs, contador de track limits, estimativa de reparo de danos.
+- VR (OpenXR) e dashboard em segunda tela/tablet a partir do servidor URL.
+- Camada de telemetria aberta a outros simuladores e SDK de widgets.
+
+**Aceite:** cada função atrás de opção desligada por padrão na estreia, com
+teste em sessão real antes de virar padrão.
+
+## Fora de escopo até decisão expressa
+
+- Renomear o projeto/repositório e remover o selo "ALFA" (só no lançamento 1.0).
+- Qualquer mudança de licença ou de regra de marca.
