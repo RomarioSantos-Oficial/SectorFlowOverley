@@ -914,5 +914,17 @@
   "Se o link não abrir no celular ou no OBS": "Wenn sich der Link auf Handy oder in OBS nicht öffnet",
   "Testar neste PC": "Auf diesem PC testen",
   "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● SERVER AUS — der Link unten öffnet sich NICHT auf dem Handy oder in OBS, bis die Freigabe aktiviert ist.",
-  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVER AN — der Link unten öffnet sich bereits auf dem Handy und in OBS."
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVER AN — der Link unten öffnet sich bereits auf dem Handy und in OBS.",
+  "Autoteste do servidor": "Server-Selbsttest",
+  "Autoteste: verificando se o servidor responde neste PC…": "Selbsttest: prüfe, ob der Server auf diesem PC antwortet…",
+  "Autoteste: servidor DESLIGADO (não responde, como esperado). Ative o compartilhamento para o celular carregar.": "Selbsttest: Server AUS (antwortet nicht, wie erwartet). Aktivieren Sie die Freigabe, damit das Handy laden kann.",
+  "Autoteste: servidor RESPONDENDO neste PC em {bind}:{port}. Se o celular não carregar, libere o SectorFlow no firewall do Windows (entrada TCP porta {port}) e confira o IP do link.": "Selbsttest: Server ANTWORTET auf diesem PC unter {bind}:{port}. Lädt das Handy nicht, erlauben Sie SectorFlow in der Windows-Firewall (eingehender TCP-Port {port}) und prüfen Sie die IP des Links.",
+  "Autoteste: servidor NÃO respondeu em {address} ({error}). Causas prováveis: porta {port} ocupada por outro programa ou firewall do Windows bloqueando. Libere a entrada TCP {port} para o SectorFlow no firewall ou troque a porta acima.": "Selbsttest: Server hat unter {address} NICHT geantwortet ({error}). Wahrscheinliche Ursachen: Port {port} von anderem Programm belegt oder Windows-Firewall blockiert. Erlauben Sie eingehendes TCP {port} für SectorFlow in der Firewall oder ändern Sie den Port oben.",
+  "Se abre no PC e não no celular: no Windows, deixe a rede Wi-Fi como Privada (Configurações > Rede e Internet > Wi-Fi > sua rede > Tipo de perfil de rede: Privada). Depois, no firewall, permita o SectorFlow na rede privada ou libere a entrada TCP da porta {port}. Se ainda não abrir, desligue o isolamento de clientes/AP isolation do roteador e evite a rede de convidados, que isola os aparelhos uns dos outros.": "Öffnet es sich auf dem PC, aber nicht auf dem Handy: Stellen Sie das WLAN in Windows auf Privat (Einstellungen > Netzwerk und Internet > WLAN > Ihr Netzwerk > Netzwerkprofiltyp: Privat). Erlauben Sie dann SectorFlow im privaten Netzwerk in der Firewall oder öffnen Sie den eingehenden TCP-Port {port}. Öffnet es sich immer noch nicht, schalten Sie Client-/AP-Isolation im Router aus und meiden Sie das Gastnetz, das Geräte voneinander isoliert.",
+  "Abrir firewall do Windows": "Windows-Firewall öffnen",
+  "Rede do Windows: não foi possível detectar se está pública ou privada. Confira em Configurações > Rede e Internet: para o celular acessar, ela deve estar como Privada.": "Windows-Netzwerk: öffentlich oder privat konnte nicht erkannt werden. Prüfen Sie Einstellungen > Netzwerk und Internet: Für das Handy muss es Privat sein.",
+  "Rede do Windows: {profiles}.": "Windows-Netzwerk: {profiles}.",
+  "Rede pública bloqueia o celular: mude para Privada nas configurações do Wi-Fi.": "Ein öffentliches Netzwerk blockiert das Handy: Stellen Sie es in den WLAN-Einstellungen auf Privat.",
+  "Privada": "Privat",
+  "Pública": "Öffentlich"
 }

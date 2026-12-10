@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import os
+import sys
+import threading
 from typing import Any
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -29,6 +32,9 @@ from src.widget.url.network_share import (
     DIAGNOSTIC_STEPS,
     dashboard_url,
     detect_network_hosts,
+    effective_bind_host,
+    probe_server,
+    windows_network_profiles,
     qr_matrix,
     sharing_enabled,
 )
@@ -48,6 +54,8 @@ WIDGET_LABELS = {
 class UrlEditor(QDialog):
     config_changed = Signal(dict)
     restore_requested = Signal()
+    _probe_done = Signal(dict)
+    _profiles_done = Signal(list)
 
     def __init__(self, config: dict[str, Any], parent=None) -> None:
         super().__init__(parent)
@@ -59,6 +67,10 @@ class UrlEditor(QDialog):
         self.toggle_button: QPushButton | None = None
         self.qr_label: QLabel | None = None
         self.qr_caption: QLabel | None = None
+        self.selftest_label: QLabel | None = None
+        self._probe_done.connect(self._show_probe_result)
+        self._profiles_done.connect(self._show_network_profiles)
+        self.network_label: QLabel | None = None
         self.setWindowTitle("Compartilhamento de widgets na rede")
         self.resize(860, 720)
         root = QVBoxLayout(self)
@@ -87,6 +99,16 @@ class UrlEditor(QDialog):
         status_layout.addWidget(self.status_label, 1)
         status_layout.addWidget(self.toggle_button)
         connection_page.addWidget(status_row)
+        self.selftest_label = QLabel()
+        self.selftest_label.setWordWrap(True)
+        selftest_button = QPushButton("Autoteste do servidor")
+        selftest_button.clicked.connect(self._run_selftest)
+        selftest_row = QWidget()
+        selftest_layout = QHBoxLayout(selftest_row)
+        selftest_layout.setContentsMargins(0, 0, 0, 0)
+        selftest_layout.addWidget(self.selftest_label, 1)
+        selftest_layout.addWidget(selftest_button)
+        connection_page.addWidget(selftest_row)
         connection = QGroupBox("Servidor de compartilhamento")
         form = QFormLayout(connection)
         host = QLineEdit(str(self.config.get("bind_host", "0.0.0.0")))
@@ -146,6 +168,30 @@ class UrlEditor(QDialog):
             label = QLabel(step)
             label.setWordWrap(True)
             diagnostic_layout.addWidget(label)
+        # Ajuda guiada do bloqueio PC->celular (servidor de pe, link
+        # abre no PC e nao no celular): categoria da rede do Windows,
+        # liberacao no firewall na rede privada e isolamento do
+        # roteador. Nada elevado e executado sem ela confirmar.
+        self.network_label = QLabel()
+        self.network_label.setWordWrap(True)
+        diagnostic_layout.addWidget(self.network_label)
+        firewall_help = QLabel()
+        firewall_help.setWordWrap(True)
+        firewall_help.setText(tr(
+            "Se abre no PC e não no celular: no Windows, deixe a rede "
+            "Wi-Fi como Privada (Configurações > Rede e Internet > "
+            "Wi-Fi > sua rede > Tipo de perfil de rede: Privada). "
+            "Depois, no firewall, permita o SectorFlow na rede privada "
+            "ou libere a entrada TCP da porta {port}. Se ainda não "
+            "abrir, desligue o isolamento de clientes/AP isolation do "
+            "roteador e evite a rede de convidados, que isola os "
+            "aparelhos uns dos outros.",
+            port=_safe_int(self.config.get("port", 8765), 8765),
+        ))
+        diagnostic_layout.addWidget(firewall_help)
+        firewall_button = QPushButton("Abrir firewall do Windows")
+        firewall_button.clicked.connect(self._open_windows_firewall)
+        diagnostic_layout.addWidget(firewall_button)
         connection_page.addWidget(diagnostic)
         connection_page.addStretch(1)
 
@@ -274,8 +320,93 @@ class UrlEditor(QDialog):
         painter.end()
         self.qr_label.setPixmap(QPixmap.fromImage(image))
 
+    def _open_windows_firewall(self) -> None:
+        # So abre a tela do firewall; quem confirma qualquer
+        # liberacao e a usuaria, na tela do Windows.
+        if sys.platform == "win32":
+            try:
+                os.startfile("wf.msc")  # type: ignore[attr-defined]
+                return
+            except OSError:
+                pass
+        QDesktopServices.openUrl(QUrl("ms-settings:windowsdefender"))
+
+    def _load_network_profiles(self) -> None:
+        def work() -> None:
+            self._profiles_done.emit(windows_network_profiles())
+
+        threading.Thread(target=work, name="SectorFlow-netprofile", daemon=True).start()
+
+    def _show_network_profiles(self, profiles: list) -> None:
+        if self.network_label is None:
+            return
+        if not profiles:
+            self.network_label.setText(tr(
+                "Rede do Windows: não foi possível detectar se está "
+                "pública ou privada. Confira em Configurações > Rede "
+                "e Internet: para o celular acessar, ela deve estar "
+                "como Privada."
+            ))
+            return
+        parts = []
+        for profile in profiles:
+            category = str(profile.get("category", ""))
+            label = (
+                tr("Privada") if category.lower().startswith("priv")
+                else tr("Pública") if category.lower().startswith("pub")
+                else category
+            )
+            parts.append(f"{profile.get('name')}: {label}")
+        text = tr("Rede do Windows: {profiles}.", profiles=", ".join(parts))
+        if any(str(p.get("category", "")).lower().startswith("pub") for p in profiles):
+            text += " " + tr(
+                "Rede pública bloqueia o celular: mude para Privada "
+                "nas configurações do Wi-Fi."
+            )
+        self.network_label.setText(text)
+
+    def _run_selftest(self) -> None:
+        if self.selftest_label is not None:
+            self.selftest_label.setText(tr("Autoteste: verificando se o servidor responde neste PC…"))
+        port = self.config.get("port", 8765)
+
+        def work() -> None:
+            self._probe_done.emit(probe_server(port))
+
+        threading.Thread(target=work, name="SectorFlow-selftest", daemon=True).start()
+
+    def _show_probe_result(self, result: dict) -> None:
+        if self.selftest_label is None:
+            return
+        port = result.get("port", 8765)
+        bind = effective_bind_host(self.config.get("bind_host", "0.0.0.0"))
+        if not sharing_enabled(self.config):
+            text = tr(
+                "Autoteste: servidor DESLIGADO (não responde, como esperado). "
+                "Ative o compartilhamento para o celular carregar."
+            )
+        elif result.get("ok"):
+            text = tr(
+                "Autoteste: servidor RESPONDENDO neste PC em {bind}:{port}. "
+                "Se o celular não carregar, libere o SectorFlow no firewall "
+                "do Windows (entrada TCP porta {port}) e confira o IP do link.",
+                bind=bind, port=port,
+            )
+        else:
+            text = tr(
+                "Autoteste: servidor NÃO respondeu em {address} "
+                "({error}). Causas prováveis: porta {port} "
+                "ocupada por outro programa ou firewall do Windows "
+                "bloqueando. Libere a entrada TCP {port} para o SectorFlow "
+                "no firewall ou troque a porta acima.",
+                address=result.get("address"), error=result.get("error"), port=port,
+            )
+        self.selftest_label.setText(text)
+
     def _refresh_links(self) -> None:
         self._refresh_status()
+        QTimer.singleShot(700, self._run_selftest)
+        QTimer.singleShot(700, self._load_network_profiles)
         bases = self._base_urls()
         primary = bases[0]
         url = dashboard_url(self.config, [primary.split("//", 1)[1].rsplit(":", 1)[0]])

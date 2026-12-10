@@ -765,6 +765,13 @@ class OverlayManager(QObject):
         if widget_id in {"standings", "relative"}:
             self._refresh_standings_services()
         if widget_id == "url":
+            # Ativar pelo editor so salvava enabled=True: se o
+            # controlador ainda nao existia (desligado na abertura),
+            # ninguem criava o servidor e o celular nao carregava.
+            if config_bool(config.get("enabled", False), False) and "url" not in self.widgets:
+                created = self.create_widget("url")
+                if hasattr(created, "update_config"):
+                    created.update_config(deepcopy(config))
             self._configure_url_sources()
 
         self.save_config()

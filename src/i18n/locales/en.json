@@ -923,5 +923,17 @@
   "Se o link não abrir no celular ou no OBS": "If the link does not open on your phone or in OBS",
   "Testar neste PC": "Test on this PC",
   "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● SERVER OFF — the link below will NOT open on your phone or in OBS until sharing is turned on.",
-  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVER ON — the link below already opens on your phone and in OBS."
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVER ON — the link below already opens on your phone and in OBS.",
+  "Autoteste do servidor": "Server self-test",
+  "Autoteste: verificando se o servidor responde neste PC…": "Self-test: checking whether the server answers on this PC…",
+  "Autoteste: servidor DESLIGADO (não responde, como esperado). Ative o compartilhamento para o celular carregar.": "Self-test: server OFF (not answering, as expected). Turn sharing on for the phone to load.",
+  "Autoteste: servidor RESPONDENDO neste PC em {bind}:{port}. Se o celular não carregar, libere o SectorFlow no firewall do Windows (entrada TCP porta {port}) e confira o IP do link.": "Self-test: server ANSWERING on this PC at {bind}:{port}. If the phone does not load, allow SectorFlow in the Windows firewall (inbound TCP port {port}) and check the link IP.",
+  "Autoteste: servidor NÃO respondeu em {address} ({error}). Causas prováveis: porta {port} ocupada por outro programa ou firewall do Windows bloqueando. Libere a entrada TCP {port} para o SectorFlow no firewall ou troque a porta acima.": "Self-test: server did NOT answer at {address} ({error}). Likely causes: port {port} taken by another program or the Windows firewall blocking. Allow inbound TCP {port} for SectorFlow in the firewall or change the port above.",
+  "Se abre no PC e não no celular: no Windows, deixe a rede Wi-Fi como Privada (Configurações > Rede e Internet > Wi-Fi > sua rede > Tipo de perfil de rede: Privada). Depois, no firewall, permita o SectorFlow na rede privada ou libere a entrada TCP da porta {port}. Se ainda não abrir, desligue o isolamento de clientes/AP isolation do roteador e evite a rede de convidados, que isola os aparelhos uns dos outros.": "If it opens on the PC but not on the phone: in Windows, set the Wi-Fi network to Private (Settings > Network & Internet > Wi-Fi > your network > Network profile type: Private). Then allow SectorFlow on the private network in the firewall or open inbound TCP port {port}. If it still does not open, turn off client/AP isolation on the router and avoid the guest network, which isolates devices from each other.",
+  "Abrir firewall do Windows": "Open Windows firewall",
+  "Rede do Windows: não foi possível detectar se está pública ou privada. Confira em Configurações > Rede e Internet: para o celular acessar, ela deve estar como Privada.": "Windows network: could not detect whether it is public or private. Check Settings > Network & Internet: for the phone to connect it must be Private.",
+  "Rede do Windows: {profiles}.": "Windows network: {profiles}.",
+  "Rede pública bloqueia o celular: mude para Privada nas configurações do Wi-Fi.": "A public network blocks the phone: switch it to Private in the Wi-Fi settings.",
+  "Privada": "Private",
+  "Pública": "Public"
 }

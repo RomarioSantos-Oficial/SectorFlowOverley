@@ -13,9 +13,13 @@ from src.widget.url.network_share import (
     DIAGNOSTIC_STEPS,
     dashboard_url,
     detect_network_hosts,
+    effective_bind_host,
+    parse_network_profiles,
+    probe_server,
     qr_matrix,
     rank_hosts,
     sharing_enabled,
+    windows_network_profiles,
 )
 
 
@@ -100,3 +104,52 @@ class QrMatrixTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BindAndProbeTests(unittest.TestCase):
+    def test_localhost_or_stale_ip_bind_falls_back_to_all_interfaces(self) -> None:
+        self.assertEqual(effective_bind_host("127.0.0.1", ["192.168.1.87"]), "0.0.0.0")
+        self.assertEqual(effective_bind_host("192.168.1.50", ["192.168.1.87"]), "0.0.0.0")
+        self.assertEqual(effective_bind_host("192.168.1.87", ["192.168.1.87"]), "192.168.1.87")
+        self.assertEqual(effective_bind_host("", []), "0.0.0.0")
+
+    def test_probe_answers_yes_against_live_server_and_no_when_down(self) -> None:
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b"ok"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(probe_server(port)["ok"])
+        finally:
+            server.shutdown()
+            server.server_close()
+        down = probe_server(port, timeout=0.5)
+        self.assertFalse(down["ok"])
+        self.assertTrue(down["error"])
+
+
+class NetworkProfileTests(unittest.TestCase):
+    def test_parse_and_injected_runner(self) -> None:
+        profiles = windows_network_profiles(
+            runner=lambda: "Casa|Private\nCafe|Public\nlixo\n"
+        )
+        self.assertEqual(
+            profiles,
+            [{"name": "Casa", "category": "Private"},
+             {"name": "Cafe", "category": "Public"}],
+        )
+        self.assertEqual(parse_network_profiles(""), [])

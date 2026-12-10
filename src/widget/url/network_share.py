@@ -7,6 +7,9 @@ um IP velho salvo na configuracao.
 """
 from __future__ import annotations
 
+import http.client
+import subprocess
+import sys
 import ipaddress
 import socket
 from typing import Any, Callable, Iterable
@@ -358,3 +361,90 @@ def qr_matrix(text: str) -> list[list[bool]]:
         modules[size - 15 + i][8] = fmt_bit(i)
     modules[size - 8][8] = True
     return [[bool(cell) for cell in row] for row in modules]
+
+
+def effective_bind_host(saved: Any, local_hosts: list[str] | None = None) -> str:
+    """Endereco de escuta seguro a partir do salvo.
+
+    Bind salvo em localhost ou num IP que o PC nao tem mais (roteador
+    trocou) faz o servidor nao responder ao celular em silencio:
+    localhost so aceita o proprio PC e IP inexistente falha o bind.
+    Nesses casos escuta em todas as interfaces (0.0.0.0).
+    """
+    host = str(saved or "").strip()
+    if host in ("", "0.0.0.0", "::"):
+        return "0.0.0.0"
+    if host.startswith("127.") or host.lower() == "localhost":
+        return "0.0.0.0"
+    candidates = local_hosts if local_hosts is not None else detect_network_hosts()
+    return host if host in candidates else "0.0.0.0"
+
+
+def probe_server(port: Any, timeout: float = 1.5) -> dict[str, Any]:
+    """Autoteste local: o servidor responde neste PC, sim ou nao?
+
+    GET /health em 127.0.0.1. Se nem localmente responde, o problema
+    nao e o celular/rede: e servidor nao subiu, porta ocupada ou
+    firewall. Devolve estado, endereco testado e o erro exato.
+    """
+    safe_port = _safe_port(port)
+    result: dict[str, Any] = {
+        "ok": False,
+        "address": f"127.0.0.1:{safe_port}",
+        "port": safe_port,
+        "error": "",
+    }
+    connection = http.client.HTTPConnection("127.0.0.1", safe_port, timeout=timeout)
+    try:
+        connection.request("GET", "/health")
+        response = connection.getresponse()
+        body = response.read(64)
+        result["ok"] = response.status == 200 and body.strip() == b"ok"
+        if not result["ok"]:
+            result["error"] = f"HTTP {response.status}"
+    except OSError as exc:
+        result["error"] = f"{type(exc).__name__}: {exc}"
+    finally:
+        connection.close()
+    return result
+
+
+def parse_network_profiles(text: str) -> list[dict[str, str]]:
+    """Perfis de rede do Windows a partir de "Nome|Categoria" por linha."""
+    profiles = []
+    for line in str(text or "").splitlines():
+        if "|" not in line:
+            continue
+        name, category = (part.strip() for part in line.split("|", 1))
+        if name and category:
+            profiles.append({"name": name, "category": category})
+    return profiles
+
+
+def windows_network_profiles(runner=None) -> list[dict[str, str]]:
+    """Categoria da rede no Windows (Public/Private), só leitura.
+
+    Get-NetConnectionProfile não pede senha nem elevação. Fora do
+    Windows ou em qualquer falha, devolve lista vazia e o editor
+    mostra a instrução genérica.
+    """
+    if runner is None:
+        if sys.platform != "win32":
+            return []
+
+        def runner() -> str:
+            completed = subprocess.run(
+                [
+                    "powershell", "-NoProfile", "-Command",
+                    "Get-NetConnectionProfile | ForEach-Object "
+                    "{ \"$($_.Name)|$($_.NetworkCategory)\" }",
+                ],
+                capture_output=True, text=True, timeout=8,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            return completed.stdout
+
+    try:
+        return parse_network_profiles(runner())
+    except (OSError, subprocess.SubprocessError):
+        return []

@@ -916,5 +916,17 @@
   "Se o link não abrir no celular ou no OBS": "Si le lien ne s'ouvre pas sur le téléphone ou dans OBS",
   "Testar neste PC": "Tester sur ce PC",
   "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● SERVEUR DÉSACTIVÉ — le lien ci-dessous ne s'ouvrira PAS sur le téléphone ni dans OBS tant que le partage n'est pas activé.",
-  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVEUR ACTIVÉ — le lien ci-dessous s'ouvre déjà sur le téléphone et dans OBS."
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVEUR ACTIVÉ — le lien ci-dessous s'ouvre déjà sur le téléphone et dans OBS.",
+  "Autoteste do servidor": "Autotest du serveur",
+  "Autoteste: verificando se o servidor responde neste PC…": "Autotest : vérification que le serveur répond sur ce PC…",
+  "Autoteste: servidor DESLIGADO (não responde, como esperado). Ative o compartilhamento para o celular carregar.": "Autotest : serveur DÉSACTIVÉ (ne répond pas, comme prévu). Activez le partage pour que le téléphone charge.",
+  "Autoteste: servidor RESPONDENDO neste PC em {bind}:{port}. Se o celular não carregar, libere o SectorFlow no firewall do Windows (entrada TCP porta {port}) e confira o IP do link.": "Autotest : serveur RÉPOND sur ce PC à {bind}:{port}. Si le téléphone ne charge pas, autorisez SectorFlow dans le pare-feu Windows (port TCP entrant {port}) et vérifiez l'IP du lien.",
+  "Autoteste: servidor NÃO respondeu em {address} ({error}). Causas prováveis: porta {port} ocupada por outro programa ou firewall do Windows bloqueando. Libere a entrada TCP {port} para o SectorFlow no firewall ou troque a porta acima.": "Autotest : le serveur n'a PAS répondu à {address} ({error}). Causes probables : port {port} occupé par un autre programme ou pare-feu Windows bloquant. Autorisez le TCP entrant {port} pour SectorFlow dans le pare-feu ou changez le port ci-dessus.",
+  "Se abre no PC e não no celular: no Windows, deixe a rede Wi-Fi como Privada (Configurações > Rede e Internet > Wi-Fi > sua rede > Tipo de perfil de rede: Privada). Depois, no firewall, permita o SectorFlow na rede privada ou libere a entrada TCP da porta {port}. Se ainda não abrir, desligue o isolamento de clientes/AP isolation do roteador e evite a rede de convidados, que isola os aparelhos uns dos outros.": "Si cela s'ouvre sur le PC mais pas sur le téléphone : dans Windows, mettez le réseau Wi-Fi en Privé (Paramètres > Réseau et Internet > Wi-Fi > votre réseau > Type de profil réseau : Privé). Ensuite, dans le pare-feu, autorisez SectorFlow sur le réseau privé ou ouvrez le port TCP entrant {port}. Si cela ne s'ouvre toujours pas, désactivez l'isolation des clients/AP du routeur et évitez le réseau invité, qui isole les appareils les uns des autres.",
+  "Abrir firewall do Windows": "Ouvrir le pare-feu Windows",
+  "Rede do Windows: não foi possível detectar se está pública ou privada. Confira em Configurações > Rede e Internet: para o celular acessar, ela deve estar como Privada.": "Réseau Windows : impossible de détecter s'il est public ou privé. Vérifiez Paramètres > Réseau et Internet : pour le téléphone, il doit être Privé.",
+  "Rede do Windows: {profiles}.": "Réseau Windows : {profiles}.",
+  "Rede pública bloqueia o celular: mude para Privada nas configurações do Wi-Fi.": "Un réseau public bloque le téléphone : passez-le en Privé dans les paramètres Wi-Fi.",
+  "Privada": "Privé",
+  "Pública": "Public"
 }

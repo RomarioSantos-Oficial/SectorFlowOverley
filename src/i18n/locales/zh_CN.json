@@ -914,5 +914,17 @@
   "Se o link não abrir no celular ou no OBS": "如果链接无法在手机或 OBS 中打开",
   "Testar neste PC": "在本机测试",
   "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● 服务器已关闭 — 在开启共享之前，下面的链接无法在手机或 OBS 中打开。",
-  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● 服务器已开启 — 下面的链接已可在手机和 OBS 中打开。"
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● 服务器已开启 — 下面的链接已可在手机和 OBS 中打开。",
+  "Autoteste do servidor": "服务器自检",
+  "Autoteste: verificando se o servidor responde neste PC…": "自检：正在检查服务器是否在本机响应…",
+  "Autoteste: servidor DESLIGADO (não responde, como esperado). Ative o compartilhamento para o celular carregar.": "自检：服务器已关闭（无响应，符合预期）。开启共享后手机才能加载。",
+  "Autoteste: servidor RESPONDENDO neste PC em {bind}:{port}. Se o celular não carregar, libere o SectorFlow no firewall do Windows (entrada TCP porta {port}) e confira o IP do link.": "自检：服务器正在本机 {bind}:{port} 响应。如果手机无法加载，请在 Windows 防火墙中允许 SectorFlow（入站 TCP 端口 {port}）并检查链接 IP。",
+  "Autoteste: servidor NÃO respondeu em {address} ({error}). Causas prováveis: porta {port} ocupada por outro programa ou firewall do Windows bloqueando. Libere a entrada TCP {port} para o SectorFlow no firewall ou troque a porta acima.": "自检：服务器未在 {address} 响应（{error}）。可能原因：端口 {port} 被其他程序占用或 Windows 防火墙阻止。请在防火墙中允许 SectorFlow 入站 TCP {port}，或更改上方端口。",
+  "Se abre no PC e não no celular: no Windows, deixe a rede Wi-Fi como Privada (Configurações > Rede e Internet > Wi-Fi > sua rede > Tipo de perfil de rede: Privada). Depois, no firewall, permita o SectorFlow na rede privada ou libere a entrada TCP da porta {port}. Se ainda não abrir, desligue o isolamento de clientes/AP isolation do roteador e evite a rede de convidados, que isola os aparelhos uns dos outros.": "如果电脑能打开而手机不能：在 Windows 中将 Wi-Fi 网络设为专用（设置 > 网络和 Internet > Wi-Fi > 你的网络 > 网络配置文件类型：专用）。然后在防火墙中允许专用网络上的 SectorFlow，或开放入站 TCP 端口 {port}。如果仍打不开，请关闭路由器的客户端/AP 隔离，并避免使用会隔离设备的访客网络。",
+  "Abrir firewall do Windows": "打开 Windows 防火墙",
+  "Rede do Windows: não foi possível detectar se está pública ou privada. Confira em Configurações > Rede e Internet: para o celular acessar, ela deve estar como Privada.": "Windows 网络：无法检测是公用还是专用。请在设置 > 网络和 Internet 中确认：手机要连接必须为专用。",
+  "Rede do Windows: {profiles}.": "Windows 网络：{profiles}。",
+  "Rede pública bloqueia o celular: mude para Privada nas configurações do Wi-Fi.": "公用网络会阻止手机：在 Wi-Fi 设置中改为专用。",
+  "Privada": "专用",
+  "Pública": "公用"
 }

@@ -13,6 +13,7 @@ from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPoint, QTimer, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from .network_share import effective_bind_host
 from .url_page import index_html
 from src.widget.base.config_defaults import config_bool
 
@@ -57,7 +58,7 @@ class UrlServerWidget(QWidget):
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
         self._mdns: Any | None = None
         self._mdns_info: Any | None = None
-        self.last_error = ""; self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        self.last_error = ""; self.listening_host = ""; self.listening_port = 0; self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         self._timer = QTimer(self); self._timer.timeout.connect(self.capture_frames)
         self.update_config(config)
 
@@ -150,7 +151,10 @@ class UrlServerWidget(QWidget):
 
     def start_server(self) -> None:
         if self._server is not None or not config_bool(self.config.get("enabled", False), False): return
-        host = str(self.config.get("bind_host", "0.0.0.0")); port = _safe_int(self.config.get("port", 8765), 8765); owner = self
+        # Bind salvo em localhost/IP velho nao responde ao celular:
+        # effective_bind_host cai para 0.0.0.0 nesses casos.
+        host = effective_bind_host(self.config.get("bind_host", "0.0.0.0"), self._network_ipv4_addresses()); port = _safe_int(self.config.get("port", 8765), 8765); owner = self
+        self.listening_host = host; self.listening_port = port
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 path = unquote(urlparse(self.path).path)
@@ -192,12 +196,24 @@ class UrlServerWidget(QWidget):
             def _send_html(self, text: str):
                 payload=text.encode("utf-8"); self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(payload))); self.end_headers(); self.wfile.write(payload)
             def log_message(self, *_args): pass
-        try:
-            self._server = _Server((host, port), Handler); self.last_error = ""
-            self._thread = threading.Thread(target=self._server.serve_forever, name="SectorFlow-URL", daemon=True); self._thread.start()
-            self._start_mdns(port)
-        except OSError as exc:
-            self.last_error = str(exc); self._server = None
+        last_exc: OSError | None = None
+        for candidate in dict.fromkeys((host, "0.0.0.0")):
+            try:
+                self._server = _Server((candidate, port), Handler)
+                self.listening_host = candidate
+                last_exc = None
+                break
+            except OSError as exc:
+                # Nao engolir: guarda o erro (porta ocupada etc.) para
+                # o autoteste do editor mostrar, e tenta 0.0.0.0.
+                last_exc = exc
+                self._server = None
+        if self._server is None:
+            self.last_error = f"{host}:{port}: {last_exc}"
+            return
+        self.last_error = ""
+        self._thread = threading.Thread(target=self._server.serve_forever, name="SectorFlow-URL", daemon=True); self._thread.start()
+        self._start_mdns(port)
 
     def _start_mdns(self, port: int) -> None:
         if Zeroconf is None or ServiceInfo is None:
