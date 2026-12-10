@@ -619,25 +619,48 @@ def contrast_ratio(foreground: Any, background: Any) -> float:
 def category_cell_text_color(
     background: Any, preferred: Any = None
 ) -> str:
-    """Texto legivel sobre o fundo na cor da categoria.
+    """Texto da celula do nome da categoria: sempre branco.
 
-    A celula do nome da categoria (cabecalho do Standings/Relative)
-    tem fundo na cor padronizada da categoria; o texto e o de maior
-    contraste entre a cor de texto do tema/config, branco e preto.
-    Preto puro entra porque o verde LMGT3 (#058B12) com branco fica
-    em 4.46:1 e com preto passa de 4.5:1. Fundo invalido mantem a
-    cor preferida (ou branco), sem inventar cor nova.
+    Pedido da Joana: letras brancas sobre a cor da categoria em todas
+    as categorias (o LMGT3 verde caia para preto pelo maior contraste
+    e destoava do LMP2). ``background``/``preferred`` ficam na
+    assinatura por compatibilidade; quem decide a sombra discreta
+    para cores claras e :func:`category_cell_needs_shadow`.
     """
-    candidates = []
-    for candidate in (preferred, "#FFFFFF", "#000000"):
-        value = str(candidate or "").strip()
-        if value and is_valid_color(value) and value not in candidates:
-            candidates.append(value)
+    return "#FFFFFF"
+
+
+def category_cell_needs_shadow(background: Any) -> bool:
+    """Branco sobre esta cor precisa de sombra discreta p/ legibilidade?
+
+    Verdadeiro quando o contraste do branco fica abaixo de 4.5:1
+    (P2E, GTE, LMGT3 e LMGT4 nas cores padronizadas). O texto continua
+    branco; so ganha sombra/contorno leve no desenho.
+    """
     if not is_valid_color(background):
-        return candidates[0] if candidates else "#FFFFFF"
-    return max(
-        candidates,
-        key=lambda candidate: contrast_ratio(candidate, background),
+        return False
+    return contrast_ratio("#FFFFFF", background) < 4.5
+
+
+def category_cell_fill_bounds(
+    cell_left: float,
+    cell_width: float,
+    gap: float,
+    header_top: float,
+    header_height: float,
+) -> tuple[float, float, float, float]:
+    """Retangulo (x, y, largura, altura) do fundo da celula da categoria.
+
+    A cor da categoria ocupa 100% do fundo da celula: altura total do
+    cabecalho (sem a faixa inferior sem cor) e largura ate o inicio
+    da celula seguinte, absorvendo o espacamento entre blocos (sem
+    margem/faixa sem cor ao redor).
+    """
+    return (
+        float(cell_left),
+        float(header_top),
+        max(1.0, float(cell_width) + max(0.0, float(gap))),
+        max(1.0, float(header_height)),
     )
 
 
@@ -1238,6 +1261,8 @@ __all__ = [
     "WidgetTokens",
     "alert_band",
     "apply_editor_style",
+    "category_cell_fill_bounds",
+    "category_cell_needs_shadow",
     "category_cell_text_color",
     "apply_tabular_numbers",
     "clamp_fraction",

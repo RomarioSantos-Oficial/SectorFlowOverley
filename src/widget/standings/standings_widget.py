@@ -70,6 +70,8 @@ from src.widget.base.style import (
     BADGE_RADIUS,
     SPACING_SM,
     apply_tabular_numbers,
+    category_cell_fill_bounds,
+    category_cell_needs_shadow,
     category_cell_text_color,
     contrast_ratio,
     draw_class_stripe,
@@ -1293,7 +1295,20 @@ class StandingsWidget(QWidget):
                         color.name(), self._value("row_opacity")
                     )
                 )
-                painter.drawRect(box)
+                # Cor ocupando 100% do fundo da celula: altura total
+                # do cabecalho e ate a celula seguinte, sem margem
+                # nem faixa sem cor ao redor.
+                painter.drawRect(
+                    QRectF(
+                        *category_cell_fill_bounds(
+                            box.left(),
+                            box.width(),
+                            gap,
+                            rect.top(),
+                            rect.height(),
+                        )
+                    )
+                )
             if index > 0:
                 painter.setPen(
                     QPen(
@@ -1306,8 +1321,8 @@ class StandingsWidget(QWidget):
                 )
                 painter.drawLine(box.topLeft(), box.bottomLeft())
             if key == "class":
-                # Sobre a cor da categoria, o texto vai no maior
-                # contraste (tema, branco ou preto).
+                # Letras sempre brancas sobre a cor da categoria
+                # (pedido da Joana; LMGT3 nao cai mais para preto).
                 painter.setPen(
                     QColor(
                         category_cell_text_color(
@@ -1337,6 +1352,20 @@ class StandingsWidget(QWidget):
             )
             painter.save()
             painter.setClipRect(box)
+            if key == "class" and category_cell_needs_shadow(
+                color.name()
+            ):
+                # Cor clara demais para branco puro: sombra discreta
+                # atras das letras brancas, sem trocar para preto.
+                shadow_pen = painter.pen()
+                painter.setPen(QColor(0, 0, 0, 140))
+                offset = max(0.7, 1.0 * self._scale)
+                painter.drawText(
+                    target.translated(offset, offset),
+                    Qt.AlignmentFlag.AlignCenter,
+                    label,
+                )
+                painter.setPen(shadow_pen)
             painter.drawText(target, Qt.AlignmentFlag.AlignCenter, label)
             painter.restore()
         if legend_cells:

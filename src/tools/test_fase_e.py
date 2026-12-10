@@ -18,7 +18,12 @@ from pathlib import Path
 
 from src.widget.base.classes import CLASS_DEFINITIONS, canonical_class
 from src.widget.base.config_defaults import MAP_CLASS_COLOR_DEFAULTS
-from src.widget.base.style import category_cell_text_color, contrast_ratio
+from src.widget.base.style import (
+    category_cell_fill_bounds,
+    category_cell_needs_shadow,
+    category_cell_text_color,
+    contrast_ratio,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -139,27 +144,52 @@ class CategoryCellColorTests(unittest.TestCase):
                 self.assertEqual(
                     canonical_class(key, {})[2].upper(), color.upper()
                 )
+                # Letras sempre brancas (pedido da Joana: LMGT3 nao
+                # cai para preto); cor clara ganha sombra discreta.
                 text = category_cell_text_color(color, "#F4F6F8")
-                self.assertGreaterEqual(
-                    contrast_ratio(text, color), 4.5, (key, text, color)
+                self.assertEqual(text, "#FFFFFF", (key, color))
+                self.assertEqual(
+                    category_cell_needs_shadow(color),
+                    contrast_ratio("#FFFFFF", color) < 4.5,
+                    (key, color),
                 )
 
-    def test_unknown_category_color_is_legible_too(self) -> None:
-        _key, _name, color = canonical_class("UNKNOWN", {})
-        text = category_cell_text_color(color, "#F4F6F8")
-        self.assertGreaterEqual(contrast_ratio(text, color), 4.5)
+    def test_lmgt3_white_text_with_shadow(self) -> None:
+        self.assertEqual(
+            category_cell_text_color("#058B12", "#F4F6F8"), "#FFFFFF"
+        )
+        self.assertTrue(category_cell_needs_shadow("#058B12"))
+        # LMP2 ja era branco legivel, sem sombra.
+        self.assertFalse(category_cell_needs_shadow("#1265A8"))
 
-    def test_custom_class_color_still_gets_legible_text(self) -> None:
-        # Personalizacao da config preservada: fundo na cor escolhida,
-        # texto recalculado pelo contraste.
+    def test_unknown_and_custom_colors_keep_white_text(self) -> None:
+        _key, _name, color = canonical_class("UNKNOWN", {})
+        self.assertEqual(
+            category_cell_text_color(color, "#F4F6F8"), "#FFFFFF"
+        )
         for custom in ("#FFD400", "#111111", "#EEEEEE", "#7CFC00"):
-            text = category_cell_text_color(custom, "#F4F6F8")
-            self.assertGreaterEqual(
-                contrast_ratio(text, custom), 4.5, custom
+            self.assertEqual(
+                category_cell_text_color(custom, "#F4F6F8"),
+                "#FFFFFF",
+                custom,
             )
         self.assertEqual(
-            category_cell_text_color("invalida", "#F4F6F8"), "#F4F6F8"
+            category_cell_text_color("invalida", "#F4F6F8"), "#FFFFFF"
         )
+        self.assertFalse(category_cell_needs_shadow("invalida"))
+
+    def test_category_color_fills_whole_cell(self) -> None:
+        # 100% do fundo: altura total do cabecalho e largura ate a
+        # celula seguinte, absorvendo o espacamento (sem faixa sem
+        # cor embaixo nem margem ao redor).
+        x, y, width, height = category_cell_fill_bounds(
+            cell_left=10.0,
+            cell_width=120.0,
+            gap=6.0,
+            header_top=20.0,
+            header_height=42.0,
+        )
+        self.assertEqual((x, y, width, height), (10.0, 20.0, 126.0, 42.0))
 
     def test_only_category_cell_background_changes(self) -> None:
         source = _source("src/widget/standings/standings_widget.py")
@@ -169,7 +199,8 @@ class CategoryCellColorTests(unittest.TestCase):
         ]
         # Fundo da celula da categoria na cor da categoria...
         self.assertIn("category_cell_text_color(", header)
-        self.assertIn("painter.drawRect(box)", header)
+        self.assertIn("category_cell_fill_bounds(", header)
+        self.assertIn("category_cell_needs_shadow(", header)
         # ...e o resto do cabecalho intacto: fundo geral, separador,
         # contagem com icone e linha inferior na cor da categoria.
         self.assertIn("category_header_background", header)

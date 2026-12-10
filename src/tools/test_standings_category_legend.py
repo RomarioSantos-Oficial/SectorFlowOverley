@@ -183,7 +183,8 @@ class RemovedStsAndSourceTests(unittest.TestCase):
         self.assertIn("_draw_legend_labels(", header)
         # Nome com fundo na cor da categoria continua na mesma linha.
         self.assertIn("category_cell_text_color(", header)
-        self.assertIn("painter.drawRect(box)", header)
+        # Cor ocupando 100% do fundo da celula da categoria.
+        self.assertIn("category_cell_fill_bounds(", header)
         # Sem linha de legenda separada no Standings; Relative mantem
         # a legenda avulsa (nao tem linha de categoria).
         self.assertIn("LEGEND_IN_CATEGORY_HEADER = True", widget)
