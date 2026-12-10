@@ -19,12 +19,15 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSystemTrayIcon,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from src.ui.flow_layout import FlowLayout
+from src.ui.layout_logic import columns_for_width
 from src.ui.menu_row import MenuRow
 from src.version import VERSION
 from src.ui.presets import preset_items, preset_theme, preset_widget_states
@@ -63,7 +66,9 @@ class MainMenuWindow(QMainWindow):
         self._lmu_status_text = "conexão"
 
         self.setWindowTitle("SectorFlow Overley")
-        self.resize(920, 720)
+        self.setMinimumSize(640, 520)
+        self.resize(1100, 760)
+        self._grid_columns = 2
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -112,6 +117,10 @@ class MainMenuWindow(QMainWindow):
         title.setObjectName("mainTitle")
         subtitle = QLabel("Ative, desative e personalize os overlays.")
         subtitle.setObjectName("subtitle")
+        subtitle.setWordWrap(True)
+        title.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
         identity.addWidget(title)
         identity.addWidget(subtitle)
         layout.addLayout(identity, 1)
@@ -131,7 +140,7 @@ class MainMenuWindow(QMainWindow):
         )
         update_layout.addWidget(self.version_label)
         update_layout.addWidget(notes_button)
-        layout.addWidget(update_box, 1)
+        layout.addWidget(update_box)
 
         donation_box = QFrame()
         donation_box.setObjectName("headerInfoBox")
@@ -284,7 +293,9 @@ class MainMenuWindow(QMainWindow):
     def _build_toolbar(self) -> QWidget:
         box = QFrame()
         box.setObjectName("toolbarBox")
-        layout = QHBoxLayout(box)
+        # FlowLayout: controles quebram para a linha seguinte em vez de
+        # estourar a largura (janela estreita / DPI alto no Windows).
+        layout = FlowLayout(box, spacing=8)
         layout.addWidget(QLabel("Perfil:"))
         self.profile_combo = QComboBox()
         self._reload_profiles()
@@ -364,7 +375,6 @@ class MainMenuWindow(QMainWindow):
         )
         self.demo_button.toggled.connect(self._toggle_demo)
         layout.addWidget(self.demo_button)
-        layout.addStretch()
         return box
 
     def _set_fps_budget(self, index: int) -> None:
@@ -528,6 +538,10 @@ class MainMenuWindow(QMainWindow):
     def _build_widget_grid(self) -> QWidget:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._grid_scroll = scroll
         content = QWidget()
         grid = QGridLayout(content)
         grid.setContentsMargins(0, 0, 0, 0)
@@ -536,24 +550,17 @@ class MainMenuWindow(QMainWindow):
 
         configs = self.overlay_manager.config_data.setdefault("widgets", {})
         category_order = ["Corrida", "Carro", "Estratégia", "Sistema"]
-        definitions = sorted(
+        self._grid_definitions = sorted(
             WIDGET_DEFINITIONS,
             key=lambda d: category_order.index(d.category)
             if d.category in category_order else len(category_order),
         )
-        row_index = 0
-        column = 0
-        current_category = ""
-        for definition in definitions:
-            if definition.category != current_category:
-                if column:
-                    row_index += 1
-                    column = 0
-                current_category = definition.category
-                header = QLabel(tr(current_category).upper())
+        self._category_headers: dict[str, QLabel] = {}
+        for definition in self._grid_definitions:
+            if definition.category not in self._category_headers:
+                header = QLabel(tr(definition.category).upper())
                 header.setObjectName("categoryHeader")
-                grid.addWidget(header, row_index, 0, 1, 2)
-                row_index += 1
+                self._category_headers[definition.category] = header
             enabled = bool(configs.get(definition.widget_id, {}).get("enabled", False))
             row = MenuRow(
                 definition.widget_id,
@@ -565,20 +572,57 @@ class MainMenuWindow(QMainWindow):
             row.setProperty("sectorflowTitle", definition.title)
             row.toggled.connect(self._toggle_widget)
             row.edit_requested.connect(self._open_editor)
-            grid.addWidget(row, row_index, column)
             self.rows[definition.widget_id] = row
-            column += 1
-            if column > 1:
-                column = 0
-                row_index += 1
+        self._widget_grid = grid
+        self._layout_widget_grid(2)
 
         scroll.setWidget(content)
         return scroll
 
+    def _layout_widget_grid(self, columns: int) -> None:
+        """Reposiciona cards/cabeçalhos; 1 coluna em janela estreita."""
+        grid = getattr(self, "_widget_grid", None)
+        if grid is None:
+            return
+        self._grid_columns = columns
+        while grid.count():
+            grid.takeAt(0)
+        row_index = 0
+        column = 0
+        current_category = ""
+        for definition in self._grid_definitions:
+            if definition.category != current_category:
+                if column:
+                    row_index += 1
+                    column = 0
+                current_category = definition.category
+                grid.addWidget(
+                    self._category_headers[current_category],
+                    row_index, 0, 1, columns,
+                )
+                row_index += 1
+            grid.addWidget(
+                self.rows[definition.widget_id], row_index, column
+            )
+            column += 1
+            if column >= columns:
+                column = 0
+                row_index += 1
+        for col in range(2):
+            grid.setColumnStretch(col, 1 if col < columns else 0)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - API do Qt
+        super().resizeEvent(event)
+        scroll = getattr(self, "_grid_scroll", None)
+        width = scroll.viewport().width() if scroll is not None else self.width()
+        columns = columns_for_width(width)
+        if columns != getattr(self, "_grid_columns", 2):
+            self._layout_widget_grid(columns)
+
     def _build_footer(self) -> QWidget:
         box = QFrame()
         box.setObjectName("footerBox")
-        layout = QHBoxLayout(box)
+        layout = FlowLayout(box, spacing=8)
         # Status do LMU seguido dos links e do atalho.
         self.discord_button = QPushButton("Discord")
         self.discord_button.setObjectName("communityLinkButton")
@@ -599,7 +643,6 @@ class MainMenuWindow(QMainWindow):
         layout.addWidget(self.connection_label)
         layout.addWidget(self.discord_button)
         layout.addWidget(self.releases_button)
-        layout.addStretch()
         self.diagnostics_label = QLabel("")
         self.diagnostics_label.setObjectName("diagnosticsLabel")
         layout.addWidget(self.diagnostics_label)
@@ -977,7 +1020,7 @@ class MainMenuWindow(QMainWindow):
             QPushButton:hover { border: 2px solid #FFD21F; }
             QPushButton:disabled { background: #1A1A1A; color: #8A8A8A; border-color: #555555; }
             QPushButton:checked { background: #FFD21F; border-color: #FFD21F; color: #000000; font-weight: 800; }
-            QComboBox { background: #000000; border: 1px solid #FFFFFF; border-radius: 8px; padding: 7px; min-width: 150px; color: #FFFFFF; }
+            QComboBox { background: #000000; border: 1px solid #FFFFFF; border-radius: 8px; padding: 7px; min-width: 105px; color: #FFFFFF; }
             QComboBox QAbstractItemView { background: #1A1A1A; color: #FFFFFF; selection-background-color: #FFD21F; selection-color: #000000; }
             QTabWidget::pane { border: 1px solid #FFFFFF; border-radius: 12px; background: #000000; }
             QTabBar::tab { background: #1A1A1A; color: #E8E8E8; border: 1px solid #FFFFFF; border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 700; }
