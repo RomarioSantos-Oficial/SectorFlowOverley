@@ -1922,7 +1922,7 @@ class OverlayManager(QObject):
             widget.show()
         # Como nos processos isolados: em modo edição o widget precisa
         # receber o mouse mesmo com click_through ligado, senão editar
-        # com F12 deixa o overlay inclicável após qualquer update_config.
+        # com F11 deixa o overlay inclicável após qualquer update_config.
         self._set_click_through(
             widget,
             config_bool(config.get("click_through", True), True) and not self.edit_mode,

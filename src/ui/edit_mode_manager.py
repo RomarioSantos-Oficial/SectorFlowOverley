@@ -13,7 +13,7 @@ class EditModeManager(QObject):
     def __init__(
         self,
         shortcut_parent: QWidget,
-        shortcut: str = "F12",
+        shortcut: str = "F11",
     ) -> None:
         super().__init__(shortcut_parent)
 

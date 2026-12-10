@@ -70,7 +70,7 @@ class MainMenuWindow(QMainWindow):
     @edit_mode_manager.setter
     def edit_mode_manager(self, manager) -> None:
         # O runner cria o menu antes do EditModeManager e atribui depois;
-        # ligar o sinal aqui garante que F12/bandeja reflitam no botão
+        # ligar o sinal aqui garante que F11/bandeja reflitam no botão
         # independentemente da ordem de construção.
         previous = getattr(self, "_edit_mode_manager", None)
         if previous is not None and previous is not manager:
@@ -182,7 +182,7 @@ class MainMenuWindow(QMainWindow):
                 widget_restored.connect(self._on_widget_restored)
             except (AttributeError, TypeError, RuntimeError):
                 pass
-        # Modo edição mudado fora do botão (F12 via EditModeManager ou
+        # Modo edição mudado fora do botão (F11 via EditModeManager ou
         # bandeja via overlay) reflete no botão sem disparar toggled.
         overlay_edit_mode = getattr(
             self.overlay_manager, "edit_mode_changed", None
@@ -864,11 +864,12 @@ class MainMenuWindow(QMainWindow):
     def _build_footer(self) -> QWidget:
         box = QFrame()
         box.setObjectName("footerBox")
-        layout = FlowLayout(box, spacing=10)
+        layout = QHBoxLayout(box)
+        layout.setSpacing(10)
         # Rodapé fixo fora da rolagem: margens laterais iguais às da
         # página (16px) para alinhar com o conteúdo acima.
         layout.setContentsMargins(16, 10, 16, 12)
-        # Status do LMU, diagnóstico e atalho à esquerda; links depois.
+        # Botões criados antes da montagem da ordem do rodapé.
         self.discord_button = QPushButton("Discord")
         self.discord_button.setObjectName("communityLinkButton")
         self.discord_button.setToolTip(tr("Abrir servidor do Discord"))
@@ -885,15 +886,12 @@ class MainMenuWindow(QMainWindow):
         self.connection_label.setObjectName("connectionLabel")
         self.connection_label.setText(tr("LMU: Desconectado"))
         self.connection_label.setProperty("connected", False)
-        self.diagnostics_label = QLabel("")
-        self.diagnostics_label.setObjectName("diagnosticsLabel")
-        shortcut_label = QLabel("F12 alterna o modo de edição")
+        shortcut_label = QLabel(tr("F11 alterna o modo de edição"))
         shortcut_label.setObjectName("footerHint")
-        # Ordem de leitura: estado da conexão, diagnóstico, atalho e,
-        # por último, os links da comunidade.
+        # LMU à esquerda; Discord, Atualizações e o aviso do modo
+        # de edição (F11) no canto direito, nessa ordem.
         layout.addWidget(self.connection_label)
-        layout.addWidget(self.diagnostics_label)
-        layout.addWidget(shortcut_label)
+        layout.addStretch(1)
         layout.addWidget(self.discord_button)
         layout.addWidget(self.releases_button)
         self.update_dismiss_button = QPushButton("×")
@@ -904,19 +902,8 @@ class MainMenuWindow(QMainWindow):
         self.update_dismiss_button.setVisible(False)
         self.update_dismiss_button.clicked.connect(self._dismiss_update_notice)
         layout.addWidget(self.update_dismiss_button)
-        from PySide6.QtCore import QTimer
-
-        diag_timer = QTimer(self)
-        diag_timer.setInterval(1000)
-        diag_timer.timeout.connect(
-            lambda: self.diagnostics_label.setText(
-                self.overlay_manager.diagnostics.summary()
-            )
-        )
-        diag_timer.start()
+        layout.addWidget(shortcut_label)
         return box
-
-    _UPDATE_CHECK_INTERVAL_S = 6 * 3600
 
     def _update_state(self) -> dict:
         config = getattr(self.overlay_manager, "config_data", None)
@@ -982,8 +969,8 @@ class MainMenuWindow(QMainWindow):
     def _check_update_async(self) -> None:
         """Consulta GitHub + Overtake em segundo plano; só avisa.
 
-        Ao abrir e a cada 6 horas, com cache da última consulta e da
-        versão dispensada: a mesma versão dispensada não volta a
+        Somente ao abrir o programa, com a versão dispensada
+        lembrada: a mesma versão dispensada não volta a
         avisar; uma versão ainda mais nova avisa de novo. Offline ou
         erro = silêncio, rodapé como está.
         """
@@ -1009,10 +996,6 @@ class MainMenuWindow(QMainWindow):
         def run_check() -> None:
             import time as _time
 
-            st = self._update_state()
-            last = float(st.get("last_check") or 0)
-            if _time.time() - last < self._UPDATE_CHECK_INTERVAL_S:
-                return
             result: dict = {"done": False, "info": None}
 
             def worker() -> None:
@@ -1054,11 +1037,6 @@ class MainMenuWindow(QMainWindow):
             timer.start()
 
         run_check()
-        repeat = QTimer(self)
-        repeat.setInterval(self._UPDATE_CHECK_INTERVAL_S * 1000)
-        repeat.timeout.connect(run_check)
-        repeat.start()
-        self._update_repeat_timer = repeat
 
     def _apply_preset(self, index: int) -> None:
         preset_id = str(self.preset_combo.itemData(index) or "")
@@ -1131,7 +1109,7 @@ class MainMenuWindow(QMainWindow):
             tr(
                 "1. Abra o Le Mans Ultimate e entre na pista.\n"
                 "2. Escolha um preset e um tema na barra superior.\n"
-                "3. Use o Modo edição (F12) para mover os overlays.\n"
+                "3. Use o Modo edição (F11) para mover os overlays.\n"
                 "Sem o jogo aberto, use o botão Demonstração para montar "
                 "o layout com telemetria falsa."
             ),

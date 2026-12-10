@@ -74,8 +74,7 @@ class ToolbarGroupsTests(unittest.TestCase):
             "self.discord_button",
             "self.releases_button",
             "self.connection_label",
-            "self.diagnostics_label",
-            "F12 alterna o modo de edição",
+            "F11 alterna o modo de edição",
             "self._toggle_widget",
             "self._open_editor",
         ]
@@ -135,7 +134,7 @@ class SingleScrollTests(unittest.TestCase):
             self.assertIn(marker, MENU_SOURCE, marker)
 
     def test_footer_fixed_outside_scroll(self) -> None:
-        # Rodapé (LMU, diagnóstico, F12, Discord/Atualizações) fora
+        # Rodapé (LMU, Discord/Atualizações, F11) fora
         # da área de rolagem: fixo embaixo no layout raiz, depois da
         # rolagem, sempre visível e sem rolar junto.
         self.assertNotIn(
@@ -152,6 +151,26 @@ class SingleScrollTests(unittest.TestCase):
             MENU_SOURCE.count("QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed"),
             2,
         )
+
+
+    def test_footer_without_telemetry_and_f11_on_right(self) -> None:
+        self.assertNotIn("diagnostics_label", MENU_SOURCE)
+        self.assertNotIn("quadros", MENU_SOURCE)
+        footer = MENU_SOURCE[MENU_SOURCE.index("def _build_footer"):]
+        order = [
+            footer.index("layout.addWidget(self.connection_label)"),
+            footer.index("layout.addStretch(1)"),
+            footer.index("layout.addWidget(self.discord_button)"),
+            footer.index("layout.addWidget(self.releases_button)"),
+            footer.index("layout.addWidget(shortcut_label)"),
+        ]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('tr("F11 alterna o modo de edição")', MENU_SOURCE)
+
+    def test_update_check_only_on_open(self) -> None:
+        self.assertNotIn("_UPDATE_CHECK_INTERVAL_S", MENU_SOURCE)
+        self.assertNotIn("_update_repeat_timer", MENU_SOURCE)
+        self.assertEqual(MENU_SOURCE.count("self._check_update_async()"), 1)
 
 
 class ResponsiveTests(unittest.TestCase):
