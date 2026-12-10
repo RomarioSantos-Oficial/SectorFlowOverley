@@ -15,6 +15,7 @@ from src.widget.url.network_share import (
     load_privacy_image,
     player_in_garage,
     privacy_active,
+    privacy_display_mode,
     privacy_enabled,
     protection_html,
 )
@@ -52,10 +53,10 @@ class PrivacyStateTests(unittest.TestCase):
 
 
 class PrivacyImageTests(unittest.TestCase):
-    def test_default_image_is_pink_flag_png(self) -> None:
+    def test_default_image_is_sector_flow_logo_jpeg(self) -> None:
         data, mime = load_privacy_image({})
-        self.assertEqual(mime, "image/png")
-        self.assertTrue(data.startswith(b"\x89PNG"))
+        self.assertEqual(mime, "image/jpeg")
+        self.assertTrue(data.startswith(b"\xff\xd8"))
         self.assertGreater(len(data), 1000)
 
     def test_custom_image_served_as_chosen(self) -> None:
@@ -74,8 +75,8 @@ class PrivacyImageTests(unittest.TestCase):
             {"privacy_image_path": ""},
         ):
             data, mime = load_privacy_image(config)
-            self.assertEqual(mime, "image/png")
-            self.assertTrue(data.startswith(b"\x89PNG"))
+            self.assertEqual(mime, "image/jpeg")
+            self.assertTrue(data.startswith(b"\xff\xd8"))
 
 
 class ProtectionPageTests(unittest.TestCase):
@@ -97,6 +98,23 @@ class ProtectionPageTests(unittest.TestCase):
         self.assertIn("if owner.privacy_protected:", source)
         self.assertIn("self.frames.clear()", source)
 
+    def test_display_mode_default_centered_60(self) -> None:
+        self.assertEqual(privacy_display_mode({}), "centered")
+        self.assertEqual(
+            privacy_display_mode({"privacy_display_mode": "fullscreen"}),
+            "fullscreen",
+        )
+        self.assertEqual(
+            privacy_display_mode({"privacy_display_mode": "lixo"}), "centered"
+        )
+        centered = protection_html(mode="centered")
+        self.assertIn("width:60%", centered)
+        self.assertIn("justify-content:center", centered)
+        full = protection_html(mode="fullscreen")
+        self.assertIn("width:100%", full)
+        self.assertIn("object-fit:contain", centered)
+        self.assertIn("object-fit:contain", full)
+
     def test_editor_exposes_option_and_image_choice(self) -> None:
         root = os.path.join(os.path.dirname(__file__), "..", "..")
         with open(os.path.join(root, "src/widget/url/url_editor.py"),
@@ -106,6 +124,8 @@ class ProtectionPageTests(unittest.TestCase):
         self.assertIn("hide_setup_in_garage", source)
         self.assertIn("privacy_image_path", source)
         self.assertIn("getOpenFileName", source)
+        self.assertIn("privacy_display_mode", source)
+        self.assertIn("Centralizada (60% da tela)", source)
         # Texto honesto: gatilho e a garagem, nao a aba.
         self.assertIn("não em qual aba você está", source)
 

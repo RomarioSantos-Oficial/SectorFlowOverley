@@ -18,5 +18,6 @@
     "flags"
   ],
   "hide_setup_in_garage": false,
-  "privacy_image_path": ""
+  "privacy_image_path": "",
+  "privacy_display_mode": "centered"
 }

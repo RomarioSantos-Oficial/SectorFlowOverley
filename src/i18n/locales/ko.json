@@ -947,5 +947,8 @@
   "Imagem de proteção:": "보호 이미지:",
   "Proteção para transmissão": "방송 보호",
   "Escolher imagem de proteção": "보호 이미지 선택",
-  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "이미지 (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "이미지 (*.png *.jpg *.jpeg *.webp *.gif *.bmp)",
+  "Centralizada (60% da tela)": "가운데 (화면의 60%)",
+  "Tela cheia": "전체 화면",
+  "Exibição da imagem:": "이미지 표시:"
 }

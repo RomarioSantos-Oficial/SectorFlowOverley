@@ -949,5 +949,8 @@
   "Imagem de proteção:": "Imagen de protección:",
   "Proteção para transmissão": "Protección para transmisión",
   "Escolher imagem de proteção": "Elegir imagen de protección",
-  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Imágenes (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Imágenes (*.png *.jpg *.jpeg *.webp *.gif *.bmp)",
+  "Centralizada (60% da tela)": "Centrada (60 % de la pantalla)",
+  "Tela cheia": "Pantalla completa",
+  "Exibição da imagem:": "Visualización de la imagen:"
 }

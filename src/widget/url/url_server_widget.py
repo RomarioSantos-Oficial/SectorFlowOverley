@@ -17,6 +17,7 @@ from .network_share import (
     effective_bind_host,
     load_privacy_image,
     privacy_active,
+    privacy_display_mode,
     protection_html,
 )
 from .url_page import index_html
@@ -161,6 +162,35 @@ class UrlServerWidget(QWidget):
             self._privacy_image_cache = load_privacy_image(self.config)
         return self._privacy_image_cache
 
+    def _privacy_frame(self) -> tuple[bytes, str]:
+        # Frame do OBS no modo escolhido: tela cheia ou centralizada
+        # ocupando ~60%, sempre sem deformar (contain), fundo preto.
+        data, mime = self._privacy_image()
+        mode = privacy_display_mode(self.config)
+        image = QImage.fromData(data)
+        if image.isNull():
+            return data, mime
+        canvas = QImage(1280, 720, QImage.Format.Format_RGB32)
+        canvas.fill(QColor(0, 0, 0))
+        box_w = 1280 if mode == "fullscreen" else round(1280 * 0.6)
+        box_h = 720 if mode == "fullscreen" else round(720 * 0.6)
+        scaled = image.scaled(
+            box_w, box_h,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        painter = QPainter(canvas)
+        painter.drawImage(
+            (1280 - scaled.width()) // 2,
+            (720 - scaled.height()) // 2,
+            scaled,
+        )
+        painter.end()
+        out = QByteArray(); buffer = QBuffer(out)
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        canvas.save(buffer, "PNG")
+        return bytes(out), "image/png"
+
     def capture_frames(self) -> None:
         if self._server is None: return
         if self.privacy_protected:
@@ -208,7 +238,7 @@ class UrlServerWidget(QWidget):
                 elif owner.privacy_protected and (path == "/" or path == "/index.html" or path.startswith("/widget/")):
                     # Painel e widgets individuais: so a imagem de
                     # protecao, sem lista nem dado de setup/telemetria.
-                    self._send_html(protection_html())
+                    self._send_html(protection_html(mode=privacy_display_mode(owner.config)))
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]
@@ -221,8 +251,9 @@ class UrlServerWidget(QWidget):
                         self._send_not_found(); return
                     if owner.privacy_protected:
                         # OBS/celular pedindo frame: recebe a imagem de
-                        # protecao, nunca o widget com setup/telemetria.
-                        payload, mime = owner._privacy_image()
+                        # protecao composta no modo escolhido, nunca o
+                        # widget com setup/telemetria.
+                        payload, mime = owner._privacy_frame()
                         self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                         return
                     with owner._lock: payload = owner.frames.get(key)

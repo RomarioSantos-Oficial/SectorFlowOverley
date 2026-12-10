@@ -496,8 +496,8 @@ def load_privacy_image(config: dict[str, Any]) -> tuple[bytes, str]:
     """Imagem de protecao: a escolhida pelo jogador ou a padrao.
 
     Arquivo ausente, ilegivel ou de tipo nao suportado cai para a
-    imagem padrao do programa (bandeira rosa da Joana, completa com
-    fundo preto), nunca para tela vazia nem para os widgets.
+    imagem padrao do programa (logo SECTOR FLOW OVERLAY enviada pela
+    Joana), nunca para tela vazia nem para os widgets.
     """
     import os
 
@@ -517,32 +517,50 @@ def load_privacy_image(config: dict[str, Any]) -> tuple[bytes, str]:
     import os as _os
 
     module_path = _os.path.join(
-        _os.path.dirname(__file__), "..", "standings", "default_flag_image.py"
+        _os.path.dirname(__file__), "privacy_default_image.py"
     )
     spec = importlib.util.spec_from_file_location(
-        "sectorflow_default_flag_image", module_path
+        "sectorflow_privacy_default_image", module_path
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.default_flag_png_bytes(), "image/png"
+    return module.privacy_default_image_bytes(), "image/jpeg"
 
 
-def protection_html(title: str = "SectorFlow") -> str:
+PRIVACY_DISPLAY_MODES = ("centered", "fullscreen")
+
+
+def privacy_display_mode(config: dict[str, Any]) -> str:
+    """Exibicao da imagem: centralizada 60% (padrao) ou tela cheia."""
+    mode = str(config.get("privacy_display_mode", "centered") or "").strip().lower()
+    return mode if mode in PRIVACY_DISPLAY_MODES else "centered"
+
+
+def protection_html(title: str = "SectorFlow", mode: str = "centered") -> str:
     """Pagina compartilhada no estado protegido: so a imagem.
 
     Sem lista de widgets, sem link de frame, sem nenhum dado de
     setup/telemetria. Recarrega sozinha para voltar aos widgets ao
     sair da garagem sem a pessoa precisar atualizar a pagina/OBS.
+    Centralizada: imagem no meio ocupando ~60% da tela, sem deformar
+    (object-fit contain). Tela cheia: ocupa a tela toda, sem deformar.
     """
     import html as _html
 
     safe_title = _html.escape(str(title or "SectorFlow"))
+    if mode == "fullscreen":
+        img_style = "width:100%;height:100%"
+        body_style = ""
+    else:
+        img_style = "width:60%;height:60%"
+        body_style = "display:flex;align-items:center;justify-content:center"
     return (
         '<!doctype html><html><head><meta charset="utf-8">'
         '<meta http-equiv="refresh" content="3">'
         f"<title>{safe_title}</title>"
         "<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;"
-        "background:#000}img{display:block;width:100%;height:100%;"
+        f"background:#000}}{body_style and 'body{' + body_style + '}' or ''}"
+        f"img{{display:block;{img_style};"
         "object-fit:contain}</style></head>"
         '<body><img src="/privacy-image" alt=""></body></html>'
     )

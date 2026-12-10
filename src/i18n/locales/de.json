@@ -947,5 +947,8 @@
   "Imagem de proteção:": "Schutzbild:",
   "Proteção para transmissão": "Stream-Schutz",
   "Escolher imagem de proteção": "Schutzbild wählen",
-  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Bilder (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Bilder (*.png *.jpg *.jpeg *.webp *.gif *.bmp)",
+  "Centralizada (60% da tela)": "Zentriert (60 % des Bildschirms)",
+  "Tela cheia": "Vollbild",
+  "Exibição da imagem:": "Bildanzeige:"
 }

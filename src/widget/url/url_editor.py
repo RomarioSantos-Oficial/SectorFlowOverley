@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -32,6 +33,7 @@ from src.widget.base.style import apply_editor_style
 from src.widget.base.config_defaults import config_bool
 from src.widget.url.network_share import (
     DIAGNOSTIC_STEPS,
+    privacy_display_mode,
     privacy_enabled,
     dashboard_url,
     detect_network_hosts,
@@ -247,6 +249,22 @@ class UrlEditor(QDialog):
         image_layout.addWidget(choose_image)
         image_layout.addWidget(clear_image)
         privacy_form.addRow(tr("Imagem de proteção:"), image_row)
+        self.privacy_mode_combo = QComboBox()
+        self.privacy_mode_combo.addItem(
+            tr("Centralizada (60% da tela)"), "centered"
+        )
+        self.privacy_mode_combo.addItem(tr("Tela cheia"), "fullscreen")
+        mode_index = self.privacy_mode_combo.findData(
+            privacy_display_mode(self.config)
+        )
+        self.privacy_mode_combo.setCurrentIndex(max(0, mode_index))
+        self.privacy_mode_combo.currentIndexChanged.connect(
+            lambda _index: self._set(
+                "privacy_display_mode",
+                self.privacy_mode_combo.currentData(),
+            )
+        )
+        privacy_form.addRow(tr("Exibição da imagem:"), self.privacy_mode_combo)
         connection_page.addWidget(privacy)
         connection_page.addStretch(1)
 

@@ -947,5 +947,8 @@
   "Imagem de proteção:": "保护图片：",
   "Proteção para transmissão": "直播保护",
   "Escolher imagem de proteção": "选择保护图片",
-  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "图片 (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "图片 (*.png *.jpg *.jpeg *.webp *.gif *.bmp)",
+  "Centralizada (60% da tela)": "居中（占屏幕 60%）",
+  "Tela cheia": "全屏",
+  "Exibição da imagem:": "图片显示："
 }
