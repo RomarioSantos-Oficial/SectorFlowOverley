@@ -36,13 +36,13 @@
   "pit_lateral_filter_m": 22.0,
   "preview_flag": "yellow",
   "font": {
-    "family": "Bahnschrift"
+    "family": "Segoe UI"
   },
   "colors": {
-    "background": "#080D14",
-    "panel": "#111923",
+    "background": "#000000",
+    "panel": "#1A1A1A",
     "text": "#FFFFFF",
-    "muted": "#AAB5C5",
+    "muted": "#E8E8E8",
     "yellow": "#FFD400",
     "yellow_light": "#FFF1A6",
     "blue": "#2787FF",
@@ -52,9 +52,9 @@
     "red": "#EF3340",
     "red_light": "#FF9AA2",
     "checkered": "#F2F2F2",
-    "border": "#344155",
-    "edit_border": "#9B5CFF",
-    "radar_lane": "#344153",
+    "border": "#FFFFFF",
+    "edit_border": "#FFD21F",
+    "radar_lane": "#FFFFFF",
     "radar_player": "#FFFFFF"
   }
 }

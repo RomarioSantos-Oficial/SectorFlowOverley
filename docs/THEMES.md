@@ -1,0 +1,62 @@
+# Temas visuais do SectorFlow
+
+Todos os widgets leem as mesmas cores oficiais de um catálogo central
+(`src/config/themes.json`, carregado e validado por `src/ui/theme.py`).
+O usuário escolhe o tema que preferir; o **Alto contraste é o tema
+principal (padrão)** e os demais são alternativas.
+
+## Temas disponíveis
+
+| Tema | Fundo | Painel | Borda | Texto | Destaque | Sucesso | Alerta | Perigo |
+|---|---|---|---|---|---|---|---|---|
+| **Alto contraste** (padrão) | `#000000` | `#1A1A1A` | `#FFFFFF` | `#FFFFFF` | `#FFD21F` | `#00FF88` | `#FFD21F` | `#FF3B45` |
+| SectorFlow Dark | `#090D12` | `#12171D` | `#26303A` | `#F4F6F8` | `#8B4DFF` | `#55D98A` | `#FFC400` | `#FF5E6B` |
+| Broadcast | `#0A101C` | `#16233A` | `#2A3D5E` | `#FFFFFF` | `#00C2FF` | `#2EE6A8` | `#FFD21F` | `#FF5E6B` |
+| Minimalista | `#0C0C0E` | `#1C1C20` | `#2E2E34` | `#F5F5F5` | `#FFFFFF` | `#7BE495` | `#FFD479` | `#FF5E6B` |
+
+Tokens completos de cada tema (incluindo texto secundário `muted` e as
+cores das classes Hypercar, LMP2 e GT3): `src/config/themes.json`.
+Todos os temas usam a mesma fonte padrão (**Segoe UI**, presente em todo
+Windows), o mesmo raio de canto (12) e a mesma escala de espaçamento
+(4/8/12/16/24).
+
+## Como trocar de tema
+
+No menu principal, barra superior, seletor **Tema:** ao lado do seletor de
+idioma. A troca é imediata nos widgets do perfil ativo e a escolha fica
+salva na configuração do usuário (`theme` em `widgets.json`, na pasta de
+configuração pessoal). Instalações novas já nascem no Alto contraste;
+quem já usa o programa mantém o visual atual até escolher um tema no
+seletor — nada muda sozinho na atualização.
+
+## Personalização x tema
+
+A personalização do usuário sempre vence o tema:
+
+- Ao aplicar um tema, só são recoloridas as chaves genéricas conhecidas
+  (fundo, painel, borda, texto, texto secundário, destaque, sucesso,
+  alerta, perigo e cores das classes Hypercar/LMP2/GT3), além da fonte.
+- Se o usuário alterou uma cor manualmente depois da última aplicação de
+  tema, essa cor é preservada nas trocas seguintes. O programa guarda a
+  linha de base do último tema aplicado (`theme_baseline` na configuração)
+  justamente para distinguir "cor do tema" de "cor escolhida pelo usuário".
+- Cores semânticas específicas de cada widget **não** são alteradas por
+  nenhum tema: bandeiras (amarela/azul/verde/vermelha), compostos e
+  temperaturas de pneu e freio, badges, cores do mapa e dos veículos,
+  fundo de destaque da linha do piloto, linhas de pit/bandeira amarela,
+  classes sem token no tema (LMP3, LMGT4, INV) etc. Elas têm significado
+  próprio e continuam iguais em todos os temas.
+- Restaurar um widget ao padrão volta às cores do tema padrão
+  (Alto contraste), que é como os arquivos de padrão do repositório
+  (`src/config/widgets.json` e `src/config/*_defaults.json`) estão
+  alinhados.
+
+## Limitações conhecidas
+
+- A troca de tema se aplica ao **perfil ativo**. Outros perfis mantêm as
+  cores salvas neles até o usuário trocar de tema com aquele perfil ativo.
+- O raio de canto segue o tema (12) somente onde o valor ainda é o
+  padrão/linha de base; raios alterados manualmente são preservados,
+  como qualquer outra personalização.
+- A fonte é a Segoe UI do próprio Windows; nenhuma fonte externa é
+  baixada ou empacotada nesta fase.

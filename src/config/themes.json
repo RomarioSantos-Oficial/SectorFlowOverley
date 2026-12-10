@@ -1,0 +1,114 @@
+{
+  "default_theme": "alto_contraste",
+  "themes": {
+    "alto_contraste": {
+      "border_radius": 12,
+      "colors": {
+        "accent": "#FFD21F",
+        "background": "#000000",
+        "border": "#FFFFFF",
+        "class_gt3": "#FF9F1C",
+        "class_hypercar": "#FF3B45",
+        "class_lmp2": "#4DA3FF",
+        "danger": "#FF3B45",
+        "muted": "#E8E8E8",
+        "panel": "#1A1A1A",
+        "success": "#00FF88",
+        "text": "#FFFFFF",
+        "warning": "#FFD21F"
+      },
+      "description": "Tema principal: contraste máximo e leitura imediata em pista.",
+      "font_family": "Segoe UI",
+      "name": "Alto contraste",
+      "spacing": {
+        "lg": 16,
+        "md": 12,
+        "sm": 8,
+        "xl": 24,
+        "xs": 4
+      }
+    },
+    "broadcast": {
+      "border_radius": 12,
+      "colors": {
+        "accent": "#00C2FF",
+        "background": "#0A101C",
+        "border": "#2A3D5E",
+        "class_gt3": "#FF8A00",
+        "class_hypercar": "#E5222B",
+        "class_lmp2": "#2E7CF6",
+        "danger": "#FF5E6B",
+        "muted": "#B9C6DA",
+        "panel": "#16233A",
+        "success": "#2EE6A8",
+        "text": "#FFFFFF",
+        "warning": "#FFD21F"
+      },
+      "description": "Estilo transmissão de TV, pensado para lives e gravações.",
+      "font_family": "Segoe UI",
+      "name": "Broadcast",
+      "spacing": {
+        "lg": 16,
+        "md": 12,
+        "sm": 8,
+        "xl": 24,
+        "xs": 4
+      }
+    },
+    "minimalista": {
+      "border_radius": 12,
+      "colors": {
+        "accent": "#FFFFFF",
+        "background": "#0C0C0E",
+        "border": "#2E2E34",
+        "class_gt3": "#FFB35C",
+        "class_hypercar": "#FF5E6B",
+        "class_lmp2": "#6EA8FF",
+        "danger": "#FF5E6B",
+        "muted": "#B5B5B5",
+        "panel": "#1C1C20",
+        "success": "#7BE495",
+        "text": "#F5F5F5",
+        "warning": "#FFD479"
+      },
+      "description": "Visual discreto, com o mínimo de cor e fundo.",
+      "font_family": "Segoe UI",
+      "name": "Minimalista",
+      "spacing": {
+        "lg": 16,
+        "md": 12,
+        "sm": 8,
+        "xl": 24,
+        "xs": 4
+      }
+    },
+    "sectorflow_dark": {
+      "border_radius": 12,
+      "colors": {
+        "accent": "#8B4DFF",
+        "background": "#090D12",
+        "border": "#26303A",
+        "class_gt3": "#FF8A00",
+        "class_hypercar": "#E5222B",
+        "class_lmp2": "#2E7CF6",
+        "danger": "#FF5E6B",
+        "muted": "#A7B0BA",
+        "panel": "#12171D",
+        "success": "#55D98A",
+        "text": "#F4F6F8",
+        "warning": "#FFC400"
+      },
+      "description": "Identidade clássica do SectorFlow, com roxo de destaque.",
+      "font_family": "Segoe UI",
+      "name": "SectorFlow Dark",
+      "spacing": {
+        "lg": 16,
+        "md": 12,
+        "sm": 8,
+        "xl": 24,
+        "xs": 4
+      }
+    }
+  },
+  "version": 1
+}

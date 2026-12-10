@@ -16,18 +16,18 @@
   "average_laps": 5,
   "reserve_laps": 1.0,
   "show_energy": true,
-  "font_name": "Bahnschrift Condensed",
+  "font_name": "Segoe UI",
   "colors": {
-    "background": "#090D12",
-    "panel": "#151C24",
-    "panel_border": "#26303A",
-    "border": "#35404A",
-    "accent": "#43BDCA",
-    "title": "#F4F6F8",
-    "text": "#F4F6F8",
-    "muted": "#A7B0BA",
-    "good": "#55D98A",
-    "warning": "#FF5E6B",
-    "edit_border": "#8B4DFF"
+    "background": "#000000",
+    "panel": "#1A1A1A",
+    "panel_border": "#FFFFFF",
+    "border": "#FFFFFF",
+    "accent": "#FFD21F",
+    "title": "#FFFFFF",
+    "text": "#FFFFFF",
+    "muted": "#E8E8E8",
+    "good": "#00FF88",
+    "warning": "#FFD21F",
+    "edit_border": "#FFD21F"
   }
 }

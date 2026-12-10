@@ -5,8 +5,14 @@
   "opacity": 1.0,
   "monitor": 0,
   "scale": 1.0,
-  "position": {"x": 0.72, "y": 0.39},
-  "size": {"width": 0.12, "height": 0.21},
+  "position": {
+    "x": 0.72,
+    "y": 0.39
+  },
+  "size": {
+    "width": 0.12,
+    "height": 0.21
+  },
   "snap_to_edges": true,
   "radar_radius_m": 15.0,
   "ahead_multiplier": 1.5,
@@ -19,10 +25,19 @@
   "show_background": false,
   "show_marks": true,
   "colors": {
-    "background": "#080D15E6", "border": "#344155", "marks": "#58677A80",
-    "player": "#FF4422", "leader": "#88FF00", "same_lap": "#FFFFFF", "laps_ahead": "#FF44CC",
-    "laps_behind": "#00AAFF", "in_pit": "#888888", "yellow": "#FFFF00",
-    "vehicle_outline": "#050505", "nearby": "#FFC400", "critical": "#FF2638",
-    "edit_border": "#8B5CF6"
+    "background": "#000000",
+    "border": "#FFFFFF",
+    "marks": "#58677A80",
+    "player": "#FF4422",
+    "leader": "#88FF00",
+    "same_lap": "#FFFFFF",
+    "laps_ahead": "#FF44CC",
+    "laps_behind": "#00AAFF",
+    "in_pit": "#E8E8E8",
+    "yellow": "#FFFF00",
+    "vehicle_outline": "#050505",
+    "nearby": "#FFD21F",
+    "critical": "#FF3B45",
+    "edit_border": "#FFD21F"
   }
 }

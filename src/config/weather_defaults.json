@@ -17,7 +17,7 @@
   "always_on_top": true,
   "click_through": true,
   "snap_to_edges": true,
-  "font_name": "Arial",
+  "font_name": "Segoe UI",
   "font_size": 16,
   "bar_gap": 4,
   "icon_size": 30,
@@ -39,15 +39,15 @@
   "sample_interval_seconds": 2.0,
   "history_samples": 180,
   "colors": {
-    "background": "#10151D",
-    "panel": "#232323",
+    "background": "#000000",
+    "panel": "#1A1A1A",
     "track_temp": "#FFAA00",
     "air_temp": "#FFFFFF",
-    "muted": "#999999",
-    "forecast_text": "#E0E0E0",
+    "muted": "#E8E8E8",
+    "forecast_text": "#FFFFFF",
     "wet_background": "#0C274A",
     "wet_text": "#00AAFF",
-    "border": "#344155",
-    "edit_border": "#9B5CFF"
+    "border": "#FFFFFF",
+    "edit_border": "#FFD21F"
   }
 }

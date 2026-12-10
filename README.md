@@ -210,12 +210,6 @@ Usar um commit específico:
 git switch --detach CODIGO_DO_COMMIT
 ```
 
-Exemplo com o commit da versão documentada:
-
-```bat
-git switch --detach 5ff1cd5
-```
-
 O modo `detached HEAD` é normal quando se escolhe uma tag ou commit somente para uso. Para editar o código a partir dele, crie uma branch:
 
 ```bat
@@ -309,7 +303,12 @@ git pull --ff-only origin main
 
 ## Gerar o executável e o instalador
 
-Além do ambiente descrito acima, o build do instalador exige o Inno Setup 6.
+Além do ambiente descrito acima, o build do instalador exige o Inno Setup 6 e
+as dependências de build:
+
+```bat
+.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+```
 
 Build completo:
 
@@ -369,7 +368,9 @@ Na próxima abertura, os padrões serão recriados.
 
 ## Documentação adicional
 
-Consulte [app/README.md](app/README.md) para conhecer cada widget, uso diário, limitações e diagnósticos detalhados.
+Consulte a pasta [`docs/`](docs/) para a documentação do projeto, incluindo o
+[plano de melhorias](docs/ROADMAP.md). Os avisos de licença e marca estão em
+[`LICENSE`](LICENSE) e [`NOTICE.md`](NOTICE.md).
 
 
  # Romario Santos
