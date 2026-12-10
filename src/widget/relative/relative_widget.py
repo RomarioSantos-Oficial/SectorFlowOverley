@@ -12,6 +12,7 @@ class RelativeWidget(StandingsWidget):
     BORROW_INACTIVE_PIT_FOR_DRIVER = False
     BRAND_CELL_BLACK_BACKGROUND = True
     BRAND_LOGO_FILL_WIDTH = False
+    LEGEND_IN_CATEGORY_HEADER = False
     BASE_COLUMNS = (
         ("position", 46.0),
         ("change", 60.0),
@@ -28,7 +29,6 @@ class RelativeWidget(StandingsWidget):
         ("energy", 105.0),
         ("damage", 80.0),
         ("track_limits", 88.0),
-        ("penalty", 90.0),
     )
 
     def __init__(self, widget_id: str, config: dict[str, Any], parent=None, **shared) -> None:

@@ -26,7 +26,6 @@ class RelativeEditor(StandingsEditor):
         ("energy", "Energia", 105.0),
         ("damage", "Danos", 80.0),
         ("track_limits", "Punição", 88.0),
-        ("penalty", "Informação", 90.0),
     )
 
     def __init__(self, config, parent=None):
@@ -71,7 +70,6 @@ class RelativeEditor(StandingsEditor):
             ("show_header_grip", "Estado da pista:"),
             ("show_header_track_limits", "Limites de pista:"),
             ("show_header_split", "Split da sessão:"),
-            ("show_header_source", "Fonte dos dados:"),
         ):
             check = QCheckBox()
             check.setChecked(self._checked(key, True))
@@ -100,8 +98,6 @@ class RelativeEditor(StandingsEditor):
             ("show_invalid_lap_status", "Volta inválida:", True),
             ("show_pit_status", "Tempo/status do pit:", True),
             ("show_track_limits_column", "Punição:", True),
-            ("show_penalty_column", "Informação:", True),
-            ("detach_penalty_column", "Informação fora do bloco:", True),
             ("show_energy", "Bateria/Energia:", True),
             ("show_damage", "Dano:", True),
         )

@@ -39,7 +39,6 @@
   "show_header_local_time": true,
   "show_header_grip": true,
   "show_header_track_limits": true,
-  "show_header_source": true,
   "show_column_legend": false,
   "show_position_change": true,
   "show_country_flag": true,
@@ -62,7 +61,6 @@
   "show_invalid_lap_status": true,
   "show_pit_status": true,
   "show_track_limits_column": true,
-  "show_penalty_column": true,
   "show_energy": true,
   "show_damage": true,
   "enable_local_api": true,
@@ -143,7 +141,6 @@
   "player_opacity": 1,
   "show_header_split": true,
   "background_enabled": true,
-  "detach_penalty_column": true,
   "driver_name_format": "full",
   "position_animation_enabled": true,
   "position_animation_seconds": 3

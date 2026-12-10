@@ -218,7 +218,6 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "position_animation_enabled": True,
     "position_animation_seconds": 3,
     "background_enabled": True,
-    "detach_penalty_column": True,
     "driver_name_format": "full",
     "auto_fit_height": True,
     "logo_directory": "images/logos",

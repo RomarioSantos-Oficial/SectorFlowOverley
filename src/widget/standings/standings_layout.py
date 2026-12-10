@@ -60,6 +60,79 @@ def column_alignment(key: str) -> str:
     return "left" if str(key) == "driver" else "center"
 
 
+LEGEND_START_COLUMN = "best"
+REMOVED_COLUMNS = frozenset({"penalty"})
+
+COLUMN_LEGEND_LABELS: dict[str, str] = {
+    "position": "P",
+    "change": "+/-",
+    "flag": "PAÍS",
+    "badge": "BADGE",
+    "driver": "PILOTO",
+    "pit": "PIT",
+    "brand": "MAR",
+    "number": "#",
+    "laps": "VLT",
+    "best": "BEST",
+    "last": "LAST",
+    "interval": "INT",
+    "delta": "DELTA",
+    "gap": "GAP",
+    "tyre": "TYR",
+    "energy": "VE/FUEL",
+    "damage": "DMG",
+    "track_limits": "PEN",
+}
+
+
+def legend_column_keys(
+    visible_keys: Sequence[str],
+    base_columns: Sequence[tuple[str, float]],
+    *,
+    category_line: bool = True,
+) -> tuple[str, ...]:
+    """Colunas que recebem legenda, na ordem desenhada.
+
+    Na linha da categoria do Standings a legenda comeca em BEST e
+    segue ate o fim: posicao, +/-, piloto, pit, marca, numero e
+    voltas ficam sem legenda nessa linha, ocupadas pelo nome da
+    categoria, pela quantidade de carros e pelas voltas previstas.
+    A coluna STS/penalty foi removida e nunca recebe legenda.
+    Fora da linha da categoria (Relative), a legenda avulsa mantem
+    todas as colunas visiveis, tambem sem STS.
+    """
+    visible = [str(key) for key in visible_keys if str(key) not in REMOVED_COLUMNS]
+    if not category_line:
+        return tuple(visible)
+    order = [str(key) for key, _width in base_columns]
+    try:
+        start = order.index(LEGEND_START_COLUMN)
+    except ValueError:
+        return ()
+    allowed = set(order[start:]) - REMOVED_COLUMNS
+    return tuple(key for key in visible if key in allowed)
+
+
+def category_info_right(
+    cells: Sequence[tuple[str, float, float]],
+    legend_keys: Sequence[str],
+    rect_left: float,
+    rect_right: float,
+) -> float:
+    """Borda direita da area categoria/contagem/voltas na linha.
+
+    ``cells`` e ``(chave, x, largura)`` das colunas ja alocadas. A
+    informacao da categoria ocupa tudo antes da primeira coluna com
+    legenda (BEST, ou a proxima visivel), para as legendas cairem
+    exatamente sobre as suas colunas. Sem legenda, ocupa a linha toda.
+    """
+    wanted = set(legend_keys)
+    for key, x, _width in cells:
+        if str(key) in wanted:
+            return max(float(rect_left), min(float(rect_right), float(x)))
+    return float(rect_right)
+
+
 SHRINK_PRIORITY: dict[str, int] = {
     "driver": 0,
     "brand": 1,
