@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.classes import canonical_class, driver_class_text
+from src.widget.base.yellow import is_yellow_causer
 from src.widget.base.style import (
     apply_tabular_numbers,
     contrast_ratio,
@@ -64,7 +65,9 @@ from .map_motion import (
     is_teleport,
     kept_point_indices,
     leader_marker_kind,
+    PitExitTracker,
     marker_colors,
+    pit_exit_blue_number,
     nearest_index_by_distance,
     normalize_map_fps,
     normalized_leader_text,
@@ -192,6 +195,7 @@ class TrackMapWidget(QWidget):
         self._track_distance_cache_key: int | None = None
         self._track_distances_cache: list[float] = []
         self._pit_states: dict[tuple[str, str], bool] = {}
+        self._pit_exit_tracker = PitExitTracker()
         # Camada estatica (fundo + cabecalho + tracado) em pixmap: so e
         # redesenhada quando a chave de map_motion muda; por quadro vai
         # um blit + os marcadores. Brushes/pens/fontes em cache para nao
@@ -487,6 +491,13 @@ class TrackMapWidget(QWidget):
         session: Any,
     ) -> None:
         self.session = session
+        for driver in list(getattr(session, "drivers", []) or []):
+            self._pit_exit_tracker.update(
+                self._driver_motion_key(driver),
+                bool(getattr(driver, "in_pits", False))
+                or bool(getattr(driver, "in_garage", False)),
+                int(getattr(driver, "laps", 0) or 0),
+            )
         self.map_data = self.builder.update(
             session
         )
@@ -731,6 +742,7 @@ class TrackMapWidget(QWidget):
         self._motion_duration = 0.0
         self._last_motion_snapshot_time = None
         self._pit_states = {}
+        self._pit_exit_tracker.reset()
         self._deferred_timer.stop()
         self._repaint_gate.invalidate()
         self._refresh_render_drivers()
@@ -1742,6 +1754,13 @@ class TrackMapWidget(QWidget):
             or bool(getattr(driver, "in_garage", False)),
             flag=int(getattr(driver, "flag", 0) or 0),
             under_yellow=bool(getattr(driver, "under_yellow", False)),
+            yellow_causer=is_yellow_causer(driver, self.session),
+            pit_exit_blue=pit_exit_blue_number(
+                self.config,
+                self._pit_exit_tracker,
+                self._driver_motion_key(driver),
+                int(getattr(driver, "laps", 0) or 0),
+            ),
         )
         fill = QColor(marker.fill)
         outline_color = marker.outline
@@ -1965,7 +1984,7 @@ class TrackMapWidget(QWidget):
                 )
             )
             fill_name = fill.name()
-            number_color = max(
+            number_color = marker.number_color or max(
                 (configured, "#FFFFFF", "#10151D"),
                 key=lambda candidate: contrast_ratio(candidate, fill_name),
             )

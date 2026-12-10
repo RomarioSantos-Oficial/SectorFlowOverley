@@ -420,3 +420,61 @@ class FlagsLogicUnitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class YellowCentralRuleTests(unittest.TestCase):
+    """Flags, standings e mapa usam a mesma regra central de amarela."""
+
+    def _session_with(self, **car: object):
+        session = FlagsLogicUnitTests._session()
+        hazard = session.drivers[1]
+        for key, value in car.items():
+            setattr(hazard, key, value)
+        return session, hazard
+
+    def test_slow_causer_without_official_flag_is_caught(self) -> None:
+        # Caso que o Flags perdia e o standings pegava: carro muito
+        # lento fora do box, sem marca oficial de bandeira/setor.
+        session, hazard = self._session_with(
+            driver_name="Stopped Car", speed_kmh=10.0, lap_distance_m=1400.0
+        )
+        from src.widget.base.yellow import (
+            is_yellow_causer,
+            standings_under_yellow,
+        )
+
+        self.assertTrue(standings_under_yellow(hazard, session))
+        self.assertTrue(is_yellow_causer(hazard, session))
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertTrue(alert.active)
+        self.assertEqual([c.driver for c in alert.cars], ["CAR"])
+
+    def test_causer_outside_radar_window_is_caught(self) -> None:
+        session, _hazard = self._session_with(
+            driver_name="Far Stopped", speed_kmh=5.0, lap_distance_m=4500.0
+        )
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertTrue(alert.active)
+        self.assertEqual([c.driver for c in alert.cars], ["STOPPED"])
+
+    def test_zone_car_fast_is_not_causer(self) -> None:
+        session, hazard = self._session_with(
+            speed_kmh=120.0, under_yellow=True
+        )
+        from src.widget.base.yellow import (
+            is_yellow_causer,
+            standings_under_yellow,
+        )
+
+        self.assertTrue(standings_under_yellow(hazard, session))
+        self.assertFalse(is_yellow_causer(hazard, session))
+
+    def test_slow_car_in_pits_is_not_causer(self) -> None:
+        session, hazard = self._session_with(
+            speed_kmh=10.0, in_pits=True
+        )
+        from src.widget.base.yellow import is_yellow_causer
+
+        self.assertFalse(is_yellow_causer(hazard, session))
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertFalse(alert.active)

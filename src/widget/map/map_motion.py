@@ -319,6 +319,7 @@ class MarkerColors:
 
     fill: str
     outline: str
+    number_color: str | None = None
     player_ring: str | None = None
     lap_indicator: str | None = None
     flag_indicator: str | None = None
@@ -334,6 +335,8 @@ def marker_colors(
     in_pit: bool = False,
     flag: int = 0,
     under_yellow: bool = False,
+    yellow_causer: bool = False,
+    pit_exit_blue: bool = False,
 ) -> MarkerColors:
     """Resolve as cores do marcador sem misturar significados.
 
@@ -353,6 +356,17 @@ def marker_colors(
         fill = canonical_class(class_name, dict(cfg))[2]
     else:
         fill = str(colors.get("vehicle_same_lap", "#2196F3"))
+
+    # Causador da amarela: a bolinha inteira fica amarela enquanto
+    # for o causador (regra central base/yellow.py, a do standings).
+    if yellow_causer:
+        fill = str(colors.get("vehicle_yellow", "#FFD21F"))
+
+    # Saindo do box: so o NUMERO fica azul, a bolinha mantem a cor
+    # da categoria (ou amarela, se tambem for o causador).
+    number_color = (
+        str(colors.get("vehicle_blue", "#1E88E5")) if pit_exit_blue else None
+    )
 
     lap_indicator = None
     if (
@@ -382,6 +396,7 @@ def marker_colors(
     return MarkerColors(
         fill=fill,
         outline=fill,
+        number_color=number_color,
         player_ring=(
             str(colors.get("vehicle_player_marker", "#FFD21F"))
             if is_player
@@ -396,3 +411,53 @@ def marker_colors(
             else None
         ),
     )
+
+
+class PitExitTracker:
+    """Numero azul por N voltas apos sair do box (regra pura).
+
+    Registra a volta em que cada carro saiu do box (transicao
+    dentro -> fora). O numero fica azul enquanto
+    ``laps - volta_de_saida < voltas_configuradas`` e volta ao normal
+    depois. Carro visto pela primeira vez ja fora do box nao ganha
+    azul (saida nao observada); voltar ao box reinicia o ciclo.
+    """
+
+    def __init__(self) -> None:
+        self._in_pit: dict[Any, bool] = {}
+        self._exit_lap: dict[Any, int] = {}
+
+    def reset(self) -> None:
+        self._in_pit.clear()
+        self._exit_lap.clear()
+
+    def update(self, key: Any, in_pit: bool, laps: int) -> None:
+        was_in_pit = self._in_pit.get(key)
+        if in_pit:
+            self._exit_lap.pop(key, None)
+        elif was_in_pit:
+            self._exit_lap[key] = int(laps or 0)
+        self._in_pit[key] = bool(in_pit)
+
+    def is_blue(self, key: Any, laps: int, blue_laps: int) -> bool:
+        exit_lap = self._exit_lap.get(key)
+        if exit_lap is None or blue_laps <= 0:
+            return False
+        return 0 <= int(laps or 0) - exit_lap < blue_laps
+
+
+def pit_exit_blue_number(
+    config: Mapping[str, Any] | None,
+    tracker: PitExitTracker,
+    key: Any,
+    laps: int,
+) -> bool:
+    """Azul ligado no editor (padrao ligado, 2 voltas) e dentro do prazo."""
+    cfg: Mapping[str, Any] = config or {}
+    if not config_bool(cfg.get("show_pit_exit_blue_number", True), True):
+        return False
+    try:
+        blue_laps = int(cfg.get("pit_exit_blue_laps", 2) or 0)
+    except (TypeError, ValueError):
+        blue_laps = 2
+    return tracker.is_blue(key, laps, max(0, min(10, blue_laps)))

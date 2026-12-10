@@ -6,6 +6,11 @@ from typing import Any
 
 from .flags_models import FlagAlert, FlagCar, FlagsSnapshot
 from src.widget.base.config_defaults import config_bool
+from src.widget.base.yellow import (
+    SLOW_CAUSER_KMH,
+    is_yellow_causer,
+    yellow_marked,
+)
 
 
 class FlagsLogic:
@@ -103,10 +108,21 @@ class FlagsLogic:
             if not self._in_paddock(row)
         )
 
-        # Só existe alerta amarelo quando o próprio LMU informa uma
-        # bandeira local ou Full Course Yellow. Um carro lento sozinho
-        # não deve criar uma bandeira.
-        if not (full_course_yellow or any_sector_yellow or driver_local_yellow):
+        # Alerta quando o LMU informa bandeira local/FCY OU quando ha
+        # causador pela regra central do standings (carro muito lento
+        # fora do pit/garagem): era esse fallback que o Flags nao
+        # tinha e por isso perdia amarelas que o standings pegava.
+        any_causer = any(
+            is_yellow_causer(row, session)
+            for row in self._drivers(session)
+            if not self._bool(row, "is_player")
+        )
+        if not (
+            full_course_yellow
+            or any_sector_yellow
+            or driver_local_yellow
+            or any_causer
+        ):
             return FlagAlert()
 
         # Durante FCY todos os carros reduzem a velocidade. Tentar apontar
@@ -156,19 +172,27 @@ class FlagsLogic:
                 continue
             row_speed = max(0.0, self._float(row, "speed_kmh"))
             row_marked_yellow = self._driver_has_local_yellow(row)
+            row_is_causer = is_yellow_causer(row, session)
             if full_course_yellow and not row_marked_yellow:
                 continue
-            if not full_course_yellow and not row_marked_yellow and row_speed >= candidate_speed_limit:
+            if (
+                not full_course_yellow
+                and not row_marked_yellow
+                and not row_is_causer
+                and row_speed >= candidate_speed_limit
+            ):
                 continue
 
             distance = self._signed_track_gap(session, player, row)
-            # Mesmo uma indicação individual precisa estar dentro da janela
-            # do radar amarelo; fora dela, mantém a regra atual e não polui o HUD.
-            if distance >= 0.0:
-                if distance > ahead_limit:
+            # Carro apenas marcado (zona) precisa estar dentro da
+            # janela do radar; o causador entra sempre, como no
+            # standings, mesmo fora da janela configurada.
+            if not row_is_causer:
+                if distance >= 0.0:
+                    if distance > ahead_limit:
+                        continue
+                elif abs(distance) > behind_limit:
                     continue
-            elif abs(distance) > behind_limit:
-                continue
 
             closing_speed_ms = (player_speed - row_speed) / 3.6
             tempo_gap = (
@@ -211,7 +235,10 @@ class FlagsLogic:
                 min(120.0, player_speed * 0.70),
             )
             involved = [
-                car for car in candidates if car.speed_kmh < involved_limit
+                car
+                for car in candidates
+                if car.speed_kmh < involved_limit
+                or car.speed_kmh < SLOW_CAUSER_KMH
             ]
             if involved:
                 candidates = involved
@@ -584,7 +611,8 @@ class FlagsLogic:
         )
 
     def _driver_has_local_yellow(self, row: Any) -> bool:
-        return self._bool(row, "under_yellow") or self._int(row, "flag") in {1, 2}
+        # Mesma regra central do standings/mapa (base/yellow.py).
+        return yellow_marked(row)
 
     @staticmethod
     def _drivers(session: Any) -> list[Any]:

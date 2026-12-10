@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ..base.classes import CLASS_DEFINITIONS, canonical_class, driver_class_text
+from ..base.yellow import standings_under_yellow
 from ..base.config_defaults import config_bool
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
@@ -1321,19 +1322,10 @@ class StandingsLogic:
             finish_status=finish_status,
             in_pits=in_pits,
             in_garage=in_garage,
-            under_yellow=(
-                bool(getattr(driver, "under_yellow", False))
-                or int(getattr(driver, "flag", 0) or 0) in {1, 2}
-                # Mesmo fallback usado pelo TinyPedal: um carro muito lento
-                # fora do pit/garagem e tratado como causador de amarela.
-                or (
-                    float(getattr(driver, "speed_kmh", 0.0) or 0.0) < 28.8
-                    and not in_pits
-                    and not bool(getattr(driver, "in_garage", False))
-                    and int(getattr(session, "game_phase", 0) or 0) >= 5
-                    and int(getattr(driver, "finish_status", 0) or 0) == 0
-                )
-            ),
+            # Regra central compartilhada com flags e mapa
+            # (src/widget/base/yellow.py), incluindo o fallback do
+            # TinyPedal do carro muito lento fora do pit/garagem.
+            under_yellow=standings_under_yellow(driver, session),
             flag=int(getattr(driver, "flag", 0) or 0),
             is_player=is_player,
             pit_time_s=self._pit_elapsed.get(slot_id, 0.0),

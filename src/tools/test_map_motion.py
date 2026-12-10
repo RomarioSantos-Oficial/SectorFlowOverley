@@ -10,7 +10,9 @@ from src.widget.map.map_motion import (
     is_teleport,
     kept_point_indices,
     leader_marker_kind,
+    PitExitTracker,
     marker_colors,
+    pit_exit_blue_number,
     nearest_index_by_distance,
     normalize_map_fps,
     normalized_leader_text,
@@ -268,6 +270,52 @@ class MarkerColorTests(unittest.TestCase):
         config = {"class_colors": {"LMGT3": "#123456"}}
         marker = marker_colors("LMGT3", config)
         self.assertEqual((marker.fill, marker.outline), ("#123456", "#123456"))
+
+
+
+class PitExitBlueNumberTests(unittest.TestCase):
+    def test_blue_for_configured_laps_then_normal(self) -> None:
+        tracker = PitExitTracker()
+        tracker.update("car", True, 10)
+        tracker.update("car", False, 10)
+        self.assertTrue(pit_exit_blue_number({}, tracker, "car", 10))
+        self.assertTrue(pit_exit_blue_number({}, tracker, "car", 11))
+        self.assertFalse(pit_exit_blue_number({}, tracker, "car", 12))
+
+    def test_adjustable_laps_and_disabled_option(self) -> None:
+        tracker = PitExitTracker()
+        tracker.update("car", True, 3)
+        tracker.update("car", False, 3)
+        config = {"pit_exit_blue_laps": 4}
+        self.assertTrue(pit_exit_blue_number(config, tracker, "car", 6))
+        self.assertFalse(pit_exit_blue_number(config, tracker, "car", 7))
+        off = {"show_pit_exit_blue_number": False}
+        self.assertFalse(pit_exit_blue_number(off, tracker, "car", 3))
+
+    def test_unseen_exit_and_reentry(self) -> None:
+        tracker = PitExitTracker()
+        tracker.update("car", False, 5)
+        self.assertFalse(pit_exit_blue_number({}, tracker, "car", 5))
+        tracker.update("car", True, 6)
+        self.assertFalse(pit_exit_blue_number({}, tracker, "car", 6))
+        tracker.update("car", False, 6)
+        self.assertTrue(pit_exit_blue_number({}, tracker, "car", 6))
+
+    def test_blue_number_keeps_category_ball_yellow_causer_ball(self) -> None:
+        blue = marker_colors("IC", {}, pit_exit_blue=True)
+        self.assertEqual((blue.fill, blue.outline), ("#5A5B5D", "#5A5B5D"))
+        self.assertEqual(blue.number_color, "#1E88E5")
+        causer = marker_colors("IC", {}, yellow_causer=True)
+        self.assertEqual(
+            (causer.fill, causer.outline), ("#FFD21F", "#FFD21F")
+        )
+        both = marker_colors(
+            "IC", {}, yellow_causer=True, pit_exit_blue=True
+        )
+        self.assertEqual(both.fill, "#FFD21F")
+        self.assertEqual(both.number_color, "#1E88E5")
+        normal = marker_colors("IC", {})
+        self.assertIsNone(normal.number_color)
 
 
 if __name__ == "__main__":

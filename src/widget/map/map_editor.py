@@ -175,6 +175,11 @@ class MapEditor(QDialog):
                 False,
             ),
             (
+                "show_pit_exit_blue_number",
+                "Número azul ao sair do box:",
+                True,
+            ),
+            (
                 "show_overall_leader_marker",
                 "Ícone do líder geral:",
                 True,
@@ -257,6 +262,25 @@ class MapEditor(QDialog):
         form.addRow(
             "Diferença máxima de voltas:",
             lap_difference,
+        )
+
+        pit_exit_blue_laps = QSpinBox()
+        pit_exit_blue_laps.setRange(1, 10)
+        pit_exit_blue_laps.setValue(
+            max(
+                1,
+                min(
+                    10,
+                    int(self.config.get("pit_exit_blue_laps", 2) or 2),
+                ),
+            )
+        )
+        pit_exit_blue_laps.valueChanged.connect(
+            lambda value: self._set("pit_exit_blue_laps", value)
+        )
+        form.addRow(
+            "Voltas com número azul após o box:",
+            pit_exit_blue_laps,
         )
 
         map_fps = QComboBox()
