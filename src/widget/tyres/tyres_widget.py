@@ -51,6 +51,11 @@ from .tyres_models import (
     TyreWheelViewData,
     TyresViewData,
 )
+from src.ui.performance import (
+    StructuralGate,
+    set_stylesheet_if_changed,
+    structural_signature,
+)
 from src.widget.base.config_defaults import config_bool
 
 
@@ -573,8 +578,9 @@ class WheelGroup(QWidget):
                 f" border-radius: {max(3, round(5 * self.scale))}px;"
             )
         )
-        self.wear_label.setStyleSheet(
-            f"color: {logic.wear_color(wheel)}; {wear_pill}"
+        set_stylesheet_if_changed(
+            self.wear_label,
+            f"color: {logic.wear_color(wheel)}; {wear_pill}",
         )
         self.brake_temp_label.setText(
             logic.temperature_text(
@@ -699,10 +705,10 @@ class WheelGroup(QWidget):
             self.advanced_label,
             self.status_label,
         ):
-            label.setStyleSheet(f"color: {tyre_text};")
+            set_stylesheet_if_changed(label, f"color: {tyre_text};")
         brake_text = readable_text_color(brake_color, tokens)
         for label in (self.brake_temp_label, self.brake_pressure_label):
-            label.setStyleSheet(f"color: {brake_text};")
+            set_stylesheet_if_changed(label, f"color: {brake_text};")
 
         # Quando as três amostras possuem o mesmo estado, usar cor sólida.
         # Isso torna inequívoco o alerta de um Wet superaquecido; o gradiente
@@ -722,23 +728,25 @@ class WheelGroup(QWidget):
                 );
             """
 
-        self.tyre_frame.setStyleSheet(
+        set_stylesheet_if_changed(
+            self.tyre_frame,
             f"""
             QFrame#TyreFrame {{
                 {tyre_background}
                 border-radius: {radius}px;
                 border: {max(1.0, round(2 * self.scale * 1.265, 1))}px solid {border};
             }}
-            """
+            """,
         )
-        self.brake_frame.setStyleSheet(
+        set_stylesheet_if_changed(
+            self.brake_frame,
             f"""
             QFrame#BrakeFrame {{
                 background-color: {brake_color};
                 border-radius: {brake_radius}px;
                 border: 1px solid rgba(0, 0, 0, 0.55);
             }}
-            """
+            """,
         )
 
 
@@ -775,6 +783,7 @@ class TyresWidget(QWidget):
         self._resize_start_width = 0
         self._responsive_scale = 1.0
         self._metrics_pending = False
+        self._metrics_gate = StructuralGate()
         self._fitting = False
 
         self.setWindowTitle(
@@ -1087,6 +1096,17 @@ class TyresWidget(QWidget):
         self,
     ) -> None:
         self._metrics_pending = False
+        # Fase B: atualizacao comum nao reaplica layout/estilo; as
+        # cores semanticas das rodas sao tratadas no render, so
+        # quando a cor realmente muda.
+        if not self._metrics_gate.should_apply(
+            structural_signature(
+                self.width(),
+                self.config,
+                (not self.global_warning.isHidden(),),
+            )
+        ):
+            return
         minimum = max(
             0.35,
             float(

@@ -2,6 +2,16 @@
 
 ## Não lançado
 
+- Fase B (performance e robustez): clima, pneus e bateria só reaplicam
+  layout/estilo quando algo estrutural muda (largura, configuração ou
+  blocos visíveis), e o traço de referência do delta é reconstruído uma
+  vez por volta de referência, não a cada atualização. Widget
+  desativado não consome: sem atualização, sem timers internos e sem
+  processo isolado (exceção: publicado no compartilhamento de rede com
+  cliente ativo, como o clima oculto localmente). Widget isolado que
+  cair religa sozinho com backoff e limite para não entrar em loop, e
+  erros do programa vão para um log rotativo
+  (`SectorFlow/logs/sectorflow.log`) com o motivo.
 - Voltas do cabeçalho do Standings: na categoria do jogador conta pelo
   líder da categoria; se ele estiver 1+ volta à frente do jogador,
   conta pelo próprio jogador. O fim continua definido pelo líder geral,

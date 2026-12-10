@@ -9,7 +9,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
@@ -52,6 +52,7 @@ from src.ui.performance import (
     UpdateGate,
     effective_interval,
     weather_should_update,
+    widget_should_update,
 )
 from src.widget.base.config_defaults import config_bool
 
@@ -121,6 +122,9 @@ class OverlayManager(QObject):
         ):
             DeltaHistoryStore(self._delta_history_path).delete()
         self.widgets: dict[str, QWidget] = {}
+        # Timers parados de widgets desativados (Fase B): guardados
+        # para religar exatamente os que estavam ativos ao reativar.
+        self._stopped_timers: dict[int, list[tuple[QTimer, int]]] = {}
         self.session_active = False
         self.edit_mode = False
         self._update_gate = UpdateGate()
@@ -636,6 +640,7 @@ class OverlayManager(QObject):
             self.save_config()
             return
         widget = self.widgets.get(widget_id) or self.create_widget(widget_id)
+        self._set_widget_timers_active(widget, True)
         if hasattr(widget, "update_config"):
             widget.update_config(deepcopy(self.config_data["widgets"][widget_id]))
         if self.session_active or self.edit_mode:
@@ -654,11 +659,45 @@ class OverlayManager(QObject):
             if hasattr(widget, "update_config"):
                 widget.update_config(deepcopy(self.config_data["widgets"][widget_id]))
             widget.hide()
+            self._set_widget_timers_active(widget, False)
         if widget_id in self.config_data.get("widgets", {}):
             self.save_config()
 
     def set_widget_enabled(self, widget_id: str, enabled: bool) -> None:
         self.show_widget(widget_id) if enabled else self.hide_widget(widget_id)
+
+    def _widget_enabled(self, widget_id: str) -> bool:
+        config = self.config_data.get("widgets", {}).get(widget_id, {})
+        return config_bool(
+            config.get("enabled", False) if isinstance(config, dict) else False,
+            False,
+        )
+
+    def _set_widget_timers_active(
+        self, widget: QWidget, active: bool
+    ) -> None:
+        """Desativado nao consome: para os timers internos do widget.
+
+        Religa so os timers que estavam ativos quando parou (timer
+        condicional parado nao acorda sozinho). Widget publicado na
+        rede com cliente ativo religa pelo caminho da fonte URL.
+        """
+        key = id(widget)
+        if active:
+            for timer, interval in self._stopped_timers.pop(key, []):
+                try:
+                    timer.start(interval)
+                except RuntimeError:
+                    pass
+            return
+        if key in self._stopped_timers:
+            return
+        stopped: list[tuple[QTimer, int]] = []
+        for timer in widget.findChildren(QTimer):
+            if timer.isActive():
+                stopped.append((timer, timer.interval()))
+                timer.stop()
+        self._stopped_timers[key] = stopped
 
     @staticmethod
     def _preserve_editor_geometry(
@@ -725,6 +764,12 @@ class OverlayManager(QObject):
         if widget is not None:
             if hasattr(widget, "update_config"):
                 widget.update_config(deepcopy(config))
+            # Ativar/desativar pelo editor tambem para/religa os
+            # timers internos: desativado nao consome nada.
+            self._set_widget_timers_active(
+                widget,
+                config_bool(config.get("enabled", False), False),
+            )
             self._apply_window_flags(widget, config)
             screen = widget.screen()
             if (
@@ -868,15 +913,18 @@ class OverlayManager(QObject):
             widget.update_telemetry(player_data)
 
     def _should_update_telemetry_widget(self, widget_id: str, widget: QWidget) -> bool:
-        """Retorna se um widget precisa de dados locais ou de um cliente remoto."""
-        if widget.isVisible():
-            return True
+        """Desativado nao consome; publicado com cliente ativo, sim."""
         controller = self.widgets.get("url")
-        return (
+        url_client_active = (
             isinstance(controller, UrlServerWidget)
             and config_bool(self.config_data.get("widgets", {}).get("url", {}).get("enabled", False), False)
             and widget_id in controller.sources
             and controller.is_client_active(widget_id)
+        )
+        if url_client_active:
+            return True
+        return widget_should_update(
+            enabled=self._widget_enabled(widget_id) and widget.isVisible(),
         )
 
     def update_session_data(self, session: Any) -> None:
@@ -925,6 +973,7 @@ class OverlayManager(QObject):
         tires = self.widgets.get("tires")
         if (
             tires is not None
+            and self._widget_enabled("tires")
             and tires.isVisible()
             and getattr(session, "player", None) is not None
             and due("tires", now)
@@ -934,6 +983,7 @@ class OverlayManager(QObject):
         damage = self.widgets.get("damage")
         if (
             damage is not None
+            and self._widget_enabled("damage")
             and damage.isVisible()
             and getattr(session, "player", None) is not None
             and due("damage", now)
@@ -941,16 +991,17 @@ class OverlayManager(QObject):
             damage.update_telemetry(session.player)
 
         fuel_time = self.widgets.get("fuel_time")
-        if fuel_time is not None and fuel_time.isVisible() and due("fuel_time", now):
+        if fuel_time is not None and self._widget_enabled("fuel_time") and fuel_time.isVisible() and due("fuel_time", now):
             fuel_time.update_from_session(session)
 
         lap_timer = self.widgets.get("lap_timer")
-        if lap_timer is not None and lap_timer.isVisible() and due("lap_timer", now):
+        if lap_timer is not None and self._widget_enabled("lap_timer") and lap_timer.isVisible() and due("lap_timer", now):
             lap_timer.update_from_session(session)
 
         relative = self.widgets.get("relative")
         if (
             relative is not None
+            and self._widget_enabled("relative")
             and relative.isVisible()
             and due("relative", now)
         ):
@@ -980,6 +1031,7 @@ class OverlayManager(QObject):
         delta = self.widgets.get("delta")
         if (
             delta is not None
+            and self._widget_enabled("delta")
             and delta.isVisible()
             and due("delta", now)
         ):
@@ -1141,6 +1193,9 @@ class OverlayManager(QObject):
             sources[widget_id] = source
             if not config_bool(self.config_data.get("widgets", {}).get(widget_id, {}).get("enabled", False), False):
                 source.hide()
+                # Fonte publicada mas desativada e sem cliente nao
+                # consome: timers parados ate um cliente assistir.
+                self._set_widget_timers_active(source, False)
         controller.set_sources(sources)
 
     def _update_url_sources(
@@ -1157,7 +1212,12 @@ class OverlayManager(QObject):
             # limitador usado pelo widget local impede atualizar duas vezes no
             # mesmo ciclo quando a fonte tambem esta visivel na tela.
             if not controller.is_client_active(widget_id):
+                if not self._widget_enabled(widget_id):
+                    self._set_widget_timers_active(widget, False)
                 continue
+            # Cliente assistindo (inclui o clima oculto/desativado
+            # localmente): a fonte volta a consumir, timers incluidos.
+            self._set_widget_timers_active(widget, True)
             if not is_due(widget_id, now):
                 continue
             if widget_id in {"driver_panel", "tires", "damage"}:

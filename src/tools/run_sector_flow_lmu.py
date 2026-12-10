@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import os
+import time
 import shutil
 import ctypes
 from ctypes import wintypes
@@ -59,7 +60,9 @@ from src.ui.isolated_widget_process import (
     SessionBusPublisher,
     SharedSessionBus,
 )
+from src.ui.error_log import install_global_error_logging, log_event
 from src.ui.overlay_manager import OverlayManager
+from src.ui.watchdog import RestartPolicy
 from src.widget.driver_panel.driver_panel_process import (
     DriverPanelProcessController,
 )
@@ -192,6 +195,10 @@ class SectorFlowApplication:
         self.tray_quit_action: QAction | None = None
         self._quit_requested = False
         self._closed = False
+        # Vigia dos isolados (Fase B): politica de religamento por
+        # widget, com backoff e limite; ver _check_isolated_watchdog.
+        self._watchdog: dict[str, dict] = {}
+        self._watchdog_last_check = 0.0
         self._create_tray()
         app = QApplication.instance()
         if app is not None:
@@ -426,7 +433,79 @@ class SectorFlowApplication:
                 2000,
             )
 
+    def _check_isolated_watchdog(self) -> None:
+        """Religa widget isolado que caiu, com limite/backoff e log.
+
+        So religa quem continua habilitado na config; desativar o
+        widget remove o controlador no sync e o vigia esquece dele.
+        Desistiu (loop de quedas): fica desligado ate a usuaria
+        desativar/reativar, e o motivo esta no log de erros.
+        """
+        if self._closed or self._quit_requested:
+            return
+        now = time.monotonic()
+        if now - self._watchdog_last_check < 1.0:
+            return
+        self._watchdog_last_check = now
+        controllers = dict(self.isolated_widget_processes)
+        if self.driver_panel_process is not None:
+            controllers["driver_panel"] = self.driver_panel_process
+        configured = self.overlay_manager.config_data.get("widgets", {})
+        for widget_id in list(self._watchdog):
+            if widget_id not in controllers:
+                del self._watchdog[widget_id]
+        for widget_id, controller in controllers.items():
+            entry = self._watchdog.get(widget_id)
+            if entry is None or entry["controller"] is not controller:
+                entry = {
+                    "controller": controller,
+                    "policy": RestartPolicy(),
+                    "started_at": now,
+                    "restart_at": None,
+                    "dead_handled": False,
+                }
+                self._watchdog[widget_id] = entry
+            if controller.is_alive():
+                entry["policy"].note_stable(
+                    started_at=entry["started_at"], now=now
+                )
+                entry["restart_at"] = None
+                entry["dead_handled"] = False
+                continue
+            enabled = bool(
+                configured.get(widget_id, {}).get("enabled", False)
+            )
+            if not enabled:
+                continue
+            if not entry["dead_handled"]:
+                entry["dead_handled"] = True
+                decision = entry["policy"].decide(
+                    now=now,
+                    started_at=entry["started_at"],
+                    exit_code=controller.exit_code,
+                )
+                log_event(
+                    f"vigia: widget isolado '{widget_id}' {decision.reason}"
+                )
+                entry["restart_at"] = (
+                    now + decision.delay_s if decision.should_restart else None
+                )
+            restart_at = entry["restart_at"]
+            if restart_at is not None and now >= restart_at:
+                entry["restart_at"] = None
+                entry["dead_handled"] = False
+                entry["started_at"] = now
+                controller.set_session_active(
+                    self.overlay_manager.session_active
+                )
+                controller.set_edit_mode(self.overlay_manager.edit_mode)
+                controller.start()
+                log_event(
+                    f"vigia: widget isolado '{widget_id}' religado"
+                )
+
     def update_lmu(self) -> None:
+        self._check_isolated_watchdog()
         for controller in self.widget_processes:
             for geometry in controller.pending_geometry():
                 self.overlay_manager._save_widget_geometry(*geometry)
@@ -511,6 +590,7 @@ class SectorFlowApplication:
 
 
 def main() -> None:
+    install_global_error_logging()
     ensure_private_data_directories(PROJECT_ROOT)
     try:
         clear_online_debug(PROJECT_ROOT)
