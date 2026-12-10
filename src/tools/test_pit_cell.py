@@ -194,13 +194,26 @@ class PitCellTests(unittest.TestCase):
         widget = (
             ROOT / "src/widget/standings/standings_widget.py"
         ).read_text(encoding="utf-8")
-        # Largura: pit entra nos controles de largura individual e nas
-        # colunas flexíveis (largura manual vale como px real).
-        self.assertIn('"driver", "flag", "tyre", "badge", "brand", "pit"', editor)
+        # Aba Pit própria e alcançável: todos os controles do pit
+        # juntos, sem ficar escondidos no meio de outras abas.
+        self.assertIn('("Pit", (self._build_pit,))', editor)
+        for label in (
+            "Tempo/status do pit:",
+            "Largura da coluna Tempo do pit:",
+            "Manter tempo do pit por:",
+            "Fonte da célula do pit:",
+            "Mostrar volta da parada no pit:",
+            "Alternar tempo/volta do pit a cada:",
+            "Manter volta da parada por:",
+        ):
+            self.assertIn(label, editor)
+        self.assertIn('self._set_column_width("pit", value)', editor)
         self.assertIn('"brand", "pit"}', widget)
         # Fonte própria + controles da volta da parada salvam pelas
         # chaves lidas pela lógica/widget.
         for key in (
+            "show_pit_status",
+            "pit_status_laps",
             "pit_font_size",
             "show_pit_stop_lap",
             "pit_alternate_seconds",

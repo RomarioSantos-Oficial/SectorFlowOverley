@@ -96,7 +96,6 @@ class RelativeEditor(StandingsEditor):
             ("show_car_number", "Número do carro:", True),
             ("show_tyre", "Pneu:", True),
             ("show_invalid_lap_status", "Volta inválida:", True),
-            ("show_pit_status", "Tempo/status do pit:", True),
             ("show_track_limits_column", "Punição:", True),
             ("show_energy", "Bateria/Energia:", True),
             ("show_damage", "Dano:", True),
