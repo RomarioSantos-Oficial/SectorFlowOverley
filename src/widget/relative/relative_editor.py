@@ -1,5 +1,6 @@
 from __future__ import annotations
 from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QSpinBox
+from src.widget.base.style import section_label
 from src.widget.standings.standings_editor import StandingsEditor
 
 
@@ -34,6 +35,7 @@ class RelativeEditor(StandingsEditor):
             "A ordem usa a posição física circular na pista. O jogador fica "
             "no centro; carros à frente aparecem acima e carros atrás abaixo."
         )
+        note.setObjectName("mutedNote")
         note.setWordWrap(True)
         form.addRow(note)
         for key, label, default in (
@@ -51,8 +53,7 @@ class RelativeEditor(StandingsEditor):
             check = QCheckBox(); check.setChecked(bool(self.config.get(key, default)))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
-        header_label = QLabel("Informações do cabeçalho")
-        header_label.setStyleSheet("font-weight: 700; margin-top: 8px;")
+        header_label = section_label("INFORMAÇÕES DO CABEÇALHO")
         form.addRow(header_label)
         for key, label in (
             ("show_header_session_type", "Tipo da sessão:"),
@@ -76,6 +77,8 @@ class RelativeEditor(StandingsEditor):
         group = QGroupBox("Colunas")
         form = QFormLayout(group)
         note = QLabel("Posição, piloto e gap relativo são obrigatórios.")
+        note.setObjectName("mutedNote")
+        note.setWordWrap(True)
         form.addRow(note)
         options = (
             ("show_position_change", "Mudança de posição:", True),
@@ -98,10 +101,11 @@ class RelativeEditor(StandingsEditor):
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
         widths = self.config.setdefault("column_widths", {})
-        form.addRow(QLabel("Largura individual das colunas"))
+        form.addRow(section_label("LARGURA INDIVIDUAL DAS COLUNAS"))
         note_width = QLabel(
             "As outras colunas acompanham automaticamente o texto e a altura da linha."
         )
+        note_width.setObjectName("mutedNote")
         note_width.setWordWrap(True)
         form.addRow(note_width)
         for key, label, default in self.COLUMN_WIDTHS:

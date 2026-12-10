@@ -60,3 +60,56 @@ A personalização do usuário sempre vence o tema:
   como qualquer outra personalização.
 - A fonte é a Segoe UI do próprio Windows; nenhuma fonte externa é
   baixada ou empacotada nesta fase.
+
+## Base de estilo dos widgets
+
+`src/widget/base/style.py` é a base visual compartilhada da fase visual
+dos widgets: uniformiza **moldura, tipografia, espaçamento e hierarquia**
+sem tocar em dados nem em cores semânticas. Os próximos grupos devem
+consumir esta base em vez de redesenhar cada widget do zero.
+
+- **Tokens**: `resolve_tokens(config)` devolve um `WidgetTokens`
+  (background, panel, border, text, muted, accent, success, warning,
+  danger, cores de classe, fonte, raio e espaçamento). A cor já presente
+  na config do widget vence — inclusive aliases genéricos conhecidos
+  (`row_background` → panel, `header_line` → accent etc.), que é como a
+  base reconhece o tema já aplicado, já que a config do widget não guarda
+  o id do tema. Sem a chave, cai no tema de referência
+  (`theme_id`/`config["theme"]`) ou no padrão (Alto contraste).
+- **Cores semânticas são preservadas**: temperatura de pneu/freio/pista,
+  delta verde/vermelho de ganho/perda, setores, bandeiras, desgaste,
+  combustível/energia e as cores de classe configuradas
+  (`class_colors`, que vencem o token) continuam exatamente como cada
+  widget já desenha. A faixa success → warning → danger de `draw_meter`
+  só deve ser usada onde essa já era a semântica; para cor própria, passe
+  `fill_color`.
+- **Tipografia**: papéis `header_title` (caixa alta com letter-spacing),
+  `value` (valor grande), `label`, `secondary` e `numeric`, via
+  `font_spec` (puro) e `header_font`/`value_font`/`label_font`/
+  `secondary_font`/`numeric_font` (Qt). Números usam algarismos
+  tabulares (`tnum`) de forma defensiva — `apply_tabular_numbers(font)`
+  também serve para fontes próprias do widget. Widgets com fonte/tamanho
+  configuráveis mantêm a config e só recebem os ajustes.
+- **Desenho**: `draw_panel` (painel arredondado com borda do token),
+  `draw_header` (faixa panel + título + linha de destaque), `draw_meter`,
+  `draw_class_badge` (Hypercar/LMP2/GT3; classe sem token usa o neutro
+  `muted`, salvo cor semântica configurada), `draw_class_stripe` (faixa
+  lateral padronizada) e `pixmap_contain_rect`/`fit_pixmap_rect` (logo
+  sem distorção nem corte). Constantes `SPACING_XS..XL` (4/8/12/16/24),
+  `PANEL_RADIUS` (12), `PANEL_PADDING`, `CLASS_STRIPE_WIDTH` e
+  `BADGE_RADIUS` alinham padding/raio/espaçamento aos tokens.
+- **Editores**: `apply_editor_style(dialog, config)` aplica a mesma
+  linguagem do menu principal com stylesheet gerada dos tokens
+  (`editor_stylesheet`), altura mínima confortável dos controles,
+  formulários com espaçamento uniforme e rolagem sem corte em janela
+  pequena. `section_label(texto)` cria o rótulo de seção padrão. Combine
+  com `editor_layout.build_editor_tabs`/`add_editor_tab` (abas roláveis).
+  Não mude chaves nem semântica dos controles ao adotar a base.
+- **Testes**: a parte pura (tokens/fallback, faixa de alerta, classe,
+  tipografia/escala, geometria) não importa QtGui — o import de PySide6 é
+  defensivo — e é coberta por `src/tools/test_widget_style.py`.
+
+Grupo 1 (Standings/Relative e seus editores) já usa a base: painel
+arredondado com borda e recorte no raio, faixas de classe/piloto
+padronizadas, números tabulares alinhados à direita, pills (badge,
+número, pit, delta, status) arredondadas e editores na linguagem do menu.

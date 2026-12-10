@@ -138,7 +138,7 @@ class RelativeWidget(StandingsWidget):
     def _draw_categories(self, painter: QPainter, rect: QRectF) -> float:
         """Relative não possui cabeçalho de categoria."""
         y = rect.top()
-        row_height = max(14.0, float(self.config.get("row_height", 54.0)) * self._scale)
+        row_height = self._row_height()  # altura uniforme da base
         legend_height = self._legend_height()
         for category_index, category in enumerate(self.view.categories):
             if bool(self.config.get("show_column_legend", False)) and category_index == 0:

@@ -24,6 +24,16 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
+from src.widget.base.style import (
+    BADGE_RADIUS,
+    CONTROL_MIN_HEIGHT,
+    SPACING_MD,
+    SPACING_SM,
+    apply_editor_style,
+    readable_text_color,
+    resolve_tokens,
+    section_label,
+)
 
 
 class StandingsEditor(QDialog):
@@ -58,12 +68,17 @@ class StandingsEditor(QDialog):
         self.setWindowTitle("Editar Standings Hybrid")
         self.resize(650, 820)
         root = QVBoxLayout(self)
+        root.setContentsMargins(
+            int(SPACING_MD), int(SPACING_MD), int(SPACING_MD), int(SPACING_MD)
+        )
+        root.setSpacing(int(SPACING_SM))
         build_editor_tabs(root, self, (
             ("Geral", (self._build_rules, self._build_columns,)),
             ("Layout e dados", (self._build_dimensions, self._build_local_source,)),
             ("Aparência", (self._build_colors,)),
         ))
         actions = QHBoxLayout()
+        actions.setSpacing(int(SPACING_SM))
         restore = QPushButton("Restaurar padrão")
         close = QPushButton("Fechar")
         restore.clicked.connect(self.restore_requested.emit)
@@ -72,6 +87,9 @@ class StandingsEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        # Mesma linguagem visual do menu principal, gerada dos tokens do
+        # tema resolvido a partir da config (personalizações preservadas).
+        self._tokens = apply_editor_style(self, self.config)
 
     def _build_rules(self) -> None:
         group = QGroupBox("Categorias e regras fixas")
@@ -118,8 +136,7 @@ class StandingsEditor(QDialog):
             check.setChecked(bool(self.config.get(key, default)))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
-        header_label = QLabel("Informações do cabeçalho")
-        header_label.setStyleSheet("font-weight: 700; margin-top: 8px;")
+        header_label = section_label("INFORMAÇÕES DO CABEÇALHO")
         form.addRow(header_label)
         for key, label in (
             ("show_header_session_type", "Tipo da sessão:"),
@@ -213,12 +230,12 @@ class StandingsEditor(QDialog):
                 lambda value: self._set("delta_background_opacity", value / 100.0)
             )
             form.addRow("Opacidade do DELTA:", delta_opacity)
-        width_title = QLabel("Largura individual das colunas")
-        width_title.setStyleSheet("font-weight: 700; margin-top: 10px;")
+        width_title = section_label("LARGURA INDIVIDUAL DAS COLUNAS")
         form.addRow(width_title)
         width_note = QLabel(
             "As outras colunas acompanham automaticamente o texto e a altura da linha."
         )
+        width_note.setObjectName("mutedNote")
         width_note.setWordWrap(True)
         form.addRow(width_note)
         widths = self.config.setdefault("column_widths", {})
@@ -425,6 +442,7 @@ class StandingsEditor(QDialog):
             "Pa\u00eds e badge v\u00eam do REST local. "
             "A consulta externa verifica o split da sess\u00e3o."
         )
+        online_note.setObjectName("mutedNote")
         online_note.setWordWrap(True)
         form.addRow("REST local:", enabled)
         form.addRow("Atualização:", interval)
@@ -466,6 +484,7 @@ class StandingsEditor(QDialog):
         for key, (label, fallback) in labels.items():
             value = str(colors.setdefault(key, fallback))
             button = QPushButton(value)
+            self._style_color_button(button, value)
             button.clicked.connect(lambda checked=False, current=key: self._choose_color(current))
             self.color_buttons[key] = button
             form.addRow(label + ":", button)
@@ -480,7 +499,19 @@ class StandingsEditor(QDialog):
         value = selected.name(QColor.NameFormat.HexRgb)
         self.config["colors"][key] = value
         self.color_buttons[key].setText(value)
+        self._style_color_button(self.color_buttons[key], value)
         self._emit()
+
+    def _style_color_button(self, button: QPushButton, value: str) -> None:
+        """Botão de cor como amostra da cor escolhida (sem alterá-la)."""
+        tokens = getattr(self, "_tokens", None) or resolve_tokens(self.config)
+        button.setMinimumHeight(CONTROL_MIN_HEIGHT)
+        button.setStyleSheet(
+            f"background: {value}; color: {readable_text_color(value, tokens)};"
+            f" border: 1px solid {tokens.border};"
+            f" border-radius: {int(BADGE_RADIUS)}px; padding: 6px 12px;"
+            " font-weight: 700;"
+        )
 
     def _set(self, key: str, value: Any) -> None:
         self.config[key] = value

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QLineF, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPaintEvent, QPainter, QPen, QResizeEvent, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPaintEvent, QPainter, QPainterPath, QPen, QResizeEvent, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from .standings_assets import (
@@ -44,6 +44,14 @@ from .standings_models import (
     normalize_identity,
 )
 from .standings_online import LocalStandingsEnrichment
+from src.widget.base.style import (
+    BADGE_RADIUS,
+    SPACING_SM,
+    apply_tabular_numbers,
+    draw_class_stripe,
+    draw_panel,
+    resolve_tokens,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -105,6 +113,7 @@ class StandingsWidget(QWidget):
         super().__init__(parent)
         self.widget_id = widget_id
         self.config = config
+        self._tokens = resolve_tokens(config)
         delta_history_store = None
         if widget_id == "standings":
             configured_history_path = config.get("_delta_history_path")
@@ -159,6 +168,9 @@ class StandingsWidget(QWidget):
         self.apply_config()
 
     def apply_config(self, *, fit_width: bool = True) -> None:
+        # Tokens genéricos da base visual (moldura/destaque); as cores
+        # semânticas continuam lidas direto de config["colors"].
+        self._tokens = resolve_tokens(self.config)
         self.logic.update_config(self.config)
         self.enrichment.update_config(self.config)
         self.online_client.update_config(self.config)
@@ -554,6 +566,10 @@ class StandingsWidget(QWidget):
         # de row_height, alturas de cabecalho e escala interna.
         self._scale = max(minimum, min(maximum, internal))
 
+    def _row_height(self) -> float:
+        """Altura uniforme da linha (Standings e Relative)."""
+        return max(14.0, float(self.config.get("row_height", 54.0)) * self._scale)
+
     def _desired_content_height(self) -> int:
         margin = max(
             2.0,
@@ -727,15 +743,47 @@ class StandingsWidget(QWidget):
         popup_reserve = self._penalty_popup_reserve()
         visual_outer = QRectF(outer)
         visual_outer.setRight(max(outer.left(), outer.right() - popup_reserve))
-        if bool(self.config.get("background_enabled", True)):
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(
-                self._color_with_opacity(
-                    colors.get("background", "#090D12"),
-                    self.config.get("panel_opacity", 0.25),
-                )
+        background_enabled = bool(self.config.get("background_enabled", True))
+        if background_enabled:
+            # Moldura padrão da base: painel arredondado com borda do token.
+            # O conteúdo é recortado no mesmo raio para as faixas quadradas
+            # não vazarem pelos cantos; a coluna externa de avisos (popup)
+            # fica fora do recorte arredondado.
+            try:
+                panel_opacity = float(self.config.get("panel_opacity", 0.25))
+            except (TypeError, ValueError):
+                panel_opacity = 0.25
+            draw_panel(
+                painter,
+                visual_outer,
+                self._tokens,
+                fill=colors.get("background", self._tokens.background),
+                opacity=panel_opacity,
+                # Borda legível mesmo com fundo bem transparente, mas
+                # opacidade zero continua significando fundo invisível.
+                border_opacity=(
+                    max(0.35, panel_opacity) if panel_opacity > 0 else 0.0
+                ),
+                scale=self._scale,
             )
-            painter.drawRect(visual_outer)
+            clip = QPainterPath()
+            radius = min(
+                self._tokens.border_radius * self._scale,
+                visual_outer.width() / 2.0,
+                visual_outer.height() / 2.0,
+            )
+            clip.addRoundedRect(visual_outer, radius, radius)
+            if popup_reserve > 0:
+                clip.addRect(
+                    QRectF(
+                        visual_outer.right(),
+                        outer.top(),
+                        popup_reserve + 2.0,
+                        outer.height(),
+                    )
+                )
+            painter.save()
+            painter.setClipPath(clip)
         margin = max(2.0, float(self.config.get("panel_margin", 8.0)) * self._scale)
         content = visual_outer.adjusted(margin, margin, -margin, -margin)
         y = content.top()
@@ -752,13 +800,21 @@ class StandingsWidget(QWidget):
                 Qt.AlignmentFlag.AlignCenter,
                 "AGUARDANDO O LMU\nSTANDINGS SEM SIMHUB",
             )
+        if background_enabled:
+            painter.restore()
         if self.edit_mode:
-            painter.setPen(QPen(QColor(colors.get("edit_border", "#9B5CFF")), max(1.0, 2.0 * self._scale), Qt.PenStyle.DashLine))
+            painter.setPen(QPen(QColor(colors.get("edit_border", self._tokens.accent)), max(1.0, 2.0 * self._scale), Qt.PenStyle.DashLine))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(visual_outer)
+            radius = min(
+                self._tokens.border_radius * self._scale,
+                visual_outer.width() / 2.0,
+                visual_outer.height() / 2.0,
+            )
+            painter.drawRoundedRect(visual_outer, radius, radius)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#FFFFFF"))
-            painter.drawRect(self._resize_handle_rect())
+            painter.setBrush(QColor(colors.get("edit_border", self._tokens.accent)))
+            handle = self._resize_handle_rect()
+            painter.drawRoundedRect(handle, 3.0 * self._scale, 3.0 * self._scale)
 
     def _draw_global_header(self, painter: QPainter, rect: QRectF) -> None:
         colors = self.config.get("colors", {})
@@ -906,10 +962,7 @@ class StandingsWidget(QWidget):
 
         def dimensions(scale_factor: float) -> tuple[float, float, float, float]:
             self._scale = original_scale * scale_factor
-            row_height = max(
-                14.0,
-                float(self.config.get("row_height", 54.0)) * self._scale,
-            )
+            row_height = self._row_height()
             category_height = self._category_header_height()
             legend_height = self._legend_height() if show_legend else 0.0
             category_gap = max(2.0, 7.0 * self._scale)
@@ -1060,10 +1113,8 @@ class StandingsWidget(QWidget):
         ):
             painter.setFont(QFont(base_category_font))
             if key == "class":
-                accent_width = max(3.0, 4.0 * self._scale)
-                painter.fillRect(
-                    QRectF(box.left(), box.top(), accent_width, box.height()),
-                    color,
+                draw_class_stripe(
+                    painter, box, color.name(), scale=self._scale
                 )
             if index > 0:
                 painter.setPen(
@@ -1168,7 +1219,7 @@ class StandingsWidget(QWidget):
             )
             painter.save()
             painter.setClipRect(cell)
-            painter.setFont(self._section_font("column_legend_font_size", 12.0, rect))
+            painter.setFont(self._section_font("column_legend_font_size", 12.0, rect, letter_spacing=1.0))
             painter.setPen(QColor(colors.get("muted", "#A7AFBA")))
             label = labels.get(key, key.upper())
             label = painter.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, max(1, int(cell.width()-2)))
@@ -1219,7 +1270,7 @@ class StandingsWidget(QWidget):
                 )
             )
             painter.drawRect(popup)
-            painter.setFont(self._section_font("column_legend_font_size", 12.0, rect))
+            painter.setFont(self._section_font("column_legend_font_size", 12.0, rect, letter_spacing=1.0))
             painter.setPen(QColor(colors.get("muted", "#A7AFBA")))
             painter.drawText(
                 popup,
@@ -1327,24 +1378,15 @@ class StandingsWidget(QWidget):
             painter.restore()
         self._column_content_scale = 1.0
         row_color = self._row_class_color(row, category)
-        painter.fillRect(
-            QRectF(
-                main_rect.left(),
-                main_rect.top(),
-                max(2.0, 3.0 * self._scale),
-                main_rect.height(),
-            ),
-            row_color,
-        )
+        draw_class_stripe(painter, main_rect, row_color.name(), scale=self._scale)
         if row.is_player:
-            painter.fillRect(
-                QRectF(
-                    main_rect.right() - max(2.0, 3.0 * self._scale),
-                    main_rect.top(),
-                    max(2.0, 3.0 * self._scale),
-                    main_rect.height(),
-                ),
-                QColor(colors.get("player_accent", "#FF54B8")),
+            # Destaque do piloto na cor de destaque já configurada.
+            draw_class_stripe(
+                painter,
+                main_rect,
+                colors.get("player_accent", self._tokens.accent),
+                side="right",
+                scale=self._scale,
             )
         painter.setPen(
             QPen(
@@ -1474,7 +1516,9 @@ class StandingsWidget(QWidget):
                 color = QColor(badge_color(row.badge, colors))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(color)
-                painter.drawRect(target)
+                painter.drawRoundedRect(
+                    target, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+                )
                 self._text(painter, target, label, 0.42, True)
         elif key == "driver":
             target = rect.adjusted(8 * self._scale, 0, -6 * self._scale, 0)
@@ -1533,13 +1577,15 @@ class StandingsWidget(QWidget):
             )
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(row_color)
-            painter.drawRect(
+            painter.drawRoundedRect(
                 rect.adjusted(
                     horizontal_inset,
                     vertical_inset,
                     -horizontal_inset,
                     -vertical_inset,
-                )
+                ),
+                BADGE_RADIUS * self._scale,
+                BADGE_RADIUS * self._scale,
             )
             self._row_text_fitted(
                 painter,
@@ -1549,7 +1595,7 @@ class StandingsWidget(QWidget):
                 QColor(colors.get("text", "#FFFFFF")),
             )
         elif key == "laps":
-            self._text(painter, rect, f"{row.display_lap:02d}", 0.70, True)
+            self._text(painter, rect, f"{row.display_lap:02d}", 0.70, True, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         elif key == "pit":
             if not row.pit_status_visible:
                 return
@@ -1572,7 +1618,9 @@ class StandingsWidget(QWidget):
                     "#FF54B8" if row.is_class_fastest and row.in_pits else "#D95B00"
                 )
             painter.setBrush(background)
-            painter.drawRect(cell)
+            painter.drawRoundedRect(
+                cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+            )
             self._text(
                 painter,
                 cell,
@@ -1589,7 +1637,7 @@ class StandingsWidget(QWidget):
             else:
                 color = QColor(colors.get("last_lap", "#FFFFFF"))
             self._row_text_fitted(
-                painter, rect, format_lap(row.best_lap_s), True, color
+                painter, rect, format_lap(row.best_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
             )
         elif key == "last":
             if (
@@ -1600,7 +1648,7 @@ class StandingsWidget(QWidget):
                     colors.get("invalid_lap", "#FF3B45")
                 )
                 text = format_lap(row.last_lap_s)
-                self._row_text_fitted(painter, rect, text, True, color)
+                self._row_text_fitted(painter, rect, text, True, color, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 return
             if row.last_lap_s <= 0:
                 color = QColor(colors.get("muted", "#A7AFBA"))
@@ -1613,10 +1661,10 @@ class StandingsWidget(QWidget):
             else:
                 color = QColor(colors.get("last_lap", "#FFFFFF"))
             self._row_text_fitted(
-                painter, rect, format_lap(row.last_lap_s), True, color
+                painter, rect, format_lap(row.last_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
             )
         elif key == "interval":
-            self._text(painter, rect, row.interval_text, 0.68, True)
+            self._text(painter, rect, row.interval_text, 0.68, True, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         elif key == "delta":
             value = row.rolling_delta_s
             if value is None:
@@ -1641,17 +1689,19 @@ class StandingsWidget(QWidget):
                 )
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(background)
-                painter.drawRect(
+                painter.drawRoundedRect(
                     rect.adjusted(
                         3 * self._scale,
                         3 * self._scale,
                         -3 * self._scale,
                         -3 * self._scale,
-                    )
+                    ),
+                    BADGE_RADIUS * self._scale,
+                    BADGE_RADIUS * self._scale,
                 )
             self._text(painter, rect, row.rolling_delta_text, 0.68, True)
         elif key == "gap":
-            self._text(painter, rect, row.gap_text, 0.68, True)
+            self._text(painter, rect, row.gap_text, 0.68, True, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         elif key == "penalty":
             # Esta coluna nao herda o fundo da linha: quando nao ha aviso ela
             # fica realmente transparente, inclusive nas linhas vizinhas.
@@ -1700,7 +1750,9 @@ class StandingsWidget(QWidget):
                 background = QColor("#FF54B8")
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(background)
-                painter.drawRect(cell)
+                painter.drawRoundedRect(
+                    cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+                )
                 clock_path = PROJECT_ROOT / "images" / "incos01" / "relogio.png"
                 clock = self._static_icon_pixmap(
                     clock_path,
@@ -1733,7 +1785,9 @@ class StandingsWidget(QWidget):
                 return
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(background)
-            painter.drawRect(cell)
+            painter.drawRoundedRect(
+                cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+            )
             self._text(
                 painter,
                 cell,
@@ -1750,6 +1804,7 @@ class StandingsWidget(QWidget):
                 0.58,
                 True,
                 QColor(colors.get("muted", "#A7AFBA")),
+                alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
             )
         elif key == "tyre":
             compounds = row.tyre_compounds or (
@@ -1768,7 +1823,7 @@ class StandingsWidget(QWidget):
                     color = QColor(colors.get("energy_mid", "#E49127"))
                 else:
                     color = QColor(colors.get("energy_high", "#FFFFFF"))
-                self._text(painter, rect, f"{prefix}{value:.1f} L", 0.62, True, color)
+                self._text(painter, rect, f"{prefix}{value:.1f} L", 0.62, True, color, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             else:
                 self._draw_percent(painter, rect, row.energy_percent, "energy")
         elif key == "damage":
@@ -1787,11 +1842,18 @@ class StandingsWidget(QWidget):
         source_width: int,
         source_height: int,
     ) -> QRectF:
-        """Ocupa toda a largura da célula sem deformar o logo."""
+        """Ocupa toda a largura da célula sem deformar o logo.
+
+        Logos altos demais para a célula encolhem proporcionalmente em
+        vez de serem cortados nas bordas.
+        """
         width = max(1.0, rect.width())
         height = width * max(1, source_height) / max(1, source_width)
+        if height > rect.height() and height > 0:
+            width *= rect.height() / height
+            height = rect.height()
         return QRectF(
-            rect.left(),
+            rect.center().x() - width / 2.0,
             rect.center().y() - height / 2.0,
             width,
             height,
@@ -1947,7 +2009,7 @@ class StandingsWidget(QWidget):
                 color = colors.get("damage_mid", "#E87531")
             else:
                 color = colors.get("damage_low", "#FFFFFF")
-        self._text(painter, rect, f"{value:.1f}%" if kind == "energy" else f"{value:.0f}%", 0.68, True, QColor(color))
+        self._text(painter, rect, f"{value:.1f}%" if kind == "energy" else f"{value:.0f}%", 0.68, True, QColor(color), alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
     def _draw_tyre(
         self, painter: QPainter, rect: QRectF, compounds: tuple[str, ...]
@@ -2254,6 +2316,8 @@ class StandingsWidget(QWidget):
             else self._font(multiplier, bold)
         )
         painter.setPen(color or QColor(self.config.get("colors", {}).get("text", "#FFFFFF")))
+        if alignment & Qt.AlignmentFlag.AlignRight:
+            rect = rect.adjusted(0, 0, -SPACING_SM * self._scale, 0)
         painter.drawText(rect, alignment, str(text))
 
     def _row_text_fitted(
@@ -2263,6 +2327,7 @@ class StandingsWidget(QWidget):
         text: str,
         bold: bool,
         color: QColor,
+        alignment: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignCenter,
     ) -> None:
         """Desenha dados com a mesma fonte uniforme de toda a linha."""
         font = self._row_font(bold)
@@ -2271,10 +2336,15 @@ class StandingsWidget(QWidget):
             3.0
             * getattr(self, "_layout_width_scale", 1.0),
         )
-        target = rect.adjusted(padding, 0, -padding, 0)
+        right_padding = (
+            SPACING_SM * self._scale
+            if alignment & Qt.AlignmentFlag.AlignRight
+            else padding
+        )
+        target = rect.adjusted(padding, 0, -right_padding, 0)
         painter.setFont(font)
         painter.setPen(color)
-        painter.drawText(target, Qt.AlignmentFlag.AlignCenter, str(text))
+        painter.drawText(target, alignment, str(text))
 
     def _row_font(self, bold: bool) -> QFont:
         """Fonte uniforme em negrito para todas as linhas de pilotos."""
@@ -2306,7 +2376,7 @@ class StandingsWidget(QWidget):
                 ),
             )
         )
-        return font
+        return apply_tabular_numbers(font)
 
     def _font(self, multiplier: float, bold: bool, emoji: bool = False) -> QFont:
         family = "Segoe UI Emoji" if emoji else str(self.config.get("font_name", "Bahnschrift Condensed"))
@@ -2331,9 +2401,9 @@ class StandingsWidget(QWidget):
             float(self.config.get("row_height", 54.0)) * self._scale,
         )
         font.setPixelSize(max(3, round(min(requested, row_height * .68))))
-        return font
+        return apply_tabular_numbers(font)
 
-    def _section_font(self, config_key: str, default_size: float, rect: QRectF, multiplier: float = 1.0) -> QFont:
+    def _section_font(self, config_key: str, default_size: float, rect: QRectF, multiplier: float = 1.0, letter_spacing: float = 0.0) -> QFont:
         """Fonte independente para cada faixa do cabeçalho."""
         font = QFont(str(self.config.get("font_name", "Bahnschrift Condensed")))
         font.setBold(True)
@@ -2344,7 +2414,15 @@ class StandingsWidget(QWidget):
             * getattr(self, "_column_content_scale", 1.0)
         )
         font.setPixelSize(max(3, round(min(requested, max(3.0, rect.height() * .78)))))
-        return font
+        if letter_spacing:
+            try:
+                font.setLetterSpacing(
+                    QFont.SpacingType.AbsoluteSpacing,
+                    letter_spacing * self._scale,
+                )
+            except Exception:
+                pass
+        return apply_tabular_numbers(font)
 
     def _global_header_height(self) -> float:
         return max(
