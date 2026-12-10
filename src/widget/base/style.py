@@ -523,6 +523,85 @@ def readable_text_color(background: str, tokens: WidgetTokens) -> str:
     return tokens.text if contrast(tokens.text) >= contrast(tokens.background) else tokens.background
 
 
+def parse_color_rgba(value: Any) -> tuple[int, int, int, int] | None:
+    """(r, g, b, a) de #RGB/#RRGGBB/#AARRGGBB/rgba(...), ou None."""
+    text = str(value or "").strip()
+    match = re.fullmatch(
+        r"rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})"
+        r"(?:\s*,\s*([0-9]*\.?[0-9]+))?\s*\)",
+        text,
+        re.IGNORECASE,
+    )
+    if match:
+        r, g, b = (min(255, int(match.group(i))) for i in (1, 2, 3))
+        alpha = match.group(4)
+        a = 255 if alpha is None else round(255 * min(1.0, float(alpha)))
+        return r, g, b, a
+    hex_text = text.lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]+", hex_text or ""):
+        return None
+    if len(hex_text) == 3:
+        hex_text = "".join(char * 2 for char in hex_text)
+        alpha = 255
+    elif len(hex_text) == 6:
+        alpha = 255
+    elif len(hex_text) == 8:  # #AARRGGBB (padrao Qt)
+        alpha = int(hex_text[:2], 16)
+        hex_text = hex_text[2:]
+    else:
+        return None
+    return (
+        int(hex_text[0:2], 16),
+        int(hex_text[2:4], 16),
+        int(hex_text[4:6], 16),
+        alpha,
+    )
+
+
+def color_button_stylesheet(value: Any, border: str = "#888888") -> str:
+    """Botao de cor SEMPRE preenchido com a cor atual, em todo editor.
+
+    Padrao do Standings para todos: fundo = cor escolhida, codigo em
+    preto ou branco pelo contraste (nunca pela cor do tema, que pode
+    apagar a leitura), borda neutra. Cor com transparencia mostra
+    metade na cor e metade cinza, para a transparencia ser visivel.
+    Cor invalida vira botao tracejado sem preenchimento falso.
+    """
+    rgba = parse_color_rgba(value)
+    base = (
+        f"border: 1px solid {border}; border-radius: {int(BADGE_RADIUS)}px;"
+        " padding: 6px 12px; font-weight: 700;"
+    )
+    if rgba is None:
+        return (
+            "background: transparent; border: 1px dashed "
+            f"{border}; border-radius: {int(BADGE_RADIUS)}px;"
+            " padding: 6px 12px; font-weight: 700;"
+        )
+    r, g, b, a = rgba
+    # Contraste sobre a cor composta num fundo medio quando ha alpha.
+    comp = tuple(round((c * a + 128 * (255 - a)) / 255) for c in (r, g, b))
+    luminance = _relative_luminance("#%02X%02X%02X" % comp)
+    text_color = "#000000" if luminance > 0.179 else "#FFFFFF"
+    if a >= 255:
+        background = f"#{r:02X}{g:02X}{b:02X}"
+    else:
+        background = (
+            "qlineargradient(x1:0, y1:0, x2:1, y2:1, "
+            f"stop:0 rgba({r},{g},{b},{a}), "
+            f"stop:0.55 rgba({r},{g},{b},{a}), "
+            "stop:0.56 #808080, stop:1 #808080)"
+        )
+    return f"background: {background}; color: {text_color}; {base}"
+
+
+def style_color_button(button: Any, value: Any, border: str = "#888888") -> None:
+    """Aplica o preenchimento padrao a um botao de cor (duck-typed)."""
+    button.setStyleSheet(color_button_stylesheet(value, border))
+    if hasattr(button, "setMinimumHeight"):
+        button.setMinimumHeight(CONTROL_MIN_HEIGHT)
+
+
 def contrast_ratio(foreground: Any, background: Any) -> float:
     """Razão de contraste WCAG entre duas cores hex (1.0 = iguais).
 
@@ -1086,6 +1165,13 @@ def polish_editor_controls(root) -> None:
             )
         except Exception:
             pass
+    # Rede de seguranca: qualquer botao cujo texto e um codigo de cor
+    # ganha o preenchimento padrao, mesmo num editor futuro que
+    # esqueca de chamar style_color_button. O tema do editor nao
+    # apaga o preenchimento porque ele e inline no botao.
+    for button in root.findChildren(QPushButton):
+        if parse_color_rgba(button.text().strip()) is not None:
+            style_color_button(button, button.text().strip())
     for widget_type in (QComboBox, QAbstractSpinBox, QLineEdit, QPushButton,
                         QCheckBox):
         for control in root.findChildren(widget_type):

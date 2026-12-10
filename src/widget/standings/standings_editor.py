@@ -40,6 +40,7 @@ from src.widget.base.style import (
     readable_text_color,
     resolve_tokens,
     section_label,
+    style_color_button,
 )
 
 
@@ -572,15 +573,9 @@ class StandingsEditor(QDialog):
         self._emit()
 
     def _style_color_button(self, button: QPushButton, value: str) -> None:
-        """Botão de cor como amostra da cor escolhida (sem alterá-la)."""
+        """Padrao unico de botao de cor (o mesmo de todos os editores)."""
         tokens = getattr(self, "_tokens", None) or resolve_tokens(self.config)
-        button.setMinimumHeight(CONTROL_MIN_HEIGHT)
-        button.setStyleSheet(
-            f"background: {value}; color: {readable_text_color(value, tokens)};"
-            f" border: 1px solid {tokens.border};"
-            f" border-radius: {int(BADGE_RADIUS)}px; padding: 6px 12px;"
-            " font-weight: 700;"
-        )
+        style_color_button(button, value, tokens.border)
 
     def _set(self, key: str, value: Any) -> None:
         self.config[key] = value

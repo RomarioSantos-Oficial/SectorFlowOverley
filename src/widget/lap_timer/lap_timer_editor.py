@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 from src.i18n import tr
 from src.widget.base.editor_layout import add_editor_tab
-from src.widget.base.style import apply_editor_style
+from src.widget.base.style import apply_editor_style, style_color_button
 from src.widget.base.config_defaults import LAP_TIMER_COLOR_DEFAULTS, config_bool
 from src.widget.base.config_defaults import config_bool
 
@@ -129,4 +129,5 @@ class LapTimerEditor(QDialog):
         value = color.name(QColor.NameFormat.HexArgb if color.alpha() < 255 else QColor.NameFormat.HexRgb)
         self.config.setdefault("colors", {})[key] = value
         button.setText(value)
+        style_color_button(button, value)
         self.config_changed.emit(deepcopy(self.config))

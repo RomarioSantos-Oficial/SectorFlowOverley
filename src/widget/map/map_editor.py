@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
-from src.widget.base.style import apply_editor_style
+from src.widget.base.style import apply_editor_style, style_color_button
 
 from .map_motion import (
     MAP_FPS_OPTIONS,
@@ -975,6 +975,7 @@ class MapEditor(QDialog):
         self.color_buttons[key].setText(
             value
         )
+        style_color_button(self.color_buttons[key], value)
         self._emit()
 
     def _choose_class_color(
@@ -989,6 +990,7 @@ class MapEditor(QDialog):
         value = selected.name(QColor.NameFormat.HexRgb)
         class_colors[category] = value
         self.class_color_buttons[category].setText(value)
+        style_color_button(self.class_color_buttons[category], value)
         self._emit()
 
     def _add_image_picker(

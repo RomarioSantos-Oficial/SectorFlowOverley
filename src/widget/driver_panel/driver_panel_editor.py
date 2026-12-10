@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.i18n import tr
-from src.widget.base.style import apply_editor_style
+from src.widget.base.style import apply_editor_style, style_color_button
 from src.widget.base.config_defaults import DRIVER_PANEL_COLOR_DEFAULTS, config_bool
 from src.widget.base.config_defaults import config_bool
 
@@ -740,6 +740,7 @@ class DriverPanelEditor(QDialog):
 
         self.config["colors"][key] = value
         self._color_buttons[key].setText(value)
+        style_color_button(self._color_buttons[key], value)
 
         self.config_changed.emit(
             deepcopy(self.config)
