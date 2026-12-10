@@ -57,6 +57,23 @@ class PitCellTests(unittest.TestCase):
             "",
         )
 
+    def test_stop_lap_only_in_race_session(self) -> None:
+        # Practice/quali: só o tempo de pit, sem alternar para V 10,
+        # nem durante a parada nem depois da saída.
+        self.assertEqual(cell(now=103.0, is_race=False), "42 s")
+        self.assertEqual(cell(now=106.0, is_race=False), "42 s")
+        base = dict(active_pit=False, exit_lap=10, is_race=False)
+        self.assertEqual(cell(completed_laps=10, **base), "42 s")
+        self.assertEqual(cell(completed_laps=11, **base), "42 s")
+        # O tempo expira pelas voltas dele; a volta da parada não
+        # segura a célula em practice/quali.
+        self.assertEqual(cell(completed_laps=12, **base), "")
+        # Sem volta registrada (practice não registra), o tempo
+        # depois da saída continua aparecendo.
+        self.assertEqual(
+            cell(completed_laps=10, stop_lap=None, **base), "42 s"
+        )
+
     def test_label_priority_and_no_stop_no_invention(self) -> None:
         self.assertEqual(cell(label="GAR"), "GAR")
         self.assertEqual(cell(label="DNF"), "DNF")
@@ -102,6 +119,73 @@ class PitCellTests(unittest.TestCase):
         row = logic.build(session, {}, "MEM").categories[0].rows[0]
         self.assertEqual(row.pit_stop_lap, 20)
         self.assertTrue(row.pit_status_visible)
+
+    def test_logic_practice_and_quali_show_only_pit_time(self) -> None:
+        for session_number in (1, 5):  # Practice e Quali
+            driver = DriverData(
+                slot_id=1,
+                driver_name="Pit Driver",
+                vehicle_class="LMGT3",
+                position=1,
+                laps=9,
+                in_pits=True,
+            )
+            session = SessionData(
+                connected=True, session=session_number, drivers=[driver]
+            )
+            logic = StandingsLogic(
+                {
+                    "show_pit_status": True,
+                    "pit_status_laps": 2,
+                    "show_pit_stop_lap": True,
+                    "pit_stop_lap_laps": 3,
+                }
+            )
+            row = logic.build(session, {}, "MEM").categories[0].rows[0]
+            # Volta da parada nem é registrada fora de corrida.
+            self.assertEqual(row.pit_stop_lap, 0)
+            self.assertTrue(row.pit_status_visible)
+            self.assertNotIn("V ", row.pit_cell_text)
+
+            driver.in_pits = False
+            driver.laps = 10
+            logic.build(session, {}, "MEM")
+            driver.laps = 11
+            row = logic.build(session, {}, "MEM").categories[0].rows[0]
+            self.assertTrue(row.pit_status_visible)
+            self.assertNotIn("V ", row.pit_cell_text)
+            driver.laps = 12
+            row = logic.build(session, {}, "MEM").categories[0].rows[0]
+            self.assertFalse(row.pit_status_visible)
+
+    def test_session_change_clears_previous_stop(self) -> None:
+        driver = DriverData(
+            slot_id=1,
+            driver_name="Pit Driver",
+            vehicle_class="LMGT3",
+            position=1,
+            laps=9,
+            in_pits=True,
+        )
+        race = SessionData(connected=True, session=10, drivers=[driver])
+        logic = StandingsLogic(
+            {
+                "show_pit_status": True,
+                "pit_status_laps": 2,
+                "show_pit_stop_lap": True,
+                "pit_stop_lap_laps": 3,
+            }
+        )
+        row = logic.build(race, {}, "MEM").categories[0].rows[0]
+        self.assertEqual(row.pit_stop_lap, 10)
+
+        # Troca para quali: estado da parada da corrida não vaza.
+        driver.in_pits = False
+        driver.laps = 10
+        quali = SessionData(connected=True, session=5, drivers=[driver])
+        row = logic.build(quali, {}, "MEM").categories[0].rows[0]
+        self.assertEqual(row.pit_stop_lap, 0)
+        self.assertFalse(row.pit_status_visible)
 
     def test_editor_exposes_pit_width_font_and_controls(self) -> None:
         editor = (

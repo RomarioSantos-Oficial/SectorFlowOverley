@@ -1142,6 +1142,10 @@ class StandingsLogic:
             getattr(driver, "pitting", False)
         )
         active_pit = in_pits and not in_garage
+        session_number = int(getattr(session, "session", 0) or 0)
+        # Mesma identificação de sessão do cabeçalho: corrida é
+        # 10-13; practice (1-4) e quali (5-8) não são corrida.
+        is_race = 10 <= session_number <= 13
         completed_laps = int(_live_scoring_value(driver, "laps", 0) or 0)
         finish_status = int(getattr(driver, "finish_status", 0) or 0)
         was_in_pits = self._pit_was_inside.get(slot_id, False)
@@ -1154,13 +1158,21 @@ class StandingsLogic:
         elif active_pit:
             if not was_in_pits:
                 # Parada nova: a volta da parada e o tempo atualizam
-                # juntos, sempre que parar no pit.
-                self._pit_stop_lap[slot_id] = completed_laps + 1
+                # juntos, sempre que parar no pit. A volta da parada
+                # só é registrada em corrida; em practice/quali a
+                # célula mostra apenas o tempo de pit.
+                if is_race:
+                    self._pit_stop_lap[slot_id] = completed_laps + 1
+                else:
+                    self._pit_stop_lap.pop(slot_id, None)
                 self._pit_anchor[slot_id] = now
                 self._pit_started[slot_id] = now
             self._pit_started.setdefault(slot_id, now)
             self._pit_anchor.setdefault(slot_id, self._pit_started[slot_id])
-            self._pit_stop_lap.setdefault(slot_id, completed_laps + 1)
+            if is_race:
+                self._pit_stop_lap.setdefault(slot_id, completed_laps + 1)
+            else:
+                self._pit_stop_lap.pop(slot_id, None)
             self._pit_elapsed[slot_id] = now - self._pit_started[slot_id]
             self._pit_exit_lap.pop(slot_id, None)
         else:
@@ -1168,10 +1180,13 @@ class StandingsLogic:
                 self._pit_exit_lap[slot_id] = completed_laps
             self._pit_started.pop(slot_id, None)
         self._pit_was_inside[slot_id] = active_pit
-        session_number = int(getattr(session, "session", 0) or 0)
+        if not is_race:
+            # Practice/quali nunca exibem volta da parada, mesmo que
+            # um estado anterior tenha registrado uma.
+            self._pit_stop_lap.pop(slot_id, None)
         pit_status_label = (
             "DNF"
-            if in_garage and 10 <= session_number <= 13
+            if in_garage and is_race
             else "GAR"
             if in_garage
             else ""
@@ -1189,6 +1204,7 @@ class StandingsLogic:
             show_stop_lap=config_bool(
                 self.config.get("show_pit_stop_lap", True), True
             ),
+            is_race=is_race,
             alternate_seconds=self.config.get("pit_alternate_seconds", 3.0),
             pit_time_laps=self.config.get("pit_status_laps", 2),
             stop_lap_laps=self.config.get("pit_stop_lap_laps", 3),

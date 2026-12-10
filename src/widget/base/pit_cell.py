@@ -9,10 +9,12 @@
 
 """Regra pura da célula de pit do Standings/Relative.
 
-A célula mostra o tempo da parada e, se a pessoa ativar, a volta em
-que a parada aconteceu (``V 10``), alternando entre os dois a cada
-``alternate_seconds``. Tempo e volta da parada têm durações
-independentes em voltas depois da saída do pit: no exemplo da Joana,
+A célula mostra o tempo da parada e, só em sessão de corrida e se a
+pessoa ativar, a volta em que a parada aconteceu (``V 10``),
+alternando entre os dois a cada ``alternate_seconds``. Em practice e
+quali aparece apenas o tempo de pit, como antes. Tempo e volta da
+parada têm durações independentes em voltas depois da saída do pit:
+no exemplo da Joana,
 tempo por 2 voltas e volta da parada por 3 — alterna nas duas
 primeiras e na terceira fica só a volta da parada.
 """
@@ -50,6 +52,7 @@ def pit_cell_text(
     exit_lap: int | None,
     completed_laps: int,
     show_stop_lap: bool,
+    is_race: bool = True,
     alternate_seconds: object = 3.0,
     pit_time_laps: object = 2,
     stop_lap_laps: object = 3,
@@ -61,23 +64,22 @@ def pit_cell_text(
     """
     if label:
         return label
-    if stop_lap is None and not active_pit:
+    if not active_pit and exit_lap is None:
         return ""
 
+    # A volta da parada é só de corrida: em practice/quali a célula
+    # mostra apenas o tempo de pit, mesmo com a opção ligada.
+    stop_allowed = bool(is_race and show_stop_lap and stop_lap)
     if active_pit:
         time_visible = True
-        stop_visible = bool(show_stop_lap and stop_lap)
+        stop_visible = stop_allowed
     else:
-        if exit_lap is None:
-            return ""
-        elapsed_laps = int(completed_laps) - int(exit_lap)
+        elapsed_laps = int(completed_laps) - int(exit_lap)  # type: ignore[arg-type]
         if elapsed_laps < 0:
             return ""
         time_visible = elapsed_laps < _laps(pit_time_laps, 2)
         stop_visible = bool(
-            show_stop_lap
-            and stop_lap
-            and elapsed_laps < _laps(stop_lap_laps, 3)
+            stop_allowed and elapsed_laps < _laps(stop_lap_laps, 3)
         )
 
     time_text = f"{max(0.0, float(pit_time_s or 0.0)):.0f} s"
