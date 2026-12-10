@@ -898,27 +898,14 @@ class DeltaRenderer:
         inner = rect.adjusted(padding, padding * 0.55, -padding, -padding * 0.55)
         gap = max(4.0, 10.0 * scale)
 
-        # --- Logo da montadora (chip branco, sem distorcao) ---
+        # --- Logo da montadora limpo, sem caixa/borda/fundo ---
         x = inner.left()
         if bool(config.get("show_manufacturer_logo", True)):
             logo_w = inner.height() * 1.35
             logo_rect = QRectF(x, inner.top(), logo_w, inner.height())
             pixmap = self.logo_manager.pixmap(fastest.logo_path)
             if pixmap is not None and not pixmap.isNull():
-                # Sem bloco atras do logo: so um contorno fino na cor das
-                # letras para separar do fundo do jogo.
-                painter.save()
-                try:
-                    painter.setPen(
-                        QPen(on_strip, max(1.0, 1.2 * scale))
-                    )
-                    painter.setBrush(Qt.BrushStyle.NoBrush)
-                    chip_radius = max(3.0, 6.0 * scale)
-                    painter.drawRoundedRect(
-                        logo_rect, chip_radius, chip_radius
-                    )
-                finally:
-                    painter.restore()
+                # Sem contorno nem caixa: so o logo, integrado a faixa.
                 target = pixmap_contain_rect(
                     logo_rect,
                     pixmap.width(),
@@ -933,18 +920,7 @@ class DeltaRenderer:
                 initials = manufacturer_initials(
                     fastest.manufacturer or fastest.vehicle_name
                 )
-                painter.save()
-                try:
-                    painter.setPen(
-                        QPen(on_strip, max(1.2, 2.0 * scale))
-                    )
-                    painter.setBrush(Qt.BrushStyle.NoBrush)
-                    chip_radius = max(3.0, 6.0 * scale)
-                    painter.drawRoundedRect(
-                        logo_rect, chip_radius, chip_radius
-                    )
-                finally:
-                    painter.restore()
+                # Iniciais sem caixa tambem: so as letras.
                 painter.setFont(
                     self._fit_font(
                         config, logo_rect, initials,

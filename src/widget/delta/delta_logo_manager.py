@@ -9,7 +9,23 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Iterable
 
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QColor, QImage, QPixmap
+
+
+def logo_background_alpha(red: int, green: int, blue: int) -> int:
+    """Alfa para tirar o fundo preto quadrado dos logos (puro).
+
+    Os arquivos de images/logos sao RGB sem transparencia, com fundo
+    preto: desenhados direto, viram um quadrado ao redor da marca.
+    Preto vira transparente, cor viva fica opaca e o meio do caminho
+    e uma rampa suave para a borda do emblema nao serrilhar.
+    """
+    level = max(int(red), int(green), int(blue))
+    if level <= 12:
+        return 0
+    if level >= 72:
+        return 255
+    return round((level - 12) / 60 * 255)
 
 
 @dataclass(slots=True)
@@ -158,8 +174,50 @@ class DeltaLogoManager:
         if pixmap.isNull():
             return None
 
+        pixmap = self._without_square_background(pixmap)
         self._pixmap_cache[path] = pixmap
         return pixmap
+
+    @staticmethod
+    def _without_square_background(pixmap: QPixmap) -> QPixmap:
+        """Logo limpo, sem caixa: fundo preto vira transparencia.
+
+        So mexe quando os cantos sao pretos opacos (o padrao dos
+        arquivos atuais); logo que ja tem transparencia fica intacto.
+        """
+        image = pixmap.toImage().convertToFormat(
+            QImage.Format.Format_ARGB32
+        )
+        if image.isNull() or image.width() == 0 or image.height() == 0:
+            return pixmap
+        corners = [
+            image.pixelColor(0, 0),
+            image.pixelColor(image.width() - 1, 0),
+            image.pixelColor(0, image.height() - 1),
+            image.pixelColor(image.width() - 1, image.height() - 1),
+        ]
+        if any(corner.alpha() < 255 for corner in corners):
+            return pixmap
+        if any(
+            max(corner.red(), corner.green(), corner.blue()) > 24
+            for corner in corners
+        ):
+            return pixmap
+        for y in range(image.height()):
+            for x in range(image.width()):
+                color = image.pixelColor(x, y)
+                alpha = logo_background_alpha(
+                    color.red(), color.green(), color.blue()
+                )
+                if alpha != color.alpha():
+                    image.setPixelColor(
+                        x,
+                        y,
+                        QColor(
+                            color.red(), color.green(), color.blue(), alpha
+                        ),
+                    )
+        return QPixmap.fromImage(image)
 
     def diagnostics(self) -> dict[str, object]:
         return {
