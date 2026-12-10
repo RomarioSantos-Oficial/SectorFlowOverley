@@ -223,7 +223,7 @@ class StandingsLogicUnitTests(unittest.TestCase):
         self.assertTrue(by_name["Stopped Car"].under_yellow)
         self.assertFalse(by_name["Moving Car"].under_yellow)
 
-    def test_race_uses_class_leader_for_header_and_shared_fallbacks(self) -> None:
+    def test_race_header_counts_by_player_when_leader_a_lap_ahead(self) -> None:
         session = SessionData(
             connected=True,
             session=10,
@@ -267,8 +267,8 @@ class StandingsLogicUnitTests(unittest.TestCase):
         category = view.categories[0]
         rows = {row.driver_name: row for row in category.rows}
 
-        self.assertEqual(category.current_lap, 13)
-        self.assertEqual(category.total_laps_text, "21.0")
+        self.assertEqual(category.current_lap, 12)
+        self.assertEqual(category.total_laps_text, "20.0")
         self.assertEqual(rows["Class Leader"].display_lap, 13)
         self.assertEqual(rows["Player"].display_lap, 12)
         self.assertEqual(rows["Class Leader"].tyre_compound, "Wet")
@@ -361,12 +361,12 @@ class StandingsLogicUnitTests(unittest.TestCase):
         current_laps = {
             category.class_key: category.current_lap for category in categories
         }
-        self.assertEqual(current_laps["HYPERCAR"], 8)
+        self.assertEqual(current_laps["HYPERCAR"], 7)
         self.assertEqual(current_laps["LMP2"], 9)
         projections = {
             category.class_key: category.total_laps_text for category in categories
         }
-        self.assertEqual(projections["HYPERCAR"], "15.0")
+        self.assertEqual(projections["HYPERCAR"], "14.0")
         self.assertEqual(projections["LMP2"], "17.0")
 
     def test_finished_driver_does_not_gain_nonexistent_next_lap(self) -> None:

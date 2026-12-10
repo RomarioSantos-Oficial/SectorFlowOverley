@@ -929,5 +929,9 @@
   "Pública": "공용",
   "Perfil": "프로필",
   "Execução": "실행",
-  "Desempenho": "성능"
+  "Desempenho": "성능",
+  "combustível": "연료",
+  "energia": "에너지",
+  "pneus": "타이어",
+  "Perda prevista no pit (voltas do cabeçalho):": "예상 피트 손실(헤더 랩):"
 }

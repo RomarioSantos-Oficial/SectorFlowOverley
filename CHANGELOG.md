@@ -2,6 +2,14 @@
 
 ## Não lançado
 
+- Voltas do cabeçalho do Standings: na categoria do jogador conta pelo
+  líder da categoria; se ele estiver 1+ volta à frente do jogador,
+  conta pelo próprio jogador. O fim continua definido pelo líder geral,
+  volta muito lenta de amarela/incidente não vira ritmo de referência e
+  o editor tem a perda prevista no pit para descontar das voltas dentro
+  do tempo restante (padrão 0, sem desconto). Fuel Time passa a mostrar
+  o fator limitante do pit (combustível/energia/pneus) ao lado das
+  voltas, sem mudar nenhum número do cálculo de combustível.
 - Animação de troca de posição no Standings/Relative: bloco de posição
   muda para a cor de ganho/perda por alguns segundos com transição
   suave (editor: ligar/desligar e duração), sem animar na primeira

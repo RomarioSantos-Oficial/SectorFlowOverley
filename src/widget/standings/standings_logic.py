@@ -1522,16 +1522,53 @@ class StandingsLogic:
                 default=leader_reference,
             )
             current_lap = lap_reference.display_lap if lap_reference is not None else 0
-            # O total do cabecalho pertence a categoria e, portanto, usa o
-            # lider da classe. O Lap Timer calcula separadamente o total do
-            # jogador e desconta as voltas confirmadas que ele perdeu.
+            # Regra do cabeçalho (pedida pela Joana): na categoria do
+            # jogador as voltas contam pelo líder DA CATEGORIA; se esse
+            # líder estiver 1+ volta à frente do jogador, a conta passa
+            # a ser pelo próprio JOGADOR dentro da categoria dele
+            # (volta atual e total dele), porque o total do líder não é
+            # a corrida que o jogador vai completar. Nas demais
+            # categorias vale o líder da classe. Em todos os casos o
+            # fim é definido pelo líder GERAL (ver project_race_laps) e
+            # a perda prevista de pit configurada entra na conta da
+            # categoria do jogador.
             prediction_reference = leader_reference
             prediction_rows = class_rows
+            reference_kind = "class_leader"
+            pit_loss_s = 0.0
+            if is_race and is_player_class and leader_reference is not None:
+                player_row = next(
+                    (row for row in class_rows if row.is_player), None
+                )
+                if player_row is not None:
+                    track_length = float(
+                        getattr(session, "track_length_m", 0.0) or 0.0
+                    )
+                    if self._laps_down_to_leader(
+                        player_row, leader_reference, track_length
+                    ) >= 1:
+                        prediction_reference = player_row
+                        current_lap = player_row.display_lap
+                        reference_kind = "player"
+                    try:
+                        pit_loss_s = max(
+                            0.0,
+                            float(
+                                self.config.get(
+                                    "planned_pit_loss_seconds", 0.0
+                                )
+                                or 0.0
+                            ),
+                        )
+                    except (TypeError, ValueError):
+                        pit_loss_s = 0.0
             if is_race:
                 total_text, total_calc = self._total_laps_info(
                     prediction_reference,
                     session,
                     prediction_rows,
+                    pit_loss_s=pit_loss_s,
+                    reference_kind=reference_kind,
                 )
             else:
                 total_text, total_calc = "--", "session_not_race"
@@ -1754,7 +1791,39 @@ class StandingsLogic:
         return text
 
     @staticmethod
-    def _total_laps_info(reference: StandingRow | None, session: Any, class_rows: list[StandingRow] | None = None) -> tuple[str, str]:
+    def _laps_down_to_leader(
+        player: StandingRow,
+        leader: StandingRow,
+        track_length_m: float,
+    ) -> int:
+        """Voltas confirmadas do jogador atrás do líder da categoria.
+
+        Mesma confirmação da projeção: dado oficial de voltas atrás do
+        líder geral (diferença entre jogador e líder da classe) quando
+        ele existe; senão, a parte inteira da diferença de progresso.
+        """
+        if player.slot_id == leader.slot_id:
+            return 0
+        official = player.laps_behind_leader - leader.laps_behind_leader
+        if official > 0:
+            return official
+        if official == 0 and (
+            player.laps_behind_leader or leader.laps_behind_leader
+        ):
+            return 0
+        def progress(row: StandingRow) -> float:
+            fraction = (
+                max(0.0, min(0.999999, row.lap_distance_m / track_length_m))
+                if track_length_m > 1.0
+                else 0.0
+            )
+            return max(0, row.laps) + fraction
+
+        gap = progress(leader) - progress(player)
+        return max(0, math.floor(gap + 1e-6))
+
+    @staticmethod
+    def _total_laps_info(reference: StandingRow | None, session: Any, class_rows: list[StandingRow] | None = None, *, pit_loss_s: float = 0.0, reference_kind: str = "class_leader") -> tuple[str, str]:
         """Retorna o total usando exatamente a regra do Lap Timer."""
         if reference is None:
             return "--", "no_ref"
@@ -1770,12 +1839,14 @@ class StandingsLogic:
             list(class_rows or [reference]),
             int(reference.laps),
             lap_fraction,
+            pit_loss_s=pit_loss_s,
         )
         if estimate is None:
             return "--", "lap_timer:no_time"
         return (
             f"{estimate:.1f}",
-            f"lap_timer:est={estimate:.3f} rem={remaining_laps or 0.0:.3f}",
+            f"lap_timer:est={estimate:.3f} rem={remaining_laps or 0.0:.3f}"
+            f" ref={reference_kind} pit_loss={pit_loss_s:.0f}s",
         )
 
     @staticmethod

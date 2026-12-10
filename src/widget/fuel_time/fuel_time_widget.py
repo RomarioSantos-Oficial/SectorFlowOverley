@@ -2,7 +2,7 @@ from __future__ import annotations
 from decimal import Decimal, ROUND_CEILING
 from typing import Any
 from PySide6.QtCore import QPoint, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
+from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 from src.widget.base.style import (
     BADGE_RADIUS,
@@ -15,6 +15,7 @@ from src.widget.base.style import (
     resolve_tokens,
 )
 from .fuel_time_tracker import FuelTimeData, FuelTimeTracker
+from src.i18n import tr
 from src.widget.base.config_defaults import config_bool
 
 class FuelTimeWidget(QWidget):
@@ -31,6 +32,14 @@ class FuelTimeWidget(QWidget):
     def set_edit_mode(self,enabled:bool)->None: self.edit_mode=enabled; self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,not enabled); self.update()
     @staticmethod
     def _v(value:float|None,suffix:str="",decimals:int=1)->str: return "--" if value is None else f"{value:.{decimals}f}{suffix}"
+    @staticmethod
+    def _pit_text(pit_in_laps:float|None,limiting:str)->str:
+        # Só exibição: o fator limitante já vem calculado da estratégia
+        # (combustível/energia/pneus); nenhum número muda aqui.
+        if pit_in_laps is None: return "--"
+        text=f"{pit_in_laps:.1f} v"
+        factor=str(limiting or "").strip()
+        return f"{text} · {tr(factor)}" if factor else text
     @staticmethod
     def _fuel_ratio(value:float|None)->str:
         if value is None: return "--"
@@ -94,7 +103,7 @@ class FuelTimeWidget(QWidget):
             ("VOLTAS REST.", self._v(data.laps_remaining), "AUTONOMIA", self._v(data.fuel_laps, " v")),
             ("NECESSARIO", self._v(data.fuel_needed_l, " L"), "ADICIONAR", self._v(data.fuel_to_add_l, " L")),
             ("ALVO/VOLTA", self._v(data.target_fuel_per_lap_l, " L"), "FINAL", self._v(data.finish_fuel_l, " L")),
-            ("PIT EM", self._v(data.pit_in_laps, " v"), "PARADAS", "--" if data.stops_needed is None else str(data.stops_needed)),
+            ("PIT EM", self._pit_text(data.pit_in_laps, data.pit_limiting), "PARADAS", "--" if data.stops_needed is None else str(data.stops_needed)),
         ]
         if config_bool(self.config.get("show_energy", True), True):
             rows.append(
@@ -160,8 +169,23 @@ class FuelTimeWidget(QWidget):
                     if numeric is not None and numeric < 0:
                         value_color = QColor(colors.get("warning", "#FF5E6B"))
                 painter.setPen(value_color)
+                # "PIT EM 3.2 v · energia" é mais longo que os outros
+                # valores: usa a largura que o rótulo curto libera e
+                # reduz a fonte até caber, sem cortar o fator limitante.
+                value_left = 0.34 if label == "PIT EM" else 0.50
+                value_rect = box.adjusted(
+                    box.width() * value_left, 0,
+                    -max(5, row_height * 0.18), 0,
+                )
+                while (
+                    font.pixelSize() > 7
+                    and QFontMetrics(font).horizontalAdvance(value)
+                    > value_rect.width()
+                ):
+                    font.setPixelSize(font.pixelSize() - 1)
+                painter.setFont(font)
                 draw_text_legible(painter,
-                    box.adjusted(box.width() * 0.50, 0, -max(5, row_height * 0.18), 0),
+                    value_rect,
                     Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                     value,
                 )

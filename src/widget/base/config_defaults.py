@@ -245,6 +245,10 @@ STANDINGS_DEFAULTS: dict[str, Any] = {
     "show_column_legend": True,
     "delta_sample_laps": 5,
     "delta_background_opacity": 0.85,
+    # Perda total prevista em paradas ainda por fazer, descontada das
+    # voltas do cabeçalho da categoria do jogador. 0 = sem desconto
+    # (comportamento anterior); config antiga sem a chave preservada.
+    "planned_pit_loss_seconds": 0.0,
     "position": {"x": 0.01, "y": 0.02},
     "size": {"width": 0.74, "height": 0.72},
 }

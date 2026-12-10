@@ -449,6 +449,26 @@ class StandingsEditor(QDialog):
             position_animation_seconds,
         )
         form.addRow("Manter tempo do pit por:", pit_status_laps)
+        if not self.IS_RELATIVE:
+            # Relative não desenha o cabeçalho de categoria: o desconto
+            # de pit das voltas do cabeçalho seria controle morto aqui.
+            planned_pit_loss = QDoubleSpinBox()
+            planned_pit_loss.setRange(0.0, 900.0)
+            planned_pit_loss.setSingleStep(5.0)
+            planned_pit_loss.setDecimals(0)
+            planned_pit_loss.setSuffix(" s")
+            planned_pit_loss.setValue(
+                float(self._value("planned_pit_loss_seconds") or 0.0)
+            )
+            planned_pit_loss.valueChanged.connect(
+                lambda value: self._set(
+                    "planned_pit_loss_seconds", value
+                )
+            )
+            form.addRow(
+                "Perda prevista no pit (voltas do cabeçalho):",
+                planned_pit_loss,
+            )
         form.addRow("Ajustar fundo ao conteúdo:", auto_fit)
         form.addRow("Opacidade geral do widget:", opacity)
         form.addRow("Opacidade do fundo do painel:", panel_opacity)

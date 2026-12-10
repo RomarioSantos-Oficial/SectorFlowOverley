@@ -938,5 +938,9 @@
   "Pública": "Public",
   "Perfil": "Profile",
   "Execução": "Run",
-  "Desempenho": "Performance"
+  "Desempenho": "Performance",
+  "combustível": "fuel",
+  "energia": "energy",
+  "pneus": "tyres",
+  "Perda prevista no pit (voltas do cabeçalho):": "Planned pit loss (header laps):"
 }

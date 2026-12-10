@@ -49,11 +49,26 @@ def _lap_fraction(row: Any, track_length_m: float) -> float:
 
 
 def _lap_time(row: Any) -> float:
+    """Ritmo típico do carro, sem deixar volta atípica virar referência.
+
+    Uma volta muito lenta (bandeira amarela geral, incidente, trânsito
+    pesado) não representa o ritmo com que as voltas restantes serão
+    feitas: usá-la subestima as voltas possíveis. Quando a melhor volta
+    conhecida existe e o candidato está mais de 15% acima dela, ele é
+    descartado e o próximo candidato é tentado; sem candidato são, a
+    própria melhor volta é a referência. Sem melhor volta conhecida, o
+    comportamento é o de sempre (estimada, depois última).
+    """
+    best = _number(row, "best_lap_s")
+    best = best if 3.0 <= best <= 1800.0 else 0.0
     for name in ("estimated_lap_s", "last_lap_s", "best_lap_s"):
         value = _number(row, name)
-        if 3.0 <= value <= 1800.0:
-            return value
-    return 0.0
+        if not 3.0 <= value <= 1800.0:
+            continue
+        if best and name != "best_lap_s" and value > best * 1.15:
+            continue
+        return value
+    return best
 
 
 def _time_to_line(row: Any, pace_s: float, track_length_m: float) -> float:
@@ -133,8 +148,10 @@ def _confirmed_class_laps_down(
         official = target_behind - leader_behind
         if official > 0:
             return official
-        if official == 0:
+        if official == 0 and (target_behind or leader_behind):
             return 0
+        # Ambos zerados é dado ausente (fallback de memória), não
+        # confirmação de mesma volta: vale o progresso abaixo.
     progress_gap = _progress(class_leader, track_length_m) - (
         _progress(target, track_length_m)
         if target_progress is None
@@ -150,8 +167,38 @@ def project_race_laps(
     *,
     target_completed_laps: int | None = None,
     target_lap_fraction: float | None = None,
+    pit_loss_s: float = 0.0,
 ) -> RaceLapProjection | None:
-    """Projeta a chegada usando uma única bandeirada definida pelo líder geral."""
+    """Projeta as voltas da chegada com uma única bandeirada.
+
+    Fórmula (corrida por tempo):
+
+    1. Horizonte da bandeirada ``H``: instante do primeiro cruzamento
+       do líder GERAL estritamente depois de o relógio zerar, no ritmo
+       típico dele (``_finish_horizon``). É o líder geral quem encerra
+       a corrida para todas as categorias.
+    2. Total da categoria: cruzamentos do líder DA CATEGORIA até ``H``
+       no ritmo típico dele; ``class_final_laps`` é o progresso
+       fracionário dele em ``H`` (limitado ao cruzamento final) e o
+       total inteiro da categoria é o cruzamento em que ele recebe a
+       bandeirada.
+    3. Total do alvo: total da categoria menos as voltas confirmadas
+       que o alvo está atrás do líder da categoria
+       (``confirmed_laps_down``, pelo dado oficial ou pelo progresso).
+       Quem chama decide o alvo: no cabeçalho da categoria do jogador,
+       o alvo é o líder da categoria, salvo quando ele está 1+ volta à
+       frente do jogador — aí o alvo é o próprio jogador.
+    4. Pit previsto: ``pit_loss_s`` é a perda total de tempo ainda
+       prevista em paradas do ALVO antes da chegada. Ela atrasa o
+       progresso do alvo em ``pit_loss_s / ritmo_do_alvo`` voltas no
+       horizonte ``H`` (o horizonte do líder geral não muda); o total
+       inteiro só cai quando esse atraso empurra o cruzamento final
+       para a volta anterior. Corrida por voltas (``max_laps``) ignora
+       o pit: o total é o limite oficial menos as voltas perdidas.
+
+    Ritmo típico (``_lap_time``) descarta volta muito lenta de amarela
+    geral/incidente como referência, para ela não contaminar a conta.
+    """
     if target is None:
         return None
 
@@ -251,6 +298,30 @@ def project_race_laps(
         float(target_completed),
         class_finish - laps_down,
     )
+    pit_loss = max(0.0, float(pit_loss_s or 0.0))
+    if pit_loss > 0.0:
+        # Parada ainda prevista do alvo: o progresso dele no horizonte
+        # da bandeirada atrasa pit_loss/ritmo voltas. O total inteiro
+        # só diminui se o atraso empurrar o cruzamento final para a
+        # volta anterior (teto do total fracionário ajustado).
+        target_pace = _lap_time(target) or class_pace
+        pit_laps = pit_loss / target_pace
+        final = max(target_progress, final - pit_laps)
+        finish = min(
+            finish,
+            max(
+                float(target_completed),
+                float(math.ceil(final - 1e-9)),
+            ),
+        )
+        if target is class_leader or (
+            _integer(target, "slot_id", -1) > 0
+            and _integer(target, "slot_id", -1)
+            == _integer(class_leader, "slot_id", -2)
+        ):
+            # O alvo é o próprio líder da categoria: o total da
+            # categoria também atrasa com a parada dele.
+            class_final = max(class_progress, class_final - pit_laps)
     return RaceLapProjection(
         final_laps=final,
         remaining_laps=max(0.0, final - target_progress),
