@@ -30,6 +30,7 @@ from src.widget.fuel_time.fuel_time_widget import FuelTimeWidget
 from src.widget.lap_timer.lap_timer_widget import LapTimerWidget
 from src.widget.url.url_server_widget import UrlServerWidget
 from src.widget.radar.radar_widget import RadarWidget
+from src.ui.config_migration import migrate_saved_config
 from src.ui.theme import (
     apply_theme_to_widgets,
     get_theme,
@@ -43,6 +44,7 @@ class OverlayManager(QObject):
     widget_created = Signal(str, QWidget)
     profile_changed = Signal(str)
     session_active_changed = Signal(bool)
+    theme_changed = Signal(str)
 
     # Intervalos independentes evitam redesenhar informações lentas na mesma
     # frequência da telemetria de direção (20 Hz).
@@ -80,7 +82,8 @@ class OverlayManager(QObject):
         # Mantido para compatibilidade com chamadas e testes anteriores.
         self.external_driver_panel = "driver_panel" in self.external_widget_ids
         self.config_data = self._load_config()
-        migrated = self._ensure_profiles()
+        migrated = bool(getattr(self, "_config_migrated", False))
+        migrated = self._ensure_profiles() or migrated
         migrated = self._migrate_player_background() or migrated
         migrated = self._migrate_race_widget_visual_theme() or migrated
         if migrated:
@@ -746,17 +749,28 @@ class OverlayManager(QObject):
     def theme_id(self) -> str:
         return resolve_theme_id(self.config_data.get("theme"))
 
-    def apply_theme(self, theme_id: str) -> str:
+    def apply_theme(self, theme_id: str, *, explicit: bool = True) -> str:
         """Aplica um tema visual aos widgets do perfil ativo.
 
-        Somente chaves genéricas ainda iguais à linha de base (último tema
-        aplicado, ou os padrões de fábrica na primeira troca) são
-        recoloridas; personalizações manuais do usuário são preservadas.
-        Retorna o id do tema efetivamente aplicado.
+        Por padrão a aplicação é explícita — é o que acontece quando a
+        usuária escolhe um tema (ou preset) no menu: as chaves genéricas
+        de cor de todos os widgets do perfil ativo são recoloridas para os
+        tokens do tema na hora, substituindo personalização manual de cor
+        genérica e ignorando a linha de base salva. (Antes, só recoloria
+        chaves ainda iguais à linha de base; numa config antiga, cujas
+        cores diferiam dos padrões salvos, trocar de tema não mudava
+        nada.) Cores semânticas, geometria, opções e os demais perfis são
+        preservados. ``explicit=False`` mantém o modo conservador, que
+        preserva personalizações manuais desde a última aplicação.
+
+        Retorna o id do tema efetivamente aplicado e emite
+        ``theme_changed`` para o menu/editores se reestilizarem na hora.
         """
         resolved = resolve_theme_id(theme_id)
         theme = get_theme(resolved)
         widgets = self.config_data.get("widgets", {})
+        if not isinstance(widgets, dict):
+            widgets = {}
         baselines = self.config_data.get("theme_baseline")
         if not isinstance(baselines, dict) or not baselines:
             baselines = self.config_data.get("defaults", {})
@@ -764,6 +778,7 @@ class OverlayManager(QObject):
             widgets,
             theme,
             baselines=baselines if isinstance(baselines, dict) else None,
+            explicit=explicit,
         )
         self.config_data["theme"] = resolved
         self.config_data["theme_baseline"] = new_baselines
@@ -771,6 +786,7 @@ class OverlayManager(QObject):
             if config != widgets.get(widget_id):
                 self.update_widget_config(widget_id, config)
         self.save_config()
+        self.theme_changed.emit(resolved)
         return resolved
 
     def restore_widget_default(self, widget_id: str) -> None:
@@ -1507,23 +1523,61 @@ class OverlayManager(QObject):
         return self._shared_standings_enrichment, self._shared_online_client
 
     def _load_config(self) -> dict[str, Any]:
-        if not self.config_path.exists():
-            raise FileNotFoundError(f"Configuração não encontrada: {self.config_path}")
+        """Carrega a config salva, migrando defaults antigos (defensivo).
+
+        Config ausente ou corrompida não impede a abertura: cai para o
+        catálogo de fábrica empacotado (guardando uma cópia
+        ``.corrupt.bak`` do arquivo ilegível) e o resultado é persistido
+        pela migração no ``__init__``. Config válida passa por
+        ``migrate_saved_config``: defaults salvos antigos são atualizados
+        para os atuais e chaves novas são mescladas sem apagar perfil,
+        geometria nem personalizações.
+        """
+        self._config_migrated = False
+        factory_path = Path(__file__).resolve().parents[1] / "config" / "widgets.json"
+        factory: dict[str, Any] = {}
         try:
-            data = json.loads(self.config_path.read_text(encoding="utf-8"))
-            # Configuracoes instaladas vivem em LOCALAPPDATA e nao possuem os
-            # arquivos *_defaults.json ao lado. Mescla qualquer widget novo a
-            # partir do catalogo de fabrica empacotado, preservando integralmente
-            # as escolhas e geometrias que o usuario ja salvou.
-            factory_path = Path(__file__).resolve().parents[1] / "config" / "widgets.json"
-            if factory_path.resolve() != self.config_path.resolve() and factory_path.exists():
-                factory = json.loads(factory_path.read_text(encoding="utf-8"))
-                widgets = data.setdefault("widgets", {})
-                defaults = data.setdefault("defaults", {})
-                for widget_id, widget_config in factory.get("widgets", {}).items():
-                    widgets.setdefault(widget_id, deepcopy(widget_config))
-                for widget_id, widget_config in factory.get("defaults", {}).items():
-                    defaults.setdefault(widget_id, deepcopy(widget_config))
+            parsed_factory = json.loads(factory_path.read_text(encoding="utf-8"))
+            if isinstance(parsed_factory, dict):
+                factory = parsed_factory
+        except (OSError, ValueError):
+            factory = {}
+        try:
+            is_factory_config = (
+                factory_path.resolve() == self.config_path.resolve()
+            )
+        except OSError:
+            is_factory_config = False
+
+        data: dict[str, Any] | None = None
+        if self.config_path.exists():
+            try:
+                parsed = json.loads(self.config_path.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    data = parsed
+            except (OSError, ValueError):
+                data = None
+            if data is None and not is_factory_config:
+                # Preserva o arquivo ilegível para diagnóstico antes de a
+                # config reparada ser salva por cima dele.
+                try:
+                    backup_path = self.config_path.with_name(
+                        self.config_path.name + ".corrupt.bak"
+                    )
+                    backup_path.write_bytes(self.config_path.read_bytes())
+                except OSError:
+                    pass
+        if data is None:
+            data = deepcopy(factory)
+            self._config_migrated = bool(factory) and not is_factory_config
+        elif factory and not is_factory_config:
+            # Configuracoes instaladas vivem em LOCALAPPDATA e nao possuem
+            # os arquivos *_defaults.json ao lado. A migracao sincroniza os
+            # defaults salvos com o catalogo empacotado e mescla chaves
+            # novas, preservando escolhas e geometrias ja salvas.
+            self._config_migrated = migrate_saved_config(data, factory)
+
+        try:
             driver_defaults_path = self.config_path.with_name("driver_panel_defaults.json")
             if not driver_defaults_path.exists():
                 driver_defaults_path = (
@@ -1586,11 +1640,12 @@ class OverlayManager(QObject):
                 merge(relative_default, relative_override)
                 data.setdefault("widgets", {}).setdefault("relative", deepcopy(relative_default))
                 data.setdefault("defaults", {}).setdefault("relative", deepcopy(relative_default))
-            return data
-        except json.JSONDecodeError as exc:
-            raise ValueError(
-                f"JSON inválido em {self.config_path}: linha {exc.lineno}, coluna {exc.colno}"
-            ) from exc
+        except (OSError, ValueError, AttributeError, TypeError):
+            # Arquivo auxiliar *_defaults.json ilegível/corrompido não pode
+            # impedir a abertura; a config principal já foi carregada e
+            # migrada acima.
+            pass
+        return data
 
     def _save_widget_geometry(
         self,

@@ -2,17 +2,28 @@
 
 Módulo puro (sem Qt): carrega ``src/config/themes.json``, valida os tokens,
 resolve o tema escolhido pelo usuário (com fallback para o tema padrão,
-Alto contraste) e aplica os tokens sobre dicionários de configuração de
-widget sem apagar personalizações explícitas do usuário.
+Alto contraste), aplica os tokens sobre dicionários de configuração de
+widget e gera as stylesheets do menu principal e dos editores.
 
-Regra de personalização: ao aplicar um tema, só são alteradas as chaves
-genéricas conhecidas (ver ``COLOR_KEY_TOKENS``) e, quando uma linha de base
-(``baseline``) é informada, somente as chaves cujo valor atual ainda é igual
-ao da linha de base — ou seja, que o usuário não alterou manualmente desde
-a última aplicação de tema. Chaves listadas em ``user_overrides`` nunca são
-alteradas. Cores semânticas específicas de cada widget (bandeiras, compostos
-e temperaturas de pneu/freio, badges, cores de mapa etc.) não fazem parte do
-mapeamento e permanecem intactas em qualquer tema.
+Regra de personalização: só são alteradas as chaves genéricas conhecidas
+(ver ``COLOR_KEY_TOKENS``), além de fonte e raio de borda quando presentes.
+Cores semânticas específicas de cada widget (bandeiras, compostos e
+temperaturas de pneu/freio/pista, badges, cores de mapa etc.) não fazem
+parte do mapeamento e permanecem intactas em qualquer tema, assim como
+geometria, opções e perfis.
+
+Há dois modos de aplicação:
+
+- **Explícito** (``explicit=True``): o usuário escolheu o tema no menu (ou
+  um preset). As chaves genéricas são recoloridas para os tokens do tema
+  mesmo que difiram da linha de base ou tenham sido personalizadas
+  manualmente — escolher um tema é, por definição, pedir essa recoloração.
+  Sem isso, uma config antiga cujas cores diferem dos padrões salvos fazia
+  a troca de tema não mudar nada visível.
+- **Conservador** (padrão): quando uma linha de base (``baseline``) é
+  informada, só mudam as chaves cujo valor atual ainda é igual ao da linha
+  de base, e chaves em ``user_overrides`` nunca são alteradas. Serve para
+  reaplicações silenciosas que não devem apagar personalizações.
 """
 
 from __future__ import annotations
@@ -282,21 +293,32 @@ def apply_theme_to_widget_config(
     *,
     baseline: Mapping[str, Any] | None = None,
     user_overrides: Iterable[str] | None = None,
+    explicit: bool = False,
 ) -> dict[str, Any]:
     """Aplica os tokens do tema a uma configuração de widget.
 
     Retorna um novo dicionário; o original não é alterado. Só chaves já
-    existentes são recoloridas (nenhuma chave nova é inventada). Com
-    ``baseline``, uma chave só muda se o valor atual ainda for igual ao da
-    linha de base — valores alterados manualmente pelo usuário são
-    preservados. ``user_overrides`` aceita caminhos como ``"colors.text"``,
-    ``"font_name"`` ou ``"font.family"``.
+    existentes são recoloridas (nenhuma chave nova é inventada).
+
+    Com ``explicit=True`` (escolha do usuário no menu/preset), as chaves
+    genéricas de ``COLOR_KEY_TOKENS`` — e fonte/raio de borda — são sempre
+    substituídas pelos tokens do tema, ignorando ``baseline`` e
+    ``user_overrides``: a escolha explícita vence a personalização manual
+    de cor genérica. Cores semânticas (fora de ``COLOR_KEY_TOKENS``),
+    geometria e opções nunca são tocadas, em nenhum modo.
+
+    Sem ``explicit``, com ``baseline`` uma chave só muda se o valor atual
+    ainda for igual ao da linha de base — valores alterados manualmente
+    pelo usuário são preservados. ``user_overrides`` aceita caminhos como
+    ``"colors.text"``, ``"font_name"`` ou ``"font.family"``.
     """
     result = deepcopy(dict(config))
     overrides = set(user_overrides or ())
     colors = theme.get("colors", {})
 
     def may_change(path: str, current: Any, baseline_value: Any, has_baseline: bool) -> bool:
+        if explicit:
+            return True
         if path in overrides:
             return False
         if has_baseline and not _same_value(current, baseline_value):
@@ -372,13 +394,17 @@ def apply_theme_to_widgets(
     *,
     baselines: Mapping[str, Any] | None = None,
     user_overrides: Mapping[str, Iterable[str]] | None = None,
+    explicit: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Aplica o tema a todos os widgets.
 
     Retorna ``(widgets_tematizados, nova_linha_de_base)``. A nova linha de
     base guarda o resultado aplicado e deve ser persistida junto da escolha
-    do tema: na próxima troca, qualquer chave que o usuário tiver alterado
-    manualmente (valor diferente da linha de base) é preservada.
+    do tema: numa reaplicação conservadora futura, qualquer chave que o
+    usuário tiver alterado manualmente (valor diferente da linha de base)
+    é preservada. Com ``explicit=True``, a escolha do usuário recolore as
+    chaves genéricas de todos os widgets independentemente da linha de
+    base (ver ``apply_theme_to_widget_config``).
     """
     themed: dict[str, Any] = {}
     new_baselines: dict[str, Any] = {}
@@ -397,7 +423,141 @@ def apply_theme_to_widgets(
             theme,
             baseline=baseline if isinstance(baseline, Mapping) else None,
             user_overrides=overrides,
+            explicit=explicit,
         )
         themed[widget_id] = applied
         new_baselines[widget_id] = deepcopy(applied)
     return themed, new_baselines
+
+
+# ---------------------------------------------------------------------------
+# Stylesheets do menu principal e dos editores
+#
+# Geradas dos tokens do tema atual (nunca de cores fixas de um tema só), para
+# o menu reagir imediatamente à troca de tema. Funções puras: recebem o tema
+# resolvido por ``get_theme`` e devolvem texto QSS; quem chama aplica com
+# ``setStyleSheet``. Tokens ausentes/inválidos caem nos do Alto contraste,
+# para uma config/catálogo defeituoso não deixar a janela sem estilo.
+# ---------------------------------------------------------------------------
+
+_FALLBACK_COLORS = {
+    "background": "#000000",
+    "panel": "#1A1A1A",
+    "border": "#FFFFFF",
+    "text": "#FFFFFF",
+    "muted": "#E8E8E8",
+    "accent": "#FFD21F",
+    "success": "#00FF88",
+    "warning": "#FFD21F",
+    "danger": "#FF3B45",
+}
+
+
+def _stylesheet_tokens(theme: Mapping[str, Any] | None) -> dict[str, str]:
+    colors = theme.get("colors") if isinstance(theme, Mapping) else None
+    tokens: dict[str, str] = {}
+    for token, fallback in _FALLBACK_COLORS.items():
+        value = colors.get(token) if isinstance(colors, Mapping) else None
+        tokens[token] = (
+            value if isinstance(value, str) and _HEX_COLOR.match(value) else fallback
+        )
+    font = theme.get("font_family") if isinstance(theme, Mapping) else None
+    # Aspas/quebras de linha numa fonte vinda do catálogo quebrariam o QSS.
+    cleaned_font = re.sub(r'[";{}]', "", str(font or "")).strip()
+    tokens["font_family"] = cleaned_font or "Segoe UI"
+    radius = theme.get("border_radius") if isinstance(theme, Mapping) else None
+    if isinstance(radius, (int, float)) and not isinstance(radius, bool):
+        tokens["radius"] = str(max(0, min(24, int(radius))))
+    else:
+        tokens["radius"] = "12"
+    tokens["on_accent"] = _readable_on(tokens["accent"], tokens)
+    return tokens
+
+
+def _readable_on(background: str, tokens: Mapping[str, str]) -> str:
+    """Cor de texto legível sobre ``background`` (fundo ou texto do tema)."""
+    try:
+        red, green, blue = (
+            int(background[index : index + 2], 16) / 255 for index in (1, 3, 5)
+        )
+    except (ValueError, IndexError):
+        return tokens["background"]
+    luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return tokens["background"] if luminance > 0.45 else tokens["text"]
+
+
+def build_menu_stylesheet(theme: Mapping[str, Any] | None) -> str:
+    """QSS do menu principal gerada dos tokens do tema atual."""
+    t = _stylesheet_tokens(theme)
+    return f"""
+        QMainWindow, QWidget {{ background: {t["background"]}; color: {t["text"]}; font-family: "{t["font_family"]}"; font-size: 14px; }}
+        QFrame#headerBox, QFrame#toolbarBox, QFrame#footerBox {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; }}
+        QFrame#headerInfoBox {{ background: {t["background"]}; border: 1px solid {t["border"]}; border-radius: 8px; }}
+        QLabel#mainTitle {{ font-size: 30px; font-weight: 800; color: {t["text"]}; }}
+        QLabel#subtitle {{ color: {t["muted"]}; }}
+        QLabel#versionLabel {{ color: {t["accent"]}; font-weight: 800; }}
+        QLabel#categoryHeader {{ color: {t["accent"]}; font-size: 12px; font-weight: 800; letter-spacing: 2px; padding-top: 8px; }}
+        QPushButton#updateNotesButton {{ background: {t["accent"]}; border-color: {t["accent"]}; color: {t["on_accent"]}; font-weight: 700; }}
+        QLabel#updateDialogTitle {{ color: {t["accent"]}; font-size: 20px; font-weight: 800; }}
+        QLabel#updateDialogNote {{ color: {t["text"]}; font-size: 14px; padding: 10px; }}
+        QLabel#donationLabel {{ color: {t["accent"]}; font-size: 12px; font-weight: 700; }}
+        QPushButton#donationButton {{ background: {t["background"]}; border-color: {t["accent"]}; color: {t["accent"]}; font-weight: 700; }}
+        QLabel#donationDialogTitle {{ font-size: 18px; font-weight: 800; color: {t["accent"]}; }}
+        QLabel#pixQrCode {{ background: #FFFFFF; border: 2px solid {t["accent"]}; border-radius: 10px; padding: 14px; }}
+        QLabel#pixKeyLabel {{ color: {t["text"]}; font-family: Consolas; font-size: 12px; }}
+        QPushButton#paypalButton {{ background: #0070BA; border-color: #169BD7; color: #FFFFFF; }}
+        QFrame#menuRow {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; }}
+        QFrame#menuRow:hover {{ border: 2px solid {t["accent"]}; }}
+        QLabel#rowTitle {{ font-size: 17px; font-weight: 700; }}
+        QLabel#rowStatus {{ color: {t["danger"]}; font-size: 11px; font-weight: 800; }}
+        QLabel#rowStatus[active="true"] {{ color: {t["success"]}; }}
+        QPushButton {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: 8px; padding: 7px 12px; color: {t["text"]}; }}
+        QPushButton:hover {{ border: 2px solid {t["accent"]}; }}
+        QPushButton:disabled {{ background: {t["panel"]}; color: {t["muted"]}; border-color: {t["border"]}; }}
+        QPushButton:checked {{ background: {t["accent"]}; border-color: {t["accent"]}; color: {t["on_accent"]}; font-weight: 800; }}
+        QComboBox {{ background: {t["background"]}; border: 1px solid {t["border"]}; border-radius: 8px; padding: 7px; min-width: 105px; color: {t["text"]}; }}
+        QComboBox QAbstractItemView {{ background: {t["panel"]}; color: {t["text"]}; selection-background-color: {t["accent"]}; selection-color: {t["on_accent"]}; }}
+        QTabWidget::pane {{ border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; background: {t["background"]}; }}
+        QTabBar::tab {{ background: {t["panel"]}; color: {t["muted"]}; border: 1px solid {t["border"]}; border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 700; }}
+        QTabBar::tab:selected {{ background: {t["accent"]}; color: {t["on_accent"]}; }}
+        QCheckBox::indicator {{ width: 42px; height: 22px; }}
+        QCheckBox::indicator:unchecked {{ image: none; background: {t["border"]}; border-radius: 11px; }}
+        QCheckBox::indicator:checked {{ image: none; background: {t["success"]}; border-radius: 11px; }}
+        QLabel#connectionLabel {{ color: {t["accent"]}; font-weight: 700; }}
+        QLabel#connectionLabel[connected="true"] {{ color: {t["success"]}; }}
+        QLabel#connectionLabel[connected="false"] {{ color: {t["danger"]}; }}
+        QPushButton#communityLinkButton {{ background: {t["background"]}; border-color: {t["border"]}; color: {t["text"]}; padding: 4px 9px; min-height: 20px; font-size: 12px; }}
+        QScrollArea {{ border: none; background: transparent; }}
+    """
+
+
+def build_editor_stylesheet(theme: Mapping[str, Any] | None) -> str:
+    """QSS genérica dos editores (QDialog) gerada dos tokens do tema atual.
+
+    Aplicada pelo menu ao abrir cada editor e reaplicada aos editores
+    abertos na troca de tema. Controles com stylesheet própria (ex.: botão
+    de cor mostrando a cor escolhida) mantêm a sua, pois o estilo do
+    próprio widget tem precedência sobre o herdado do diálogo.
+    """
+    t = _stylesheet_tokens(theme)
+    return f"""
+        QDialog, QWidget {{ background: {t["background"]}; color: {t["text"]}; font-family: "{t["font_family"]}"; font-size: 14px; }}
+        QGroupBox {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; margin-top: 10px; padding-top: 10px; font-weight: 700; }}
+        QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; color: {t["accent"]}; }}
+        QLabel {{ color: {t["text"]}; }}
+        QPushButton {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: 8px; padding: 7px 12px; color: {t["text"]}; }}
+        QPushButton:hover {{ border: 2px solid {t["accent"]}; }}
+        QPushButton:disabled {{ background: {t["panel"]}; color: {t["muted"]}; border-color: {t["border"]}; }}
+        QPushButton:checked {{ background: {t["accent"]}; border-color: {t["accent"]}; color: {t["on_accent"]}; font-weight: 800; }}
+        QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: 8px; padding: 6px; color: {t["text"]}; selection-background-color: {t["accent"]}; selection-color: {t["on_accent"]}; }}
+        QComboBox QAbstractItemView {{ background: {t["panel"]}; color: {t["text"]}; selection-background-color: {t["accent"]}; selection-color: {t["on_accent"]}; }}
+        QTabWidget::pane {{ border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; background: {t["background"]}; }}
+        QTabBar::tab {{ background: {t["panel"]}; color: {t["muted"]}; border: 1px solid {t["border"]}; border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 700; }}
+        QTabBar::tab:selected {{ background: {t["accent"]}; color: {t["on_accent"]}; }}
+        QCheckBox, QRadioButton {{ color: {t["text"]}; spacing: 8px; }}
+        QSlider::groove:horizontal {{ background: {t["panel"]}; border: 1px solid {t["border"]}; height: 6px; border-radius: 3px; }}
+        QSlider::handle:horizontal {{ background: {t["accent"]}; border: 1px solid {t["accent"]}; width: 16px; margin: -6px 0; border-radius: 8px; }}
+        QScrollArea {{ border: none; background: transparent; }}
+        QScrollBar:vertical {{ background: {t["panel"]}; width: 12px; }}
+        QScrollBar::handle:vertical {{ background: {t["border"]}; border-radius: 6px; min-height: 24px; }}
+    """

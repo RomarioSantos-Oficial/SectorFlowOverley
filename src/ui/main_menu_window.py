@@ -31,7 +31,12 @@ from src.ui.layout_logic import columns_for_width
 from src.ui.menu_row import MenuRow
 from src.version import VERSION
 from src.ui.presets import preset_items, preset_theme, preset_widget_states
-from src.ui.theme import theme_items
+from src.ui.theme import (
+    build_editor_stylesheet,
+    build_menu_stylesheet,
+    get_theme,
+    theme_items,
+)
 from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import LANGUAGES, app_language, set_app_language, tr
 from src.widget.delta.delta_editor import DeltaEditor
@@ -89,6 +94,14 @@ class MainMenuWindow(QMainWindow):
         root.addWidget(self.content_tabs, 1)
         root.addWidget(self._build_footer())
         self._apply_style()
+        # Troca de tema (menu, preset ou qualquer chamador) reestiliza o
+        # menu e os editores abertos imediatamente.
+        theme_changed = getattr(self.overlay_manager, "theme_changed", None)
+        if theme_changed is not None:
+            try:
+                theme_changed.connect(self._apply_style)
+            except (AttributeError, TypeError, RuntimeError):
+                pass
         self._check_update_async()
         self._register_hotkeys()
         from PySide6.QtCore import QTimer
@@ -354,7 +367,9 @@ class MainMenuWindow(QMainWindow):
         current_theme = self.theme_combo.findData(self.overlay_manager.theme_id)
         self.theme_combo.setCurrentIndex(max(0, current_theme))
         self.theme_combo.setToolTip(
-            "Tema visual dos overlays. Cores alteradas manualmente são preservadas."
+            "Tema visual dos overlays e do menu. Ao escolher, as cores "
+            "genéricas são recoloridas na hora; cores semânticas "
+            "(pneus, freios, bandeiras) são preservadas."
         )
         self.theme_combo.currentIndexChanged.connect(self._change_theme)
         layout.addWidget(self.theme_combo)
@@ -364,7 +379,8 @@ class MainMenuWindow(QMainWindow):
         for preset_id, preset_name in preset_items():
             self.preset_combo.addItem(tr(preset_name), preset_id)
         self.preset_combo.setToolTip(
-            "Aplica um conjunto de widgets e tema sem apagar personalizações."
+            "Aplica um conjunto de widgets e o tema do preset na hora, "
+            "preservando geometria e cores semânticas."
         )
         self.preset_combo.currentIndexChanged.connect(self._apply_preset)
         layout.addWidget(self.preset_combo)
@@ -391,7 +407,12 @@ class MainMenuWindow(QMainWindow):
     def _change_theme(self, index: int) -> None:
         theme_id = str(self.theme_combo.itemData(index) or "")
         if theme_id:
-            self.overlay_manager.apply_theme(theme_id)
+            # Escolha explícita: recolore as chaves genéricas de todos os
+            # widgets do perfil ativo na hora, mesmo numa config antiga.
+            resolved = self.overlay_manager.apply_theme(
+                theme_id, explicit=True
+            )
+            self._apply_style(resolved)
 
     def _change_language(self, index: int) -> None:
         language = str(self.language_combo.itemData(index) or "pt_BR")
@@ -716,7 +737,10 @@ class MainMenuWindow(QMainWindow):
                 pass
         theme_id = preset_theme(preset_id)
         if theme_id:
-            self.overlay_manager.apply_theme(theme_id)
+            resolved = self.overlay_manager.apply_theme(
+                theme_id, explicit=True
+            )
+            self._apply_style(resolved)
             current = self.theme_combo.findData(theme_id)
             if current >= 0:
                 self.theme_combo.blockSignals(True)
@@ -932,6 +956,14 @@ class MainMenuWindow(QMainWindow):
             )
         )
         self.editors[widget_id] = editor
+        # Editor já nasce no tema atual; na troca de tema, _apply_style
+        # reaplica aos editores abertos.
+        try:
+            self._style_editor(
+                editor, get_theme(self.overlay_manager.theme_id)
+            )
+        except Exception:
+            pass
         self.hide()
         editor.show()
         editor.raise_()
@@ -990,48 +1022,45 @@ class MainMenuWindow(QMainWindow):
             tr("Modo edição: LIGADO") if enabled else tr("Modo edição: DESLIGADO")
         )
 
-    def _apply_style(self) -> None:
-        # Layout profissional nos tokens do tema Alto contraste (padrão):
-        # fundo preto, painéis #1A1A1A, bordas brancas, destaque amarelo.
-        self.setStyleSheet(
-            """
-            QMainWindow, QWidget { background: #000000; color: #FFFFFF; font-family: "Segoe UI"; font-size: 14px; }
-            QFrame#headerBox, QFrame#toolbarBox, QFrame#footerBox { background: #1A1A1A; border: 1px solid #FFFFFF; border-radius: 12px; }
-            QFrame#headerInfoBox { background: #000000; border: 1px solid #FFFFFF; border-radius: 8px; }
-            QLabel#mainTitle { font-size: 30px; font-weight: 800; color: #FFFFFF; }
-            QLabel#subtitle { color: #E8E8E8; }
-            QLabel#versionLabel { color: #FFD21F; font-weight: 800; }
-            QLabel#categoryHeader { color: #FFD21F; font-size: 12px; font-weight: 800; letter-spacing: 2px; padding-top: 8px; }
-            QPushButton#updateNotesButton { background: #FFD21F; border-color: #FFD21F; color: #000000; font-weight: 700; }
-            QLabel#updateDialogTitle { color: #FFD21F; font-size: 20px; font-weight: 800; }
-            QLabel#updateDialogNote { color: #FFFFFF; font-size: 14px; padding: 10px; }
-            QLabel#donationLabel { color: #FFD21F; font-size: 12px; font-weight: 700; }
-            QPushButton#donationButton { background: #000000; border-color: #FFD21F; color: #FFD21F; font-weight: 700; }
-            QLabel#donationDialogTitle { font-size: 18px; font-weight: 800; color: #FFD21F; }
-            QLabel#pixQrCode { background: #FFFFFF; border: 2px solid #FFD21F; border-radius: 10px; padding: 14px; }
-            QLabel#pixKeyLabel { color: #FFFFFF; font-family: Consolas; font-size: 12px; }
-            QPushButton#paypalButton { background: #0070BA; border-color: #169BD7; color: #FFFFFF; }
-            QFrame#menuRow { background: #1A1A1A; border: 1px solid #FFFFFF; border-radius: 12px; }
-            QFrame#menuRow:hover { border: 2px solid #FFD21F; }
-            QLabel#rowTitle { font-size: 17px; font-weight: 700; }
-            QLabel#rowStatus { color: #FF3B45; font-size: 11px; font-weight: 800; }
-            QLabel#rowStatus[active="true"] { color: #00FF88; }
-            QPushButton { background: #1A1A1A; border: 1px solid #FFFFFF; border-radius: 8px; padding: 7px 12px; color: #FFFFFF; }
-            QPushButton:hover { border: 2px solid #FFD21F; }
-            QPushButton:disabled { background: #1A1A1A; color: #8A8A8A; border-color: #555555; }
-            QPushButton:checked { background: #FFD21F; border-color: #FFD21F; color: #000000; font-weight: 800; }
-            QComboBox { background: #000000; border: 1px solid #FFFFFF; border-radius: 8px; padding: 7px; min-width: 105px; color: #FFFFFF; }
-            QComboBox QAbstractItemView { background: #1A1A1A; color: #FFFFFF; selection-background-color: #FFD21F; selection-color: #000000; }
-            QTabWidget::pane { border: 1px solid #FFFFFF; border-radius: 12px; background: #000000; }
-            QTabBar::tab { background: #1A1A1A; color: #E8E8E8; border: 1px solid #FFFFFF; border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 700; }
-            QTabBar::tab:selected { background: #FFD21F; color: #000000; }
-            QCheckBox::indicator { width: 42px; height: 22px; }
-            QCheckBox::indicator:unchecked { image: none; background: #555555; border-radius: 11px; }
-            QCheckBox::indicator:checked { image: none; background: #00FF88; border-radius: 11px; }
-            QLabel#connectionLabel { color: #FFD21F; font-weight: 700; }
-            QLabel#connectionLabel[connected="true"] { color: #00FF88; }
-            QLabel#connectionLabel[connected="false"] { color: #FF3B45; }
-            QPushButton#communityLinkButton { background: #000000; border-color: #FFFFFF; color: #FFFFFF; padding: 4px 9px; min-height: 20px; font-size: 12px; }
-            QScrollArea { border: none; background: transparent; }
-            """
-        )
+    def _apply_style(self, theme_id: str | None = None) -> None:
+        """Aplica ao menu (e aos editores abertos) o tema atual.
+
+        A stylesheet é gerada dos tokens do tema escolhido
+        (``src/config/themes.json`` via ``src/ui/theme.py``), nunca de
+        cores fixas: trocar o tema no seletor reestiliza o menu na hora.
+        Sem ``theme_id``, usa o tema salvo na config — assim o menu já
+        abre no tema da usuária, e não sempre em Alto contraste.
+        """
+        try:
+            theme = get_theme(
+                theme_id
+                if theme_id is not None
+                else getattr(self.overlay_manager, "theme_id", None)
+            )
+        except Exception:
+            theme = get_theme()
+        self.setStyleSheet(build_menu_stylesheet(theme))
+        for editor in list(getattr(self, "editors", {}).values()):
+            # Editor já fechado/destruído não pode travar a troca.
+            self._style_editor(editor, theme)
+
+    @staticmethod
+    def _style_editor(editor, theme) -> None:
+        """Aplica o tema a um editor sem apagar o estilo próprio dele.
+
+        A stylesheet original do editor (regras específicas dele) é
+        guardada na primeira aplicação e mantida como base; as regras
+        geradas do tema vêm depois e vencem nos controles genéricos.
+        Reaplicar na troca de tema troca só o bloco do tema.
+        """
+        try:
+            base = getattr(editor, "_sectorflow_base_stylesheet", None)
+            if base is None:
+                base = editor.styleSheet() or ""
+                editor._sectorflow_base_stylesheet = base
+            themed = build_editor_stylesheet(theme)
+            editor.setStyleSheet(
+                f"{base}\n{themed}" if base.strip() else themed
+            )
+        except Exception:
+            pass
