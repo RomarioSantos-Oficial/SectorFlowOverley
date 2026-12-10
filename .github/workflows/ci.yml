@@ -28,11 +28,4 @@ jobs:
       - name: Testes unitários puros
         env:
           QT_QPA_PLATFORM: offscreen
-        run: |
-          python -m unittest discover -s src/tools -p "test_autonomous_state.py"
-          python -m unittest discover -s src/tools -p "test_lmu_live_standings.py"
-          python -m unittest discover -s src/tools -p "test_lmu_rest_safety_gate.py"
-          python -m unittest discover -s src/tools -p "test_lmu_workers.py"
-          python -m unittest discover -s src/tools -p "test_private_data.py"
-          python -m unittest discover -s src/tools -p "test_session_state.py"
-          python -m unittest discover -s src/tools -p "test_theme.py"
+        run: python src/tools/run_ci_tests.py
