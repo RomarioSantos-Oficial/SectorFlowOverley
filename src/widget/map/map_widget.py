@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.widget.base.classes import canonical_class
 from src.widget.base.style import (
     apply_tabular_numbers,
     contrast_ratio,
@@ -2001,31 +2002,9 @@ class TrackMapWidget(QWidget):
 
     @staticmethod
     def _class_marker_category(class_name: str) -> str:
-        normalized = str(class_name or "UNKNOWN").strip().upper()
-        aliases = {
-            "INV": "INV",
-            "INNOVATIVE": "INV",
-            "GARAGE 56": "INV",
-            "HENDRICK MOTORSPORT 2023 #24": "INV",
-            "HYPER": "HYPERCAR",
-            "HYPERCAR": "HYPERCAR",
-            "LMP2": "LMP2",
-            "LMP3": "LMP3",
-            "LMGT3": "LMGT3",
-            "GT3": "LMGT3",
-            "GTE": "GTE",
-        }
-        return aliases.get(
-            normalized,
-            next(
-                (
-                    target
-                    for marker, target in aliases.items()
-                    if marker in normalized
-                ),
-                normalized,
-            ),
-        )
+        # Sigla canonica compartilhada: Camaro/Innovative vira IC e o
+        # LMP2 do ELMS vira P2E, igual ao standings.
+        return canonical_class(class_name, {})[0]
 
     @staticmethod
     def _driver_class_name(driver: Any) -> str:
@@ -2033,7 +2012,14 @@ class TrackMapWidget(QWidget):
             getattr(driver, "vehicle_class", "UNKNOWN") or "UNKNOWN"
         )
         team_name = str(getattr(driver, "team_name", "") or "")
-        return f"{vehicle_class} {team_name}".strip()
+        vehicle_name = str(getattr(driver, "vehicle_name", "") or "")
+        vehicle_filename = str(
+            getattr(driver, "vehicle_filename", "") or ""
+        )
+        return (
+            f"{vehicle_class} {team_name} "
+            f"{vehicle_name} {vehicle_filename}"
+        ).strip()
 
     def _leader_marker_style(
         self,
@@ -2348,30 +2334,8 @@ class TrackMapWidget(QWidget):
             {},
         )
 
-        normalized = class_name.strip().upper()
-        aliases = {
-            "INV": "INV",
-            "INNOVATIVE": "INV",
-            "GARAGE 56": "INV",
-            "HENDRICK MOTORSPORT 2023 #24": "INV",
-            "HYPER": "HYPERCAR",
-            "HYPERCAR": "HYPERCAR",
-            "LMP2": "LMP2",
-            "LMP3": "LMP3",
-            "LMGT3": "LMGT3",
-            "GT3": "LMGT3",
-            "GTE": "GTE",
-        }
-        category = aliases.get(
-            normalized,
-            next(
-                (
-                    target
-                    for marker, target in aliases.items()
-                    if marker in normalized
-                ),
-                normalized,
-            ),
+        category, _display, default_color = canonical_class(
+            class_name, self.config
         )
 
         if category in user_colors:
@@ -2381,8 +2345,8 @@ class TrackMapWidget(QWidget):
             self._class_color_cache[cache_key] = color
             return QColor(color)
 
-        if category == "INV":
-            color = QColor("#5a5b5d")
+        if category in {"IC", "P2E", "HYPERCAR", "LMP2", "LMP3", "GTE", "LMGT3", "LMGT4"}:
+            color = QColor(default_color)
             self._class_color_cache[cache_key] = color
             return QColor(color)
 

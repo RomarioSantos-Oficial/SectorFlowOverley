@@ -144,14 +144,18 @@ _TOKEN_COLOR_ALIASES: dict[str, tuple[str, ...]] = {
                "energy_low", "damage_high"),
     "class_hypercar": ("class_hypercar", "HYPERCAR"),
     "class_lmp2": ("class_lmp2", "LMP2"),
+    "class_p2e": ("class_p2e", "P2E"),
+    "class_ic": ("class_ic", "IC", "INV"),
     "class_gt3": ("class_gt3", "LMGT3", "GTE"),
 }
 
 # Nome de classe (qualquer grafia conhecida) -> token de classe do tema.
-# Classes fora daqui (LMP3, LMGT4, INV, desconhecidas) não têm token e
+# Classes fora daqui (LMP3, LMGT4, desconhecidas) não têm token e
 # usam o fallback neutro — a cor semântica delas, quando existe na config
 # (``class_colors``), continua sendo responsabilidade do widget.
 _CLASS_TOKEN_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("class_ic", ("innovative", "garage 56", "garage56", "camaro")),
+    ("class_p2e", ("lmp2_elms", "lmp2 elms", "elms lmp2", "p2e")),
     ("class_hypercar", ("hypercar", "hyper", "lmh", "lmdh")),
     ("class_lmp2", ("lmp2",)),
     ("class_gt3", ("lmgt3", "gt3", "gte")),
@@ -160,6 +164,8 @@ _CLASS_TOKEN_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
 _CLASS_CONFIG_KEYS = {
     "class_hypercar": ("HYPERCAR",),
     "class_lmp2": ("LMP2",),
+    "class_p2e": ("P2E",),
+    "class_ic": ("IC", "INV"),
     "class_gt3": ("LMGT3", "GTE"),
 }
 
@@ -205,6 +211,8 @@ class WidgetTokens:
     class_hypercar: str
     class_lmp2: str
     class_gt3: str
+    class_p2e: str = "#1B9AAA"
+    class_ic: str = "#5A5B5D"
     font_family: str = DEFAULT_FONT_FAMILY
     border_radius: float = PANEL_RADIUS
     spacing: Mapping[str, float] = field(default_factory=lambda: dict(SPACING_SCALE))
@@ -287,6 +295,21 @@ def resolve_tokens(
         or DEFAULT_FONT_FAMILY
     )
 
+    for token, fallback in (("class_p2e", "#1B9AAA"), ("class_ic", "#5A5B5D")):
+        value = None
+        for key in _CLASS_CONFIG_KEYS.get(token, ()):
+            value = _valid_color_or_none(class_colors.get(key))
+            if value:
+                break
+        if value is None:
+            for key in _TOKEN_COLOR_ALIASES.get(token, (token,)):
+                value = _valid_color_or_none(colors.get(key))
+                if value:
+                    break
+        if value is None:
+            value = _valid_color_or_none(theme_colors.get(token))
+        resolved[token] = value or fallback
+
     return WidgetTokens(
         **resolved,
         font_family=font_family,
@@ -298,12 +321,14 @@ def resolve_tokens(
 def class_token(class_name: Any) -> str | None:
     """Token de classe do tema para um nome de classe, ou ``None``.
 
-    ``None`` = classe sem token (LMP3, LMGT4, INV, desconhecida): quem
+    ``None`` = classe sem token (LMP3, LMGT4, desconhecida): quem
     desenha usa o fallback neutro ou a cor semântica da config.
     """
     lower = str(class_name or "").strip().casefold()
     if not lower:
         return None
+    if lower in {"ic", "inv", "p2e"}:
+        return {"ic": "class_ic", "inv": "class_ic", "p2e": "class_p2e"}[lower]
     for token, keywords in _CLASS_TOKEN_RULES:
         if any(keyword in lower for keyword in keywords):
             return token

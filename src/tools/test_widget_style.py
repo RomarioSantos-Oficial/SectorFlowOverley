@@ -120,10 +120,15 @@ class ClassTokenTests(unittest.TestCase):
         self.assertEqual(class_token("LMP2"), "class_lmp2")
         self.assertEqual(class_token("LMGT3"), "class_gt3")
         self.assertEqual(class_token("GTE"), "class_gt3")
+        self.assertEqual(class_token("LMP2_ELMS"), "class_p2e")
+        self.assertEqual(class_token("P2E"), "class_p2e")
+        self.assertEqual(class_token("Innovative"), "class_ic")
+        self.assertEqual(class_token("Garage 56"), "class_ic")
+        self.assertEqual(class_token("INV"), "class_ic")
 
     def test_classes_without_token_use_neutral_fallback(self) -> None:
         tokens = resolve_tokens({})
-        for name in ("LMP3", "LMGT4", "INV", "", None, "desconhecida"):
+        for name in ("LMP3", "LMGT4", "", None, "desconhecida"):
             self.assertIsNone(class_token(name))
             self.assertEqual(class_color(name, tokens), tokens.muted)
 

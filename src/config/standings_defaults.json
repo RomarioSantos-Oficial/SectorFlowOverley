@@ -97,7 +97,9 @@
     "GTE": "#F58220",
     "LMGT3": "#058B12",
     "LMGT4": "#D98200",
-    "INV": "#5a5b5d"
+    "INV": "#5a5b5d",
+    "IC": "#5A5B5D",
+    "P2E": "#1B9AAA"
   },
   "fuel_capacity_defaults_l": {
     "LMP2": 75.0,

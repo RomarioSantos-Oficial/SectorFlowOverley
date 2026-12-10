@@ -105,7 +105,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
         self.assertEqual(self.widget._class_color("INNOVATIVE").name(), "#5a5b5d")
         self.assertEqual(
             self.widget._class_marker_category("Garage 56"),
-            "INV",
+            "IC",
         )
         team_car = SimpleNamespace(
             vehicle_class="UNKNOWN",
@@ -115,7 +115,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             self.widget._class_marker_category(
                 self.widget._driver_class_name(team_car)
             ),
-            "INV",
+            "IC",
         )
         self.assertEqual(
             self.widget._vehicle_color(team_car, None).name(),
@@ -275,8 +275,8 @@ class MapOverlayFeaturesTest(unittest.TestCase):
 
     def test_editor_exposes_and_emits_custom_marker_settings(self) -> None:
         editor = MapEditor(self.config)
-        self.assertIn("INV", editor.class_color_buttons)
-        self.assertEqual(editor.class_color_buttons["INV"].text(), "#5a5b5d")
+        self.assertIn("IC", editor.class_color_buttons)
+        self.assertEqual(editor.class_color_buttons["IC"].text(), "#5A5B5D")
         emitted: list[dict] = []
         editor.config_changed.connect(emitted.append)
         editor._set("leader_marker_text", "👑")
@@ -316,11 +316,11 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             "same_class_leader_marker": True,
             "class_leader_marker_texts": {
                 "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "", "GTE": "",
-                "INV": ""
+                "IC": "", "P2E": ""
             },
             "class_leader_marker_images": {
                 "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "", "GTE": "",
-                "INV": ""
+                "IC": "", "P2E": ""
             },
             "vehicle_outline_player_width": 3.0,
             "use_track_distance_positions": True,
@@ -343,7 +343,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
                 else:
                     self.assertEqual(config[key], value, key)
             self.assertEqual(normalize_map_fps(config.get("map_fps")), 30)
-            self.assertEqual(config["class_colors"]["INV"], "#5a5b5d")
+            self.assertEqual(config["class_colors"]["IC"], "#5A5B5D")
             self.assertEqual(config["colors"]["vehicle_player"], "#FF54B8")
             self.assertEqual(config["colors"]["vehicle_player_marker"], "#FF54B8")
             self.assertEqual(config["colors"]["leader_marker_overall"], "#F5C451")

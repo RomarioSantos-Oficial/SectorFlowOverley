@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
+from ..base.classes import CLASS_DEFINITIONS, canonical_class
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
     estimate_laps,
@@ -35,18 +36,10 @@ from .standings_models import (
 )
 
 
-CLASS_RULES = (
-    ("HYPERCAR", ("hyper", "lmh", "lmdh"), "#D81736"),
-    ("LMP2", ("lmp2",), "#1265A8"),
-    ("LMP3", ("lmp3",), "#8548F6"),
-    ("GTE", ("gte",), "#F58220"),
-    ("LMGT3", ("lmgt3", "gt3"), "#058B12"),
-    ("LMGT4", ("lmgt4", "gt4"), "#D98200"),
-    (
-        "INV",
-        ("innovative", "garage 56", "garage56", "hendrick motorsport 2023 #24"),
-        "#5a5b5d",
-    ),
+# Regras de classe vivem em src/widget/base/classes.py (IC/P2E/LMP2...).
+CLASS_RULES = tuple(
+    (key, keywords, color)
+    for key, _display, keywords, color in CLASS_DEFINITIONS
 )
 
 
@@ -918,7 +911,7 @@ class StandingsLogic:
         vehicle_identity: str = "",
     ) -> tuple[float | None, float | None, bool]:
         """Return fuel for non-energy classes, using exact player data when possible."""
-        if class_key not in {"GTE", "LMP2", "LMP3"}:
+        if class_key not in {"GTE", "LMP2", "P2E", "LMP3"}:
             return None, None, False
 
         fraction = _optional_float(getattr(driver, "fuel_fraction", None))
@@ -940,10 +933,13 @@ class StandingsLogic:
         if not isinstance(capacities, dict):
             capacities = {}
         raw = str(raw_class_name or "").casefold()
-        if class_key == "LMP2":
+        if class_key in {"LMP2", "P2E"}:
+            # P2E e o LMP2 do ELMS (tanque maior); LMP2 do WEC usa o
+            # menor. Sem marcador de origem, mantem o criterio antigo.
             capacity_key = (
                 "LMP2_WEC"
-                if "wec" in raw or "wec" in str(vehicle_identity).casefold()
+                if class_key == "LMP2"
+                and ("wec" in raw or "wec" in str(vehicle_identity).casefold())
                 else "LMP2"
             )
             fallback = 63.0 if capacity_key == "LMP2_WEC" else 75.0
@@ -1018,8 +1014,21 @@ class StandingsLogic:
             {},
         )
         class_name = str(getattr(driver, "vehicle_class", "") or "UNKNOWN")
+        # Classe + equipe + carro + catalogo: e assim que o Camaro
+        # (Innovative/IC) e o LMP2 do ELMS (P2E) se distinguem mesmo
+        # quando o nome da classe vem generico da sessao.
         class_key, display_name, _ = canonical_class(
-            f"{class_name} {team_name}", self.config
+            " ".join(
+                (
+                    class_name,
+                    team_name,
+                    vehicle_name,
+                    vehicle_filename,
+                    str(catalog_entry.get("model", "") or ""),
+                    str(catalog_entry.get("description", "") or ""),
+                )
+            ),
+            self.config,
         )
         is_player = bool(getattr(driver, "is_player", False))
         current_lap_invalidated = bool(
@@ -1640,7 +1649,15 @@ class StandingsLogic:
             )
             class_name = str(getattr(driver, "vehicle_class", "") or "UNKNOWN")
             key, _, _ = canonical_class(
-                f"{class_name} {team_name}", {}
+                " ".join(
+                    (
+                        class_name,
+                        team_name,
+                        str(getattr(driver, "vehicle_name", "") or ""),
+                        str(getattr(driver, "vehicle_filename", "") or ""),
+                    )
+                ),
+                {},
             )
             counters[key] = counters.get(key, 0) + 1
             result[int(getattr(driver, "slot_id", 0) or 0)] = counters[key]
@@ -1840,16 +1857,6 @@ class StandingsLogic:
             str(StandingsLogic._stable_max_laps(session)),
         ))
 
-
-def canonical_class(value: str, config: dict[str, Any]) -> tuple[str, str, str]:
-    lower = str(value or "UNKNOWN").casefold()
-    custom = config.get("class_colors", {}) if isinstance(config, dict) else {}
-    for key, keywords, default_color in CLASS_RULES:
-        if any(keyword in lower for keyword in keywords) or lower == key.casefold():
-            display_name = "Garage 56" if key == "INV" else key
-            return key, display_name, str(custom.get(key, default_color))
-    cleaned = re.sub(r"[^A-Za-z0-9]", "", str(value or "UNKNOWN")).upper()[:12] or "UNKNOWN"
-    return cleaned, cleaned, str(custom.get(cleaned, "#1D5C91"))
 
 
 def extract_car_number(vehicle_name: str, driver_name: str, slot_id: int) -> str:

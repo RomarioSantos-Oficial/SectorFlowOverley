@@ -834,7 +834,8 @@ class MapEditor(QDialog):
         class_group = QGroupBox("Cores das categorias")
         class_form = QFormLayout(class_group)
         class_labels = {
-            "INV": "Garage 56 (INV)",
+            "IC": "Innovative (IC)",
+            "P2E": "LMP2 ELMS (P2E)",
             "HYPERCAR": "Hypercar",
             "LMGT3": "LMGT3",
             "LMP2": "LMP2",
@@ -843,7 +844,7 @@ class MapEditor(QDialog):
         }
         class_colors = self.config.setdefault("class_colors", {})
         for category, label in class_labels.items():
-            default_color = "#5a5b5d" if category == "INV" else "#FFFFFF"
+            default_color = {"IC": "#5A5B5D", "P2E": "#1B9AAA", "LMP2": "#1265A8"}.get(category, "#FFFFFF")
             button = QPushButton(
                 str(class_colors.get(category, default_color))
             )
