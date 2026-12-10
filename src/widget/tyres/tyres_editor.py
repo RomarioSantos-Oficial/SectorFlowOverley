@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
+from src.widget.base.style import apply_editor_style
 
 
 class TyresEditor(QDialog):
@@ -88,6 +89,9 @@ class TyresEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        # Mesma linguagem do menu principal (tokens do tema resolvido da
+        # config), controles >=32px e rolagem sem corte em janela pequena.
+        self._tokens = apply_editor_style(self, self.config)
 
     def _build_data(self) -> None:
         group = QGroupBox(

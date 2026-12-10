@@ -41,7 +41,8 @@ A personalização do usuário sempre vence o tema:
   linha de base do último tema aplicado (`theme_baseline` na configuração)
   justamente para distinguir "cor do tema" de "cor escolhida pelo usuário".
 - Cores semânticas específicas de cada widget **não** são alteradas por
-  nenhum tema: bandeiras (amarela/azul/verde/vermelha), compostos e
+  nenhum tema: bandeiras (amarela/azul/verde/vermelha), o roxo da volta
+  mais rápida, compostos e
   temperaturas de pneu e freio, badges, cores do mapa e dos veículos,
   fundo de destaque da linha do piloto, linhas de pit/bandeira amarela,
   classes sem token no tema (LMP3, LMGT4, INV) etc. Elas têm significado
@@ -131,3 +132,34 @@ e tempos usam algarismos tabulares com contorno, o aro do volante ganha
 halo quando quase some no painel e os editores seguem a linguagem do
 menu. Cores semânticas (ganho/perda, setores, RPM, pedais, combustível)
 não mudaram.
+
+Grupo 3 (Tyres, Battery, Damage, Weather, seus editores e o anúncio de
+volta mais rápida do Delta) fecha a legibilidade dos widgets de dados:
+
+- **Weather** (bug real: fundo transparente, ícones amarelos e números
+  brancos sumindo sobre asfalto claro/arquibancada): os blocos agora têm
+  painel com piso de opacidade por padrão (`show_background`, chave nova
+  ligada; desligar explicitamente é respeitado e os rótulos ganham
+  pílula escura), cartões de previsão com painel/borda, ícones vetoriais
+  em tamanho consistente com halo (`icon_pixmap(..., halo=True)`), os
+  indicadores de chuva/pista molhada usam o ícone vetorial no padrão
+  (imagem própria configurada continua valendo) e temperaturas/minutos
+  usam algarismos tabulares. `rgba_css` na base gera o fundo com alfa
+  para stylesheet Qt.
+- **Tyres**: cores térmicas de pneu/freio e de desgaste intactas; o texto
+  sobre o bloco térmico usa a cor mais legível sobre aquela cor (preto no
+  amarelo quente, branco nas demais), desgaste/composto/aviso ganham
+  pílula escura com o fundo desligado, cartões com piso de opacidade,
+  raio do token e números tabulares.
+- **Battery/Damage**: medidores uniformes com trilho com piso de
+  opacidade, halo/contorno escuro nas silhuetas e nas linhas centrais,
+  faixas de alerta como já eram, integridade do Damage com medidor da
+  base e texto com contorno, raio do token e números tabulares.
+- **Volta mais rápida**: faixa horizontal roxa opaca (cor semântica
+  clássica `#6036AE`, contraste ~8:1 com o texto branco), logo da
+  montadora à esquerda em chip branco sem distorção (fallback de
+  iniciais), nome do piloto e tempo grandes, posição/classe secundários.
+  `fastest`/`fastest_panel` saíram da recoloração de tema (são cor
+  semântica, como bandeiras); config antiga com o accent do tema na
+  chave volta ao roxo no desenho, personalização explícita vence.
+  Lógica, tempo de exibição, fade e chaves `fastest_lap_*` não mudaram.

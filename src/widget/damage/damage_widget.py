@@ -7,6 +7,15 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    draw_meter,
+    draw_panel,
+    draw_text_legible,
+    opaque_enough,
+    resolve_tokens,
+)
+
 
 class DamageWidget(QWidget):
     geometry_changed = Signal(str, float, float, float, float)
@@ -59,9 +68,17 @@ class DamageWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         c = self.config.get("colors", {})
-        p.setPen(QPen(QColor(c.get("border", "#384553")), 1.2))
-        p.setBrush(QColor(c.get("background", "#0B1018")))
-        p.drawRect(QRectF(1, 1, self.width()-2, self.height()-2))
+        tokens = resolve_tokens(self.config)
+        # Moldura/painel da base com piso de opacidade: as pecas coloridas
+        # e o texto nao lavam sobre o fundo claro do jogo.
+        draw_panel(
+            p,
+            QRectF(1, 1, self.width() - 2, self.height() - 2),
+            tokens,
+            fill=opaque_enough(
+                str(c.get("background", tokens.background))
+            ).name(QColor.NameFormat.HexArgb),
+        )
 
         margin = max(6.0, min(self.width(), self.height()) * .07)
         area = QRectF(margin, margin, self.width()-2*margin, self.height()-2*margin)
@@ -90,8 +107,14 @@ class DamageWidget(QWidget):
             QRectF(body.left()+side_w+gap, body.bottom()-row_h, center_w, row_h),
             QRectF(body.right()-side_w, body.bottom()-row_h, side_w, row_h),
         )
+        part_radius = max(2.0, min(body.width(), body.height()) * .03)
         for rect, severity in zip(parts, visual):
-            p.fillRect(rect.adjusted(1, 1, -1, -1), self._damage_color(severity))
+            part = rect.adjusted(1, 1, -1, -1)
+            p.setBrush(self._damage_color(severity))
+            # Contorno escuro separa cada peca (cinza/amarelo inclusive)
+            # do painel e das vizinhas, sem trocar a cor semantica.
+            p.setPen(QPen(QColor(0, 0, 0, 170), max(1.0, area.width() * .008)))
+            p.drawRoundedRect(part, part_radius, part_radius)
 
         wheels = list(getattr(self.player, "wheels", []) or [])
         susp = list(getattr(self.player, "suspension_damage", []) or [])
@@ -114,9 +137,14 @@ class DamageWidget(QWidget):
             chassis_x = body.left()+side_w+gap*.5 if is_left else body.right()-side_w-gap*.5
             chassis_y = body.top()+row_h+gap*.5 if is_front else body.bottom()-row_h-gap*.5
             if bool(self.config.get("show_suspension_links", True)):
+                p.setPen(QPen(QColor(0, 0, 0, 170), max(2.0, area.width() * .02)))
+                p.drawLine(wheel_center, QPointF(chassis_x, chassis_y))
                 p.setPen(QPen(color.lighter(135), max(1.0, area.width()*.012)))
                 p.drawLine(wheel_center, QPointF(chassis_x, chassis_y))
-            p.fillRect(QRectF(x, y, wheel_w, wheel_h), color)
+            wheel_rect = QRectF(x, y, wheel_w, wheel_h)
+            p.setBrush(color)
+            p.setPen(QPen(QColor(0, 0, 0, 190), max(1.0, area.width() * .01)))
+            p.drawRoundedRect(wheel_rect, part_radius, part_radius)
 
         impact = tuple(getattr(self.player, "last_impact_position", (0.0, 0.0)) or (0.0,0.0))
         impact_age = (
@@ -132,6 +160,8 @@ class DamageWidget(QWidget):
             radius = min(area.width(), area.height())*.43
             center = area.center()
             point = center + QPoint(int(math.cos(angle)*radius), int(-math.sin(angle)*radius))
+            p.setPen(QPen(QColor(0, 0, 0, 190), 5))
+            p.drawLine(center, point)
             p.setPen(QPen(QColor(c.get("impact", "#FF8A00")), 3))
             p.drawLine(center, point)
 
@@ -140,13 +170,32 @@ class DamageWidget(QWidget):
             damage = damage * 100.0 if damage <= 1.0 else damage
             if damage <= 0 and raw:
                 damage = sum(max(0,min(2,int(v))) for v in raw[:8]) / 16 * 100
-            p.setPen(QColor(c.get("text", "#FFFFFF")))
-            font = p.font(); font.setBold(True); font.setPixelSize(max(9, int(area.height()*.09))); p.setFont(font)
-            p.drawText(QRectF(area.left(), area.bottom()-area.height()*.1, area.width(), area.height()*.1), Qt.AlignmentFlag.AlignCenter, f"{max(0,100-damage):.0f}%")
+            integrity = max(0.0, min(100.0, 100.0 - damage))
+            # Medidor uniforme da base, na paleta semantica ja usada
+            # (verde ok, amarelo leve, vermelho pesado).
+            meter_color = (
+                c.get("susp_ok", "#44CC00") if integrity > 66
+                else c.get("body_light", "#FFFF00") if integrity > 33
+                else c.get("body_heavy", "#FF3B45")
+            )
+            meter_h = max(4.0, area.height() * .035)
+            meter_y = area.bottom() - area.height() * .1 - meter_h - 2
+            draw_meter(
+                p,
+                QRectF(area.left(), meter_y, area.width(), meter_h),
+                integrity / 100.0,
+                tokens,
+                fill_color=str(meter_color),
+            )
+            p.setPen(QColor(c.get("text", tokens.text)))
+            font = p.font(); font.setBold(True); font.setPixelSize(max(9, int(area.height()*.09)))
+            p.setFont(apply_tabular_numbers(font))
+            draw_text_legible(p, QRectF(area.left(), area.bottom()-area.height()*.1, area.width(), area.height()*.1), Qt.AlignmentFlag.AlignCenter, f"{integrity:.0f}%")
 
         if self.edit_mode:
             p.setPen(QPen(QColor(c.get("edit_border", "#8B5CF6")), 2, Qt.PenStyle.DashLine))
-            p.drawRect(self.rect().adjusted(1,1,-2,-2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), tokens.border_radius, tokens.border_radius)
             handle = max(10, int(min(self.width(), self.height())*.09))
             p.fillRect(QRectF(self.width()-handle, self.height()-handle, handle, handle), QColor(c.get("edit_border", "#8B5CF6")))
 

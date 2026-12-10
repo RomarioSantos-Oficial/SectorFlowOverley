@@ -71,6 +71,38 @@ class DeltaViewData:
     session_key: str = ""
 
 
+# Roxo classico de volta mais rapida: e a cor que o programa ja usava na
+# borda da secao fastest_lap (#6036AE) — contraste ~8:1 com texto branco.
+FASTEST_LAP_PURPLE = "#6036AE"
+
+# Accents dos temas: colors.fastest ja foi recoloreado para um destes pela
+# troca de tema (antes de a cor virar semantica), entao esse valor nao e
+# personalizacao do usuario e nao deve pintar a faixa de amarelo/ciano.
+_THEME_ACCENTS = {"#FFD21F", "#8B4DFF", "#00C2FF", "#FFFFFF"}
+
+
+def fastest_strip_color(colors: object, section_style: object = None) -> str:
+    """Cor da faixa do anuncio de volta mais rapida.
+
+    Personalizacao explicita vence: ``colors.fastest`` fora dos accents
+    de tema, ou o fundo da secao alterado do padrao antigo (#0E1319).
+    Valor igual ao accent de um tema e resto da recoloreacao antiga e
+    cai no roxo semantico (borda configurada da secao ou o padrao).
+    """
+    palette = colors if isinstance(colors, dict) else {}
+    custom = str(palette.get("fastest", "") or "").strip()
+    if custom and custom.upper() not in _THEME_ACCENTS:
+        return custom
+    style = section_style if isinstance(section_style, dict) else {}
+    background = str(style.get("background", "") or "").strip()
+    if background and background.upper() not in ("#0E1319", "#000000"):
+        return background
+    border = str(style.get("border", "") or "").strip()
+    if border and border.upper() not in _THEME_ACCENTS:
+        return border
+    return FASTEST_LAP_PURPLE
+
+
 def format_temperature_c(value: float | None) -> str:
     """Temperatura do cabecalho: ``20°``; sem dado (None/0) vira ``--°``."""
     try:

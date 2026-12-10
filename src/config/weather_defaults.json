@@ -23,6 +23,7 @@
   "icon_size": 30,
   "icon_directory": "images/tempo",
   "temperature_unit": "C",
+  "show_background": true,
   "show_track_temperature": true,
   "show_air_temperature": true,
   "show_forecast": true,

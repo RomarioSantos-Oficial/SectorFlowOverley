@@ -532,6 +532,31 @@ def legible_panel_opacity(
     return max(floor, min(1.0, _as_float(requested, floor)))
 
 
+def rgba_css(color: Any, opacity: Any = 1.0) -> str:
+    """Cor hex como ``rgba(r, g, b, a)`` para stylesheet Qt.
+
+    Widgets montados com QLabel/QFrame (Weather, Tyres, Battery) desenham
+    o painel via stylesheet, onde não há ``QColor.setAlphaF``: sem alfa no
+    CSS o painel ou é sólido ou transparente — e transparente foi o bug
+    do Weather sobre asfalto claro. O alfa do hex ``#AARRGGBB`` multiplica
+    ``opacity``; cor inválida cai em preto (fundo seguro p/ texto claro).
+    Quem chama decide a opacidade — para painel ligado, passe o resultado
+    de :func:`legible_panel_opacity`.
+    """
+    red = green = blue = 0
+    alpha = 1.0
+    if is_valid_color(color):
+        text = str(color).strip().lstrip("#")
+        if len(text) == 3:
+            text = "".join(char * 2 for char in text)
+        if len(text) == 8:  # #AARRGGBB
+            alpha = int(text[:2], 16) / 255.0
+            text = text[2:]
+        red, green, blue = (int(text[i:i + 2], 16) for i in (0, 2, 4))
+    effective = clamp_fraction(alpha * clamp_fraction(_as_float(opacity, 1.0)))
+    return f"rgba({red}, {green}, {blue}, {effective:.3f})"
+
+
 def outline_color_for(text_color: Any) -> str:
     """Cor do contorno/sombra que separa o texto de qualquer fundo.
 
@@ -1101,6 +1126,7 @@ __all__ = [
     "qt_color",
     "readable_text_color",
     "resolve_tokens",
+    "rgba_css",
     "secondary_font",
     "section_label",
     "tabular_text_width",

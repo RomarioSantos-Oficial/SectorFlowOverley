@@ -62,7 +62,8 @@ COLOR_KEY_TOKENS: dict[str, str] = {
     "background": "background",
     "header_background": "background",
     "legend_background": "background",
-    "fastest_panel": "background",
+    # fastest/fastest_panel ficam fora: roxo de volta mais rapida e cor
+    # semantica (como bandeiras/setores), nao destaque generico do tema.
     "graph_background": "background",
     "pedals_background": "background",
     "rpm_background": "background",
@@ -133,7 +134,6 @@ COLOR_KEY_TOKENS: dict[str, str] = {
     "bar_center": "accent",
     "predicted": "accent",
     "best": "accent",
-    "fastest": "accent",
     "best_lap": "accent",
     "sector_session_best": "accent",
     "rpm_flash": "accent",

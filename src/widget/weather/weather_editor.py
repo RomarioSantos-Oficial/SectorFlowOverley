@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
+from src.widget.base.style import apply_editor_style
 
 from src.i18n import tr
 
@@ -91,6 +92,9 @@ class WeatherEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        # Mesma linguagem do menu principal (tokens do tema resolvido da
+        # config), controles >=32px e rolagem sem corte em janela pequena.
+        self._tokens = apply_editor_style(self, self.config)
 
     def _build_content(self) -> None:
         group = QGroupBox(
@@ -133,6 +137,13 @@ class WeatherEditor(QDialog):
                 "show_forecast_rain",
                 "Chuva nos blocos futuros:",
                 False,
+            ),
+            (
+                # Ligado por padrao: sem fundo, os numeros brancos e os
+                # icones amarelos somem sobre asfalto claro.
+                "show_background",
+                "Fundo dos blocos (legibilidade):",
+                True,
             ),
         ):
             check = QCheckBox()

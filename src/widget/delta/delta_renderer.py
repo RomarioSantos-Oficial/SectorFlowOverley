@@ -22,6 +22,7 @@ from .delta_models import (
     format_temperature_c,
     DeltaViewData,
     FastestLapData,
+    fastest_strip_color,
     SECTOR_BETTER,
     SECTOR_SESSION_BEST,
     SECTOR_WORSE,
@@ -30,6 +31,7 @@ from src.widget.base.style import (
     apply_tabular_numbers,
     draw_text_legible,
     legible_panel_opacity,
+    pixmap_contain_rect,
     readable_text_color,
     resolve_tokens,
 )
@@ -829,256 +831,244 @@ class DeltaRenderer:
         config: dict[str, Any],
         scale: float,
     ) -> None:
+        """Anuncio de volta mais rapida (referencia da Joana).
+
+        Faixa horizontal roxa opaca (cor semantica classica do programa),
+        logo da montadora a esquerda sem distorcao, nome do piloto e
+        tempo da volta grandes em branco: "[logo] G. Duran  1:45.676".
+        Logica, tempo de exibicao, fade e chaves fastest_lap_* nao mudam;
+        so o desenho. Secao desligada explicitamente continua sem faixa,
+        com o texto garantido pelo contorno de draw_text_legible.
+        """
         colors = config.get("colors", {})
-        panel = QColor(
-            colors.get(
-                "fastest_panel",
-                "#0E1319",
-            )
-        )
-        text = QColor(
-            colors.get(
-                "text",
-                "#F4F6F8",
-            )
-        )
-        purple = QColor(
-            colors.get(
-                "fastest",
-                "#8B4DFF",
-            )
-        )
-        muted = QColor(
-            colors.get(
-                "muted",
-                "#A7B0BA",
-            )
+        if not isinstance(colors, dict):
+            colors = {}
+        tokens = resolve_tokens(config)
+        styles = config.get("section_styles", {})
+        style = styles.get("fastest_lap", {}) if isinstance(styles, dict) else {}
+        if not isinstance(style, dict):
+            style = {}
+        section_enabled = bool(style.get("enabled", True))
+
+        strip_hex = fastest_strip_color(colors, style)
+        strip = QColor(strip_hex)
+        # Texto branco sobre o roxo; cor personalizada clara inverte para
+        # o texto mais legivel, sem trocar a cor escolhida.
+        on_strip = QColor(readable_text_color(strip_hex, tokens))
+        radius = max(
+            0.0,
+            float(style.get("radius", 8.0)) * scale,
         )
 
-        self._draw_section_panel(
-            painter, rect, config, "fastest_lap", scale,
-            colors.get("fastest_panel", "#0E1319"),
-            colors.get("fastest_border", "#6036AE"),
-            8.0,
-        )
-
-        padding = max(
-            5.0,
-            10.0 * scale,
-        )
-        inner = rect.adjusted(
-            padding,
-            padding,
-            -padding,
-            -padding,
-        )
-        logo_width = (
-            inner.height() * 1.15
-            if bool(
-                config.get(
-                    "show_manufacturer_logo",
-                    True,
-                )
+        if section_enabled:
+            # Faixa com piso de opacidade da base (o fade do anuncio vem
+            # da opacidade do painter): legivel sobre qualquer fundo.
+            strip_fill = QColor(strip)
+            strip_fill.setAlphaF(
+                legible_panel_opacity(style.get("opacity", 1.0))
             )
-            else 0.0
-        )
-        flag_width = inner.height() * 0.72
-        position_width = inner.width() * 0.18
-        lap_width = inner.width() * 0.26
-        driver_width = (
-            inner.width()
-            - logo_width
-            - flag_width
-            - position_width
-            - lap_width
-        )
-
-        logo_rect = QRectF(
-            inner.left(),
-            inner.top(),
-            logo_width,
-            inner.height(),
-        )
-        driver_rect = QRectF(
-            logo_rect.right(),
-            inner.top(),
-            driver_width,
-            inner.height(),
-        )
-        flag_rect = QRectF(
-            driver_rect.right(),
-            inner.top(),
-            flag_width,
-            inner.height(),
-        )
-        lap_rect = QRectF(
-            flag_rect.right(),
-            inner.top(),
-            lap_width,
-            inner.height(),
-        )
-        position_rect = QRectF(
-            lap_rect.right(),
-            inner.top(),
-            position_width,
-            inner.height(),
-        )
-
-        if logo_width > 0:
-            pixmap = self.logo_manager.pixmap(
-                fastest.logo_path
+            border_enabled = bool(style.get("border_enabled", True))
+            border_color = (
+                QColor(str(style.get("border", "#6036AE")))
+                if border_enabled
+                else QColor(0, 0, 0, 170)
             )
+            border_width = max(
+                1.0, float(style.get("border_width", 1.2)) * scale
+            )
+            painter.save()
+            try:
+                painter.setPen(QPen(border_color, border_width))
+                painter.setBrush(strip_fill)
+                painter.drawRoundedRect(rect, radius, radius)
+            finally:
+                painter.restore()
 
-            if pixmap is not None:
-                target = logo_rect.adjusted(
-                    3 * scale,
-                    3 * scale,
-                    -3 * scale,
-                    -3 * scale,
-                )
-                scaled = pixmap.scaled(
-                    int(target.width()),
-                    int(target.height()),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-                x = (
-                    target.center().x()
-                    - scaled.width() / 2
-                )
-                y = (
-                    target.center().y()
-                    - scaled.height() / 2
-                )
-                painter.drawPixmap(
-                    int(x),
-                    int(y),
-                    scaled,
-                )
-            else:
-                initials = (
-                    fastest.manufacturer
-                    or "CAR"
-                )[:3].upper()
+        padding = max(6.0, 14.0 * scale)
+        inner = rect.adjusted(padding, padding * 0.55, -padding, -padding * 0.55)
+        gap = max(4.0, 10.0 * scale)
 
-                painter.setPen(purple)
-                painter.setBrush(
-                    Qt.BrushStyle.NoBrush
-                )
-                painter.drawEllipse(
-                    logo_rect.adjusted(
-                        6 * scale,
-                        6 * scale,
-                        -6 * scale,
-                        -6 * scale,
+        # --- Logo da montadora (chip branco, sem distorcao) ---
+        x = inner.left()
+        if bool(config.get("show_manufacturer_logo", True)):
+            logo_w = inner.height() * 1.35
+            logo_rect = QRectF(x, inner.top(), logo_w, inner.height())
+            pixmap = self.logo_manager.pixmap(fastest.logo_path)
+            if pixmap is not None and not pixmap.isNull():
+                # Chip branco: logos escuros/coloridos nao somem no roxo.
+                painter.save()
+                try:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(QColor("#FFFFFF"))
+                    chip_radius = max(3.0, 6.0 * scale)
+                    painter.drawRoundedRect(
+                        logo_rect, chip_radius, chip_radius
                     )
+                finally:
+                    painter.restore()
+                target = pixmap_contain_rect(
+                    logo_rect,
+                    pixmap.width(),
+                    pixmap.height(),
+                    padding=max(2.0, 4.0 * scale),
                 )
+                painter.drawPixmap(target, pixmap, QRectF(pixmap.rect()))
+            else:
+                # Fallback de iniciais da montadora, branco sobre o roxo.
+                from src.ui.icons import manufacturer_initials
+
+                initials = manufacturer_initials(
+                    fastest.manufacturer or fastest.vehicle_name
+                )
+                painter.save()
+                try:
+                    painter.setPen(
+                        QPen(on_strip, max(1.2, 2.0 * scale))
+                    )
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    chip_radius = max(3.0, 6.0 * scale)
+                    painter.drawRoundedRect(
+                        logo_rect, chip_radius, chip_radius
+                    )
+                finally:
+                    painter.restore()
                 painter.setFont(
                     self._fit_font(
-                        config,
-                        logo_rect,
-                        initials,
-                        logo_rect.height() * 0.25,
-                        7,
-                        True,
+                        config, logo_rect, initials,
+                        logo_rect.height() * 0.42, 8, True,
                     )
                 )
-                draw_text_legible(painter,
+                painter.setPen(on_strip)
+                draw_text_legible(
+                    painter,
                     logo_rect,
                     Qt.AlignmentFlag.AlignCenter,
                     initials,
+                    outline=not section_enabled,
                 )
+            x = logo_rect.right() + gap
 
-        driver_name = (
-            fastest.driver_name
-            or "Fastest lap"
-        )
-        painter.setFont(
-            self._fit_font(
-                config,
-                driver_rect,
-                driver_name,
-                driver_rect.height() * 0.35,
-                8,
-                True,
-            )
-        )
-        painter.setPen(text)
-        draw_text_legible(painter,
-            driver_rect.adjusted(
-                5 * scale,
-                0,
-                -5 * scale,
-                0,
-            ),
-            Qt.AlignmentFlag.AlignLeft
-            | Qt.AlignmentFlag.AlignVCenter,
-            driver_name,
-        )
-
-        flag_target = flag_rect.adjusted(
-            3 * scale,
-            flag_rect.height() * .28,
-            -3 * scale,
-            -flag_rect.height() * .28,
-        )
-        flag = self.flag_store.pixmap(
-            fastest.nationality,
-            fastest.country_code,
-            max(1, round(flag_target.width())),
-            max(1, round(flag_target.height())),
-        )
-        if flag is not None:
-            painter.drawPixmap(flag_target.toRect(), flag)
-        else:
-            emoji = flag_emoji(fastest.nationality, fastest.country_code)
-            if emoji:
-                painter.setFont(self._fit_font(config, flag_rect, emoji, flag_rect.height()*.34, 8, False))
-                painter.setPen(text)
-                painter.drawText(flag_rect, Qt.AlignmentFlag.AlignCenter, emoji)
-
-        lap_text = self._format_lap(
-            fastest.lap_time_s
-        )
-        painter.setFont(
-            self._fit_font(
-                config,
-                lap_rect,
-                lap_text,
-                lap_rect.height() * 0.40,
-                8,
-                True,
-            )
-        )
-        painter.setPen(purple)
-        draw_text_legible(painter,
-            lap_rect,
-            Qt.AlignmentFlag.AlignCenter,
-            lap_text,
-        )
-
+        # --- Tempo (direita, destaque) + posicao/classe (secundario) ---
+        lap_text = self._format_lap(fastest.lap_time_s)
         class_position = fastest.class_position or fastest.position
         class_name = str(fastest.vehicle_class or "").upper()
         position = (
             f"P{class_position} {class_name}".strip()
             if class_position > 0
-            else ""
+            else class_name
+        )
+        lap_font = self._fit_font(
+            config,
+            QRectF(0, 0, inner.width() * 0.34, inner.height()),
+            lap_text,
+            inner.height() * 0.52,
+            10,
+            True,
+        )
+        lap_width = (
+            QFontMetricsF(lap_font).horizontalAdvance(lap_text)
+            + gap
+        )
+        lap_rect = QRectF(
+            inner.right() - lap_width,
+            inner.top(),
+            lap_width,
+            inner.height() * (0.68 if position else 1.0),
+        )
+        painter.setFont(lap_font)
+        painter.setPen(on_strip)
+        draw_text_legible(
+            painter,
+            lap_rect,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            lap_text,
+            outline=not section_enabled,
+        )
+        if position:
+            position_rect = QRectF(
+                lap_rect.left(),
+                inner.top() + inner.height() * 0.64,
+                lap_width,
+                inner.height() * 0.36,
+            )
+            painter.setFont(
+                self._fit_font(
+                    config, position_rect, position,
+                    inner.height() * 0.26, 7, True,
+                )
+            )
+            muted_on_strip = QColor(on_strip)
+            muted_on_strip.setAlpha(210)
+            painter.setPen(muted_on_strip)
+            draw_text_legible(
+                painter,
+                position_rect,
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                position,
+                outline=not section_enabled,
+            )
+
+        # --- Bandeira (se houver) antes do tempo ---
+        flag_w = inner.height() * 0.72
+        flag_rect = QRectF(
+            lap_rect.left() - gap - flag_w,
+            inner.top() + inner.height() * 0.22,
+            flag_w,
+            inner.height() * 0.56,
+        )
+        flag = self.flag_store.pixmap(
+            fastest.nationality,
+            fastest.country_code,
+            max(1, round(flag_rect.width())),
+            max(1, round(flag_rect.height())),
+        )
+        driver_right = lap_rect.left() - gap
+        if flag is not None:
+            painter.save()
+            try:
+                painter.setPen(QPen(QColor(0, 0, 0, 150), max(1.0, scale)))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(flag_rect)
+            finally:
+                painter.restore()
+            painter.drawPixmap(flag_rect.toRect(), flag)
+            driver_right = flag_rect.left() - gap
+        else:
+            emoji = flag_emoji(fastest.nationality, fastest.country_code)
+            if emoji:
+                painter.setFont(
+                    self._fit_font(
+                        config, flag_rect, emoji,
+                        flag_rect.height() * 0.8, 8, False,
+                    )
+                )
+                painter.setPen(on_strip)
+                painter.drawText(
+                    flag_rect, Qt.AlignmentFlag.AlignCenter, emoji
+                )
+                driver_right = flag_rect.left() - gap
+
+        # --- Nome do piloto (grande, esquerda) ---
+        driver_name = fastest.driver_name or "Fastest lap"
+        driver_rect = QRectF(
+            x,
+            inner.top(),
+            max(10.0, driver_right - x),
+            inner.height(),
         )
         painter.setFont(
             self._fit_font(
-                config,
-                position_rect,
-                position,
-                position_rect.height() * 0.40,
-                7,
-                True,
+                config, driver_rect, driver_name,
+                inner.height() * 0.52, 9, True,
             )
         )
-        painter.setPen(muted)
-        draw_text_legible(painter,
-            position_rect,
-            Qt.AlignmentFlag.AlignCenter,
-            position,
+        painter.setPen(on_strip)
+        draw_text_legible(
+            painter,
+            driver_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            driver_name,
+            outline=not section_enabled,
         )
 
     def _draw_sectors(
