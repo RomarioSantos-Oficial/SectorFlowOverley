@@ -160,6 +160,29 @@ def announcement_kind(
     return None
 
 
+def header_font_sizes(config: object) -> tuple[float, float]:
+    """Tamanhos (rótulo, valor) do cabeçalho do Delta, sem escala.
+
+    Pedido da Joana: a linha de baixo (valores) com letras um pouco
+    maiores que a de cima (rótulos), tudo em negrito (o renderer usa
+    peso bold nas duas). Mesmo se a config antiga trouxer valor menor
+    ou igual ao rótulo, o valor nasce pelo menos 50% maior; o ajuste
+    fino continua nos controles do editor.
+    """
+    cfg = config if isinstance(config, dict) else {}
+    try:
+        label = float(cfg.get("header_label_size", 10.0))
+    except (TypeError, ValueError):
+        label = 10.0
+    try:
+        value = float(cfg.get("header_value_size", 21.0))
+    except (TypeError, ValueError):
+        value = 21.0
+    label = max(6.0, label)
+    value = max(value, label * 1.5)
+    return label, value
+
+
 def gain_loss_enabled(config: object) -> bool:
     """Exibição de ganho/perda do delta (barra, número e histórico).
 

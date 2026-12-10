@@ -131,7 +131,7 @@
         "family": "Segoe UI"
       },
       "header_label_size": 10,
-      "header_value_size": 19,
+      "header_value_size": 21,
       "header_highlight_item": "session_type",
       "header_radius": 6,
       "header_border_width": 0.8,
@@ -1321,7 +1321,7 @@
         "family": "Segoe UI"
       },
       "header_label_size": 10,
-      "header_value_size": 19,
+      "header_value_size": 21,
       "header_highlight_item": "session_type",
       "header_radius": 6,
       "header_border_width": 0.8,
@@ -2515,7 +2515,7 @@
             "family": "Segoe UI"
           },
           "header_label_size": 10,
-          "header_value_size": 19,
+          "header_value_size": 21,
           "header_highlight_item": "session_type",
           "header_radius": 6,
           "header_border_width": 0.8,
@@ -3709,7 +3709,7 @@
             "family": "Segoe UI"
           },
           "header_label_size": 10,
-          "header_value_size": 19,
+          "header_value_size": 21,
           "header_highlight_item": "session_type",
           "header_radius": 6,
           "header_border_width": 0.8,
