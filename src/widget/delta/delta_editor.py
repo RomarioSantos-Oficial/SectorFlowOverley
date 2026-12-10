@@ -34,7 +34,7 @@ from src.widget.base.config_defaults import (
     delta_background_mode,
     delta_element_enabled,
 )
-from src.widget.base.style import apply_editor_style, resolve_tokens
+from src.widget.base.style import apply_editor_style, style_color_button, resolve_tokens
 
 from src.i18n import tr
 
@@ -995,6 +995,7 @@ class DeltaEditor(QDialog):
         value = selected.name(QColor.NameFormat.HexRgb)
         style[key] = value
         button.setText(value)
+        style_color_button(button, value)
         self._emit()
 
     def _choose_logo_directory(self) -> None:
@@ -1087,6 +1088,7 @@ class DeltaEditor(QDialog):
         self._color_buttons[key].setText(
             value
         )
+        style_color_button(self._color_buttons[key], value)
         self._emit()
 
     def _emit(self) -> None:

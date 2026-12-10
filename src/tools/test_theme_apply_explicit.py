@@ -365,3 +365,78 @@ class ConfigMigrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EditorThemeStylesheetTests(unittest.TestCase):
+    """Todos os editores seguem o tema escolhido.
+
+    Regressao do print da Joana: menu em Broadcast (azul escuro) e o
+    editor de Compartilhamento de rede preto com amarelo. A config do
+    URL nao tem cores nem tema, a folha base do editor nascia no Alto
+    contraste e, com seletores mais especificos, vencia a folha do
+    tema empilhada depois. A folha do tema agora e completa, escopada
+    em ``QDialog#sectorflowEditor`` e substitui a base.
+    """
+
+    def test_every_theme_editor_stylesheet_is_complete_and_scoped(self) -> None:
+        for theme_id in (
+            "alto_contraste", "broadcast", "sectorflow_dark", "minimalista"
+        ):
+            theme = get_theme(theme_id)
+            css = build_editor_stylesheet(theme)
+            for token in ("background", "panel", "border", "text",
+                          "muted", "accent", "success"):
+                self.assertIn(theme["colors"][token], css, (theme_id, token))
+            # Completa: mesmas regras da base, incluindo rotulos de
+            # secao/nota e slider, para substituir a base sem perder
+            # nada nem deixar cor do tema anterior.
+            for selector in ("QLabel#sectionTitle", "QLabel#mutedNote",
+                             "QGroupBox::title", "QTabBar::tab:selected",
+                             "QCheckBox::indicator:checked",
+                             "QSlider::handle:horizontal",
+                             "QScrollBar::handle:vertical"):
+                self.assertIn(selector, css, (theme_id, selector))
+            # Todo seletor escopado no editor: especificidade igual a
+            # da base, entao a folha do tema vence em qualquer config.
+            for line in css.splitlines():
+                line = line.strip()
+                if "{" in line:
+                    selector = line.split("{")[0].strip()
+                    for part in selector.split(","):
+                        self.assertTrue(
+                            part.strip().startswith(
+                                "QDialog#sectorflowEditor"
+                            ),
+                            (theme_id, part),
+                        )
+
+    def test_broadcast_editor_has_no_alto_contraste_leak(self) -> None:
+        css = build_editor_stylesheet(get_theme("broadcast"))
+        # Preto/amarelo do Alto contraste nao vazam para o Broadcast.
+        self.assertNotIn("#000000", css)
+        self.assertNotIn("#FFD21F", css)
+        self.assertIn("#0A101C", css)
+        self.assertIn("#00C2FF", css)
+
+    def test_all_editors_apply_shared_editor_style(self) -> None:
+        # Auditoria: nenhum editor com estilo fixo proprio; todos
+        # montam a base compartilhada (que o menu substitui pela folha
+        # do tema escolhido) ou herdam de um editor que monta.
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        editors = sorted(root.glob("src/widget/*/*_editor.py"))
+        self.assertGreaterEqual(len(editors), 13)
+        for path in editors:
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(
+                "apply_editor_style" in text
+                or "StandingsEditor" in text,
+                path.name,
+            )
+            # Sem cor fixa de chrome do editor (preto/amarelo etc.):
+            # hex so pode aparecer como padrao de cor semantica do
+            # widget (botao de cor), nunca em stylesheet do dialogo.
+            self.assertNotIn("setStyleSheet", text.replace(
+                "button.setStyleSheet", ""
+            ), path.name)

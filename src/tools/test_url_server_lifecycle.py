@@ -49,6 +49,10 @@ class UrlServerLifecycleTests(unittest.TestCase):
             self.assertIsNotNone(widget._server)
             with urlopen(f"http://127.0.0.1:{port}/", timeout=1.0) as response:
                 self.assertEqual(response.status, 200)
+            # Ativar sobe o servidor de verdade: /health responde ja.
+            with urlopen(f"http://127.0.0.1:{port}/health", timeout=1.0) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"ok")
 
             widget.update_config({**enabled, "enabled": False})
             self.assertIsNone(widget._server)
@@ -151,3 +155,23 @@ class UrlServerLifecycleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_occupied_port_records_error_instead_of_silent_failure(self) -> None:
+        blocker = socket.socket()
+        blocker.bind(("0.0.0.0", 0))
+        blocker.listen(1)
+        port = int(blocker.getsockname()[1])
+        try:
+            widget = UrlServerWidget("url", {
+                "enabled": True, "bind_host": "127.0.0.1", "port": port,
+                "fps": 10, "published_widgets": [],
+            })
+            try:
+                self.assertIsNone(widget._server)
+                self.assertIn(str(port), widget.last_error)
+            finally:
+                widget.stop_server()
+                widget.deleteLater()
+        finally:
+            blocker.close()

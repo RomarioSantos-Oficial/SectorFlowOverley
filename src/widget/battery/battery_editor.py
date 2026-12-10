@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
-from src.widget.base.style import apply_editor_style
+from src.widget.base.style import apply_editor_style, style_color_button
 from src.widget.base.config_defaults import BATTERY_COLOR_DEFAULTS, config_bool
 from src.widget.base.config_defaults import config_bool
 
@@ -679,6 +679,7 @@ class BatteryEditor(QDialog):
         self.color_buttons[key].setText(
             value
         )
+        style_color_button(self.color_buttons[key], value)
         self._emit()
 
     def _set(

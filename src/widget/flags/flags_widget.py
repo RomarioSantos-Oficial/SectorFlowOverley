@@ -1319,8 +1319,22 @@ class FlagsWidget(QWidget):
                     f"{arrival}{sector_suffix}"
                 )
 
+            # Azul e amarela simultâneas dividem o radar sem misturar:
+            # causadores da amarela em vermelho, da azul em azul, e um
+            # carro que é causador das duas aparece uma vez só (o
+            # perigo da amarela tem prioridade na cor).
+            yellow_slots = {car.slot_id for car in yellow.cars}
             self.yellow_radar.update_radar_data(
-                yellow.cars + (blue.cars if blue.active else []),
+                yellow.cars
+                + (
+                    [
+                        car
+                        for car in blue.cars
+                        if car.slot_id not in yellow_slots
+                    ]
+                    if blue.active
+                    else []
+                ),
                 player_is_yellow_hazard=yellow.player_is_hazard,
             )
             self.yellow_card.show()

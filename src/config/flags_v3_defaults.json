@@ -25,7 +25,7 @@
   "green_flag_duration_seconds": 3,
   "yellow_lookahead_seconds": 10,
   "yellow_lookbehind_seconds": 2,
-  "blue_lookahead_seconds": 10,
+  "blue_lookahead_seconds": 3,
   "yellow_max_ahead_m": 900,
   "yellow_max_behind_m": 300,
   "yellow_hazard_speed_kmh": 15.12,

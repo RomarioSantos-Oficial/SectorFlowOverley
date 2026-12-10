@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
-from src.widget.base.style import apply_editor_style
+from src.widget.base.style import apply_editor_style, style_color_button
 from src.widget.base.config_defaults import FLAGS_COLOR_DEFAULTS
 from src.widget.base.config_defaults import config_bool
 
@@ -226,44 +226,8 @@ class FlagsEditor(QDialog):
                 1.0,
                 20.0,
                 1.0,
-                10.0,
+                3.0,
                 " s",
-            ),
-            (
-                "yellow_lookahead_seconds",
-                "Janela amarela à frente:",
-                1.0,
-                10.0,
-                0.5,
-                10.0,
-                " s",
-            ),
-            (
-                "yellow_lookbehind_seconds",
-                "Janela amarela atrás:",
-                0.0,
-                10.0,
-                0.5,
-                2.0,
-                " s",
-            ),
-            (
-                "yellow_max_ahead_m",
-                "Máximo à frente:",
-                100.0,
-                1500.0,
-                50.0,
-                900.0,
-                " m",
-            ),
-            (
-                "yellow_max_behind_m",
-                "Máximo atrás:",
-                0.0,
-                300.0,
-                10.0,
-                300.0,
-                " m",
             ),
             (
                 "yellow_hazard_speed_kmh",
@@ -292,14 +256,15 @@ class FlagsEditor(QDialog):
             )
             spin.setSingleStep(step)
             spin.setSuffix(suffix)
-            spin.setValue(
-                float(
-                    self.config.get(
-                        key,
-                        default,
-                    )
-                )
-            )
+            try:
+                saved_value = float(self.config.get(key, default))
+            except (TypeError, ValueError):
+                saved_value = default
+            # Janela azul salva no padrao de fabrica anterior
+            # (10 s) migra para o padrao novo da Joana (3 s).
+            if key == "blue_lookahead_seconds" and saved_value == 10.0:
+                saved_value = 3.0
+            spin.setValue(saved_value)
             spin.valueChanged.connect(
                 lambda value, current=key:
                 self._set(
@@ -536,6 +501,7 @@ class FlagsEditor(QDialog):
         self.color_buttons[key].setText(
             value
         )
+        style_color_button(self.color_buttons[key], value)
         self._emit()
 
     def _set(
