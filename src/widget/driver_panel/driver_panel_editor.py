@@ -320,6 +320,7 @@ class DriverPanelEditor(QDialog):
             ("graph_show_scale_labels", "Mostrar escala numérica"),
             ("graph_extrema_markers", "Destacar pontos mínimo e máximo do acelerador"),
             ("graph_curve_glow", "Realce suave das linhas"),
+            ("graph_tc_highlight", "Destacar em amarelo o trecho com controle de tração (TC) atuando"),
         ):
             check = QCheckBox()
             check.setChecked(bool(self.config.get(key, True)))

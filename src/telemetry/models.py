@@ -200,6 +200,9 @@ class PlayerData:
     tire_condition: list[float] = field(default_factory=list)
     current_lap_invalidated: bool = False
     last_lap_invalidated: bool = False
+    # Controle de tracao atuando agora (mTCActive da telemetria do
+    # LMU): a fonte expoe direto, sem precisar derivar de slip/pedal.
+    tc_active: bool = False
 
     # Sistema híbrido / bateria.
     regen_kw: float = 0.0
