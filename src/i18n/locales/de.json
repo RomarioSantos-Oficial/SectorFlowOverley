@@ -939,5 +939,13 @@
   "Fonte da célula do pit:": "Schriftgröße der Boxenzelle:",
   "Mostrar volta da parada no pit:": "Runde des Boxenstopps anzeigen:",
   "Alternar tempo/volta do pit a cada:": "Boxenzeit/Runde wechseln alle:",
-  "Manter volta da parada por:": "Runde des Boxenstopps behalten für:"
+  "Manter volta da parada por:": "Runde des Boxenstopps behalten für:",
+  "Quando você estiver na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Während Sie in der Garage sind, zeigt der geteilte Bildschirm (OBS/Handy) nur ein Bild und verbirgt Ihr Setup vor dem Stream. Beim Verlassen der Garage kommen die Widgets von selbst zurück. Auf Ihrem eigenen Bildschirm ändert sich nichts. Das Spiel meldet, dass das Auto in der Garage ist, aber nicht, in welchem Tab Sie sind: Der Schutz gilt, solange Sie in der Garage sind.",
+  "Esconder setup na transmissão": "Setup im Stream verbergen",
+  "Sem imagem escolhida: usa a imagem padrão do programa": "Kein Bild gewählt: Standardbild des Programms wird verwendet",
+  "Usar padrão": "Standard verwenden",
+  "Imagem de proteção:": "Schutzbild:",
+  "Proteção para transmissão": "Stream-Schutz",
+  "Escolher imagem de proteção": "Schutzbild wählen",
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Bilder (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
 }

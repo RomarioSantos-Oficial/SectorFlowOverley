@@ -948,5 +948,13 @@
   "Fonte da célula do pit:": "Pit cell font size:",
   "Mostrar volta da parada no pit:": "Show pit stop lap:",
   "Alternar tempo/volta do pit a cada:": "Alternate pit time/lap every:",
-  "Manter volta da parada por:": "Keep pit stop lap for:"
+  "Manter volta da parada por:": "Keep pit stop lap for:",
+  "Quando você estiver na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "While you are in the garage, the shared screen (OBS/phone) shows only an image, hiding your setup from the stream. When you leave the garage, the widgets come back by themselves. Nothing changes on your own screen. The game reports that the car is in the garage, but not which tab you are on: protection applies while you are in the garage.",
+  "Esconder setup na transmissão": "Hide setup on stream",
+  "Sem imagem escolhida: usa a imagem padrão do programa": "No image chosen: uses the program's default image",
+  "Usar padrão": "Use default",
+  "Imagem de proteção:": "Protection image:",
+  "Proteção para transmissão": "Stream protection",
+  "Escolher imagem de proteção": "Choose protection image",
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
 }

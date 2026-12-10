@@ -16,5 +16,7 @@
     "damage",
     "weather",
     "flags"
-  ]
+  ],
+  "hide_setup_in_garage": false,
+  "privacy_image_path": ""
 }

@@ -939,5 +939,13 @@
   "Fonte da célula do pit:": "Dimensione carattere cella box:",
   "Mostrar volta da parada no pit:": "Mostra giro della sosta ai box:",
   "Alternar tempo/volta do pit a cada:": "Alterna tempo/giro box ogni:",
-  "Manter volta da parada por:": "Mantieni giro della sosta per:"
+  "Manter volta da parada por:": "Mantieni giro della sosta per:",
+  "Quando você estiver na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Mentre sei in garage, lo schermo condiviso (OBS/telefono) mostra solo un'immagine, nascondendo l'assetto dalla trasmissione. Quando esci dal garage, i widget tornano da soli. Sul tuo schermo non cambia nulla. Il gioco segnala che l'auto è in garage, ma non in quale scheda sei: la protezione vale mentre sei in garage.",
+  "Esconder setup na transmissão": "Nascondi assetto in trasmissione",
+  "Sem imagem escolhida: usa a imagem padrão do programa": "Nessuna immagine scelta: usa l'immagine predefinita del programma",
+  "Usar padrão": "Usa predefinita",
+  "Imagem de proteção:": "Immagine di protezione:",
+  "Proteção para transmissão": "Protezione trasmissione",
+  "Escolher imagem de proteção": "Scegli immagine di protezione",
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Immagini (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
 }

@@ -13,7 +13,12 @@ from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPoint, QTimer, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
-from .network_share import effective_bind_host
+from .network_share import (
+    effective_bind_host,
+    load_privacy_image,
+    privacy_active,
+    protection_html,
+)
 from .url_page import index_html
 from src.widget.base.config_defaults import config_bool
 
@@ -54,6 +59,8 @@ class UrlServerWidget(QWidget):
         self.sources: dict[str, QWidget] = {}; self.frames: dict[str, bytes] = {}
         self._client_seen_at: dict[str, float] = {}
         self._output_requested = False
+        self._player_in_garage = False
+        self._privacy_image_cache: tuple[bytes, str] | None = None
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
         self._mdns: Any | None = None
@@ -77,6 +84,10 @@ class UrlServerWidget(QWidget):
     def update_config(self, config: dict[str, Any]) -> None:
         old = (self.config.get("bind_host"), self.config.get("port")) if self.config else None
         self.config = config
+        self._privacy_image_cache = None
+        if self.privacy_protected:
+            with self._lock:
+                self.frames.clear()
         fps = max(1, min(30, _safe_int(config.get("fps", 10), 10)))
         interval = max(33, round(1000 / fps))
         new = (config.get("bind_host"), config.get("port"))
@@ -126,8 +137,37 @@ class UrlServerWidget(QWidget):
         self.output_active = active
         self.capture_frames()
 
+    @property
+    def privacy_protected(self) -> bool:
+        # Tela de protecao do streamer: opcao ligada + carro na
+        # garagem (o jogo nao informa a aba de setup; o gatilho e a
+        # garagem). Vale so para a tela compartilhada.
+        return privacy_active(self.config, self._player_in_garage)
+
+    def set_player_in_garage(self, in_garage: bool) -> None:
+        in_garage = bool(in_garage)
+        if in_garage == self._player_in_garage:
+            return
+        self._player_in_garage = in_garage
+        if self.privacy_protected:
+            # Entrando na protecao: nenhum frame anterior pode vazar.
+            with self._lock:
+                self.frames.clear()
+        else:
+            self.capture_frames()
+
+    def _privacy_image(self) -> tuple[bytes, str]:
+        if self._privacy_image_cache is None:
+            self._privacy_image_cache = load_privacy_image(self.config)
+        return self._privacy_image_cache
+
     def capture_frames(self) -> None:
         if self._server is None: return
+        if self.privacy_protected:
+            # Protegido: nao renderiza widget nenhum para a rede.
+            with self._lock:
+                self.frames.clear()
+            return
         rendered: dict[str, bytes] = {}
         for widget_id, widget in list(self.sources.items()):
             if not self.is_client_active(widget_id):
@@ -162,6 +202,13 @@ class UrlServerWidget(QWidget):
                     # Resposta imediata para testar se o servidor subiu
                     # (ativar no menu/editor) sem depender de widget.
                     payload = b"ok"; self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                elif path == "/privacy-image":
+                    payload, mime = owner._privacy_image()
+                    self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                elif owner.privacy_protected and (path == "/" or path == "/index.html" or path.startswith("/widget/")):
+                    # Painel e widgets individuais: so a imagem de
+                    # protecao, sem lista nem dado de setup/telemetria.
+                    self._send_html(protection_html())
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]
@@ -172,6 +219,12 @@ class UrlServerWidget(QWidget):
                     key = path[len("/frame/"):-4]
                     if not owner._mark_client_active(key):
                         self._send_not_found(); return
+                    if owner.privacy_protected:
+                        # OBS/celular pedindo frame: recebe a imagem de
+                        # protecao, nunca o widget com setup/telemetria.
+                        payload, mime = owner._privacy_image()
+                        self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                        return
                     with owner._lock: payload = owner.frames.get(key)
                     if payload is None:
                         # Widget publicado e cliente reconhecido, mas o

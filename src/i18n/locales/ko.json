@@ -939,5 +939,13 @@
   "Fonte da célula do pit:": "피트 셀 글꼴 크기:",
   "Mostrar volta da parada no pit:": "피트 스톱 랩 표시:",
   "Alternar tempo/volta do pit a cada:": "피트 시간/랩 전환 간격:",
-  "Manter volta da parada por:": "피트 스톱 랩 유지 기간:"
+  "Manter volta da parada por:": "피트 스톱 랩 유지 기간:",
+  "Quando você estiver na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "차고에 있는 동안 공유 화면(OBS/휴대폰)에는 이미지만 표시되어 방송에서 셋업이 숨겨집니다. 차고를 나가면 위젯이 자동으로 돌아옵니다. 본인 화면은 바뀌지 않습니다. 게임은 차가 차고에 있는지는 알려주지만 어떤 탭에 있는지는 알려주지 않습니다: 차고에 있는 동안 보호가 적용됩니다.",
+  "Esconder setup na transmissão": "방송에서 셋업 숨기기",
+  "Sem imagem escolhida: usa a imagem padrão do programa": "선택한 이미지 없음: 프로그램 기본 이미지 사용",
+  "Usar padrão": "기본값 사용",
+  "Imagem de proteção:": "보호 이미지:",
+  "Proteção para transmissão": "방송 보호",
+  "Escolher imagem de proteção": "보호 이미지 선택",
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "이미지 (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
 }

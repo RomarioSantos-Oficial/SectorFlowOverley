@@ -448,3 +448,101 @@ def windows_network_profiles(runner=None) -> list[dict[str, str]]:
         return parse_network_profiles(runner())
     except (OSError, subprocess.SubprocessError):
         return []
+
+
+# ------------------------------------------------- tela de protecao (streamer)
+# O jogo informa que o carro esta na garagem (in_garage/mInGarageStall),
+# mas nao em qual aba da interface a pessoa esta. O gatilho e a garagem:
+# com a opcao ligada, a tela compartilhada mostra so a imagem de protecao
+# enquanto estiver na garagem, escondendo setup/telemetria da transmissao.
+
+PRIVACY_IMAGE_EXTENSIONS = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+}
+
+
+def privacy_enabled(config: dict[str, Any]) -> bool:
+    """Opcao "Esconder setup na transmissao" (padrao desligado)."""
+    return config_bool(config.get("hide_setup_in_garage", False), False)
+
+
+def privacy_active(config: dict[str, Any], player_in_garage: bool) -> bool:
+    """Protecao valendo agora: opcao ligada E jogador na garagem."""
+    return privacy_enabled(config) and bool(player_in_garage)
+
+
+def player_in_garage(session: Any) -> bool:
+    """Jogador na garagem a partir da sessao (sem mudar a fonte)."""
+    for driver in list(getattr(session, "drivers", []) or []):
+        if bool(getattr(driver, "is_player", False)):
+            return bool(getattr(driver, "in_garage", False))
+    return False
+
+
+def privacy_image_mime(path: Any) -> str | None:
+    name = str(path or "").strip().lower()
+    for extension, mime in PRIVACY_IMAGE_EXTENSIONS.items():
+        if name.endswith(extension):
+            return mime
+    return None
+
+
+def load_privacy_image(config: dict[str, Any]) -> tuple[bytes, str]:
+    """Imagem de protecao: a escolhida pelo jogador ou a padrao.
+
+    Arquivo ausente, ilegivel ou de tipo nao suportado cai para a
+    imagem padrao do programa (bandeira rosa da Joana, completa com
+    fundo preto), nunca para tela vazia nem para os widgets.
+    """
+    import os
+
+    path = str(config.get("privacy_image_path", "") or "").strip()
+    mime = privacy_image_mime(path)
+    if path and mime:
+        try:
+            with open(os.path.expandvars(os.path.expanduser(path)), "rb") as handle:
+                data = handle.read()
+            if data:
+                return data, mime
+        except OSError:
+            pass
+    # Import direto do arquivo: passar pelo pacote standings puxaria
+    # o editor Qt, e esta logica precisa rodar sem PySide6.
+    import importlib.util
+    import os as _os
+
+    module_path = _os.path.join(
+        _os.path.dirname(__file__), "..", "standings", "default_flag_image.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "sectorflow_default_flag_image", module_path
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.default_flag_png_bytes(), "image/png"
+
+
+def protection_html(title: str = "SectorFlow") -> str:
+    """Pagina compartilhada no estado protegido: so a imagem.
+
+    Sem lista de widgets, sem link de frame, sem nenhum dado de
+    setup/telemetria. Recarrega sozinha para voltar aos widgets ao
+    sair da garagem sem a pessoa precisar atualizar a pagina/OBS.
+    """
+    import html as _html
+
+    safe_title = _html.escape(str(title or "SectorFlow"))
+    return (
+        '<!doctype html><html><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="3">'
+        f"<title>{safe_title}</title>"
+        "<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;"
+        "background:#000}img{display:block;width:100%;height:100%;"
+        "object-fit:contain}</style></head>"
+        '<body><img src="/privacy-image" alt=""></body></html>'
+    )

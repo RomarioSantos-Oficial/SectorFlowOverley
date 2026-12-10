@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
@@ -28,8 +29,10 @@ from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import tr
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import config_bool
 from src.widget.url.network_share import (
     DIAGNOSTIC_STEPS,
+    privacy_enabled,
     dashboard_url,
     detect_network_hosts,
     effective_bind_host,
@@ -204,6 +207,47 @@ class UrlEditor(QDialog):
         firewall_button.clicked.connect(self._open_windows_firewall)
         diagnostic_layout.addWidget(firewall_button)
         connection_page.addWidget(diagnostic)
+        # Tela de protecao para streamer: na garagem mexendo no setup,
+        # a tela compartilhada mostra so uma imagem. O jogo informa
+        # que o carro esta na garagem, nao em qual aba ela esta: o
+        # gatilho e estar na garagem, dito sem prometer detectar a aba.
+        privacy = QGroupBox(tr("Proteção para transmissão"))
+        privacy_form = QFormLayout(privacy)
+        privacy_hint = QLabel(tr(
+            "Quando você estiver na garagem, a tela compartilhada "
+            "(OBS/celular) mostra só uma imagem, escondendo o setup "
+            "da transmissão. Ao sair da garagem, os widgets voltam "
+            "sozinhos. Na sua tela nada muda. O jogo informa que o "
+            "carro está na garagem, mas não em qual aba você está: "
+            "a proteção vale enquanto estiver na garagem."
+        ))
+        privacy_hint.setWordWrap(True)
+        privacy_form.addRow(privacy_hint)
+        self.privacy_toggle = QCheckBox(tr("Esconder setup na transmissão"))
+        self.privacy_toggle.setChecked(privacy_enabled(self.config))
+        self.privacy_toggle.toggled.connect(
+            lambda value: self._set("hide_setup_in_garage", bool(value))
+        )
+        privacy_form.addRow(self.privacy_toggle)
+        self.privacy_image_line = QLineEdit(
+            str(self.config.get("privacy_image_path", "") or "")
+        )
+        self.privacy_image_line.setReadOnly(True)
+        self.privacy_image_line.setPlaceholderText(tr(
+            "Sem imagem escolhida: usa a imagem padrão do programa"
+        ))
+        choose_image = QPushButton(tr("Escolher imagem…"))
+        choose_image.clicked.connect(self._choose_privacy_image)
+        clear_image = QPushButton(tr("Usar padrão"))
+        clear_image.clicked.connect(self._clear_privacy_image)
+        image_row = QWidget()
+        image_layout = QHBoxLayout(image_row)
+        image_layout.setContentsMargins(0, 0, 0, 0)
+        image_layout.addWidget(self.privacy_image_line, 1)
+        image_layout.addWidget(choose_image)
+        image_layout.addWidget(clear_image)
+        privacy_form.addRow(tr("Imagem de proteção:"), image_row)
+        connection_page.addWidget(privacy)
         connection_page.addStretch(1)
 
         widgets_page = add_editor_tab(tabs, "Widgets compartilhados")
@@ -271,6 +315,21 @@ class UrlEditor(QDialog):
         if value:
             selected.append(key)
         self._set("published_widgets", selected)
+
+    def _choose_privacy_image(self) -> None:
+        path, _filter = QFileDialog.getOpenFileName(
+            self,
+            tr("Escolher imagem de proteção"),
+            str(self.config.get("privacy_image_path", "") or ""),
+            tr("Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"),
+        )
+        if path:
+            self.privacy_image_line.setText(path)
+            self._set("privacy_image_path", path)
+
+    def _clear_privacy_image(self) -> None:
+        self.privacy_image_line.clear()
+        self._set("privacy_image_path", "")
 
     def _toggle_sharing(self) -> None:
         # Ativar aqui mesmo sobe o servidor pelo mesmo caminho do menu

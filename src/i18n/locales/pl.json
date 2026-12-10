@@ -939,5 +939,13 @@
   "Fonte da célula do pit:": "Rozmiar czcionki komórki pit stopu:",
   "Mostrar volta da parada no pit:": "Pokaż okrążenie zjazdu do boksu:",
   "Alternar tempo/volta do pit a cada:": "Przełączaj czas/okrążenie pit stopu co:",
-  "Manter volta da parada por:": "Zachowaj okrążenie zjazdu przez:"
+  "Manter volta da parada por:": "Zachowaj okrążenie zjazdu przez:",
+  "Quando você estiver na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Gdy jesteś w garażu, udostępniony ekran (OBS/telefon) pokazuje tylko obraz, ukrywając ustawienia przed transmisją. Po wyjeździe z garażu widżety wracają same. Na Twoim ekranie nic się nie zmienia. Gra informuje, że auto jest w garażu, ale nie w której zakładce jesteś: ochrona działa, dopóki jesteś w garażu.",
+  "Esconder setup na transmissão": "Ukryj ustawienia w transmisji",
+  "Sem imagem escolhida: usa a imagem padrão do programa": "Nie wybrano obrazu: używany jest domyślny obraz programu",
+  "Usar padrão": "Użyj domyślnego",
+  "Imagem de proteção:": "Obraz ochronny:",
+  "Proteção para transmissão": "Ochrona transmisji",
+  "Escolher imagem de proteção": "Wybierz obraz ochronny",
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Obrazy (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
 }

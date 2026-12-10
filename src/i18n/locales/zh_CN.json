@@ -939,5 +939,13 @@
   "Fonte da célula do pit:": "进站单元格字体大小：",
   "Mostrar volta da parada no pit:": "显示进站圈数：",
   "Alternar tempo/volta do pit a cada:": "进站时间/圈数切换间隔：",
-  "Manter volta da parada por:": "保留进站圈数："
+  "Manter volta da parada por:": "保留进站圈数：",
+  "Quando você estiver na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "当你在车库时，共享画面（OBS/手机）只显示一张图片，隐藏直播中的调校设置。离开车库后，组件会自动恢复。你自己的画面不会改变。游戏只报告赛车在车库中，不报告你所在的标签页：保护在你在车库期间生效。",
+  "Esconder setup na transmissão": "在直播中隐藏调校",
+  "Sem imagem escolhida: usa a imagem padrão do programa": "未选择图片：使用程序默认图片",
+  "Usar padrão": "使用默认",
+  "Imagem de proteção:": "保护图片：",
+  "Proteção para transmissão": "直播保护",
+  "Escolher imagem de proteção": "选择保护图片",
+  "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "图片 (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"
 }

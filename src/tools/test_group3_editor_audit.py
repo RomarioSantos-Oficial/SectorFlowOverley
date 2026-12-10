@@ -218,6 +218,7 @@ EDITORS: dict[str, tuple[str, list[str]]] = {
         [
             "src/widget/url/url_server_widget.py",
             "src/widget/url/url_page.py",
+            "src/widget/url/network_share.py",
         ],
     ),
 }
