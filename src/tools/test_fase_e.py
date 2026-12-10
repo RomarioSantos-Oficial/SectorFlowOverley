@@ -108,9 +108,9 @@ class MenuFixedHeaderFooterTests(unittest.TestCase):
             "page_layout.addWidget(self._build_footer())", source
         )
         order = [
-            source.index("root.addWidget(self._build_header())"),
+            source.index("root.addWidget(self._menu_header, 0)"),
             source.index("root.addWidget(page_scroll, 1)"),
-            source.index("root.addWidget(self._build_footer())"),
+            source.index("root.addWidget(self._menu_footer, 0)"),
         ]
         self.assertEqual(order, sorted(order))
         # So o miolo rola: grupos e abas dentro da pagina da rolagem.

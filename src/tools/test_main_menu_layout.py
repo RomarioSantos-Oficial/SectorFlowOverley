@@ -116,9 +116,13 @@ class SingleScrollTests(unittest.TestCase):
             "page_layout.addWidget(self._build_header())", MENU_SOURCE
         )
         self.assertLess(
-            MENU_SOURCE.index("root.addWidget(self._build_header())"),
+            MENU_SOURCE.index("root.addWidget(self._menu_header, 0)"),
             MENU_SOURCE.index("root.addWidget(page_scroll, 1)"),
         )
+        # Altura fixa e referência explícita: não pode voltar para
+        # dentro da página rolável nem encolher com o miolo.
+        self.assertIn("self._menu_header = self._build_header()", MENU_SOURCE)
+        self.assertIn('setProperty("menuRegion", "header")', MENU_SOURCE)
         for marker in (
             '"headerLogo"',
             '"mainTitle"',
@@ -139,7 +143,14 @@ class SingleScrollTests(unittest.TestCase):
         )
         self.assertLess(
             MENU_SOURCE.index("root.addWidget(page_scroll, 1)"),
-            MENU_SOURCE.index("root.addWidget(self._build_footer())"),
+            MENU_SOURCE.index("root.addWidget(self._menu_footer, 0)"),
+        )
+        self.assertIn("self._menu_footer = self._build_footer()", MENU_SOURCE)
+        self.assertIn('setProperty("menuRegion", "footer")', MENU_SOURCE)
+        # Os dois com altura fixa (stretch 0 no raiz, miolo stretch 1).
+        self.assertEqual(
+            MENU_SOURCE.count("QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed"),
+            2,
         )
 
 

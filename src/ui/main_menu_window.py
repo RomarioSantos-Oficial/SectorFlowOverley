@@ -115,7 +115,16 @@ class MainMenuWindow(QMainWindow):
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
-        root.addWidget(self._build_header())
+        # Referências explícitas + altura fixa: cabeçalho e rodapé são
+        # irmãos da QScrollArea no layout raiz, nunca filhos da página
+        # rolável. Sem isso, qualquer regressão de layout voltaria a
+        # fazê-los rolar junto com o miolo (verificação da Joana).
+        self._menu_header = self._build_header()
+        self._menu_header.setProperty("menuRegion", "header")
+        self._menu_header.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        root.addWidget(self._menu_header, 0)
         page_scroll = QScrollArea()
         page_scroll.setObjectName("menuPageScroll")
         page_scroll.setWidgetResizable(True)
@@ -149,7 +158,12 @@ class MainMenuWindow(QMainWindow):
         root.addWidget(page_scroll, 1)
         # Rodapé fora da área de rolagem: fixo embaixo, sempre
         # visível, sem rolar junto com o conteúdo.
-        root.addWidget(self._build_footer())
+        self._menu_footer = self._build_footer()
+        self._menu_footer.setProperty("menuRegion", "footer")
+        self._menu_footer.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        root.addWidget(self._menu_footer, 0)
         self._apply_style()
         # Troca de tema (menu, preset ou qualquer chamador) reestiliza o
         # menu e os editores abertos imediatamente.
