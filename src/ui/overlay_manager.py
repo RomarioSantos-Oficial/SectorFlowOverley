@@ -30,6 +30,11 @@ from src.widget.fuel_time.fuel_time_widget import FuelTimeWidget
 from src.widget.lap_timer.lap_timer_widget import LapTimerWidget
 from src.widget.url.url_server_widget import UrlServerWidget
 from src.widget.radar.radar_widget import RadarWidget
+from src.ui.theme import (
+    apply_theme_to_widgets,
+    get_theme,
+    resolve_theme_id,
+)
 
 
 class OverlayManager(QObject):
@@ -734,6 +739,37 @@ class OverlayManager(QObject):
             self._configure_url_sources()
 
         self.save_config()
+
+    @property
+    def theme_id(self) -> str:
+        return resolve_theme_id(self.config_data.get("theme"))
+
+    def apply_theme(self, theme_id: str) -> str:
+        """Aplica um tema visual aos widgets do perfil ativo.
+
+        Somente chaves genéricas ainda iguais à linha de base (último tema
+        aplicado, ou os padrões de fábrica na primeira troca) são
+        recoloridas; personalizações manuais do usuário são preservadas.
+        Retorna o id do tema efetivamente aplicado.
+        """
+        resolved = resolve_theme_id(theme_id)
+        theme = get_theme(resolved)
+        widgets = self.config_data.get("widgets", {})
+        baselines = self.config_data.get("theme_baseline")
+        if not isinstance(baselines, dict) or not baselines:
+            baselines = self.config_data.get("defaults", {})
+        themed, new_baselines = apply_theme_to_widgets(
+            widgets,
+            theme,
+            baselines=baselines if isinstance(baselines, dict) else None,
+        )
+        self.config_data["theme"] = resolved
+        self.config_data["theme_baseline"] = new_baselines
+        for widget_id, config in themed.items():
+            if config != widgets.get(widget_id):
+                self.update_widget_config(widget_id, config)
+        self.save_config()
+        return resolved
 
     def restore_widget_default(self, widget_id: str) -> None:
         default = self.config_data.get("defaults", {}).get(widget_id)

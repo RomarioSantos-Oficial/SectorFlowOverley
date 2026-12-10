@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui.menu_row import MenuRow
+from src.ui.theme import theme_items
 from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import LANGUAGES, app_language, set_app_language, tr
 from src.widget.delta.delta_editor import DeltaEditor
@@ -305,6 +306,17 @@ class MainMenuWindow(QMainWindow):
         self.language_combo.setToolTip("Idioma da interface")
         self.language_combo.currentIndexChanged.connect(self._change_language)
         layout.addWidget(self.language_combo)
+        layout.addWidget(QLabel("Tema:"))
+        self.theme_combo = QComboBox()
+        for theme_id, theme_name in theme_items():
+            self.theme_combo.addItem(theme_name, theme_id)
+        current_theme = self.theme_combo.findData(self.overlay_manager.theme_id)
+        self.theme_combo.setCurrentIndex(max(0, current_theme))
+        self.theme_combo.setToolTip(
+            "Tema visual dos overlays. Cores alteradas manualmente são preservadas."
+        )
+        self.theme_combo.currentIndexChanged.connect(self._change_theme)
+        layout.addWidget(self.theme_combo)
         layout.addStretch()
         return box
 
@@ -312,6 +324,11 @@ class MainMenuWindow(QMainWindow):
         selected = str(self.performance_combo.itemData(index) or "standard")
         self.overlay_manager.config_data["performance_profile"] = selected
         self.overlay_manager.save_config()
+
+    def _change_theme(self, index: int) -> None:
+        theme_id = str(self.theme_combo.itemData(index) or "")
+        if theme_id:
+            self.overlay_manager.apply_theme(theme_id)
 
     def _change_language(self, index: int) -> None:
         language = str(self.language_combo.itemData(index) or "pt_BR")
