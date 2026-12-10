@@ -867,6 +867,7 @@ class MapEditor(QDialog):
             "P2E": "LMP2 ELMS (P2E)",
             "HYPERCAR": "Hypercar",
             "LMGT3": "LMGT3",
+            "LMGT4": "LMGT4",
             "LMP2": "LMP2",
             "LMP3": "LMP3",
             "GTE": "GTE",
