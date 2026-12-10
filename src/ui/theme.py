@@ -121,7 +121,6 @@ COLOR_KEY_TOKENS: dict[str, str] = {
     "sector_neutral": "muted",
     "in_pit": "muted",
     "outline": "muted",
-    "vehicle_in_pit": "muted",
     "mode_idle": "muted",
     # Destaque
     "accent": "accent",

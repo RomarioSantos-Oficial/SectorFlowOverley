@@ -312,18 +312,16 @@ class MarkerColors:
     Regra única: preenchimento E contorno da bolinha são sempre a cor
     da categoria do carro (a mesma do standings), igual para todos os
     carros da mesma categoria. Nenhum estado recolore a bolinha:
-    jogador ganha anel/mira próprios, líder ganha coroa, e diferença
-    de volta, bandeira e pit viram indicadores pequenos e separados
-    (``*_indicator``), sem tocar na cor da categoria.
+    jogador ganha anel/mira próprios e líder ganha coroa. Sem
+    pontinhos indicadores (removidos a pedido da Joana): diferença
+    de volta, bandeira e pit nao desenham nada ao lado da bolinha,
+    independente de configuração salva antiga.
     """
 
     fill: str
     outline: str
     number_color: str | None = None
     player_ring: str | None = None
-    lap_indicator: str | None = None
-    flag_indicator: str | None = None
-    pit_indicator: str | None = None
 
 
 def marker_colors(
@@ -331,10 +329,6 @@ def marker_colors(
     config: Mapping[str, Any] | None,
     *,
     is_player: bool = False,
-    lap_difference: int = 0,
-    in_pit: bool = False,
-    flag: int = 0,
-    under_yellow: bool = False,
     yellow_causer: bool = False,
     pit_exit_blue: bool = False,
 ) -> MarkerColors:
@@ -342,9 +336,8 @@ def marker_colors(
 
     Com cores por categoria desligadas, todos os carros usam a mesma
     cor única (``vehicle_same_lap``): continua uniforme, só não separa
-    categorias. O indicador de diferença de volta é opt-in
-    (``show_lap_difference_outline``) e nasce desligado; mesmo ligado,
-    ele é um marcadorzinho separado, nunca o contorno da bolinha.
+    categorias. Chaves antigas de indicadores na configuração salva
+    (``show_*_indicator``) sao ignoradas: nao ha pontinhos.
     """
     cfg: Mapping[str, Any] = config or {}
     raw_colors = cfg.get("colors", {})
@@ -368,31 +361,6 @@ def marker_colors(
         str(colors.get("vehicle_blue", "#1E88E5")) if pit_exit_blue else None
     )
 
-    lap_indicator = None
-    if (
-        not is_player
-        and lap_difference != 0
-        and config_bool(cfg.get("show_lap_difference_outline", False), False)
-    ):
-        lap_indicator = str(
-            colors.get(
-                "vehicle_outline_laps_ahead"
-                if lap_difference > 0
-                else "vehicle_outline_laps_behind",
-                "#8B4DFF" if lap_difference > 0 else "#757575",
-            )
-        )
-
-    # Pontinhos indicadores sao opt-in e nascem desligados: mapa limpo,
-    # so a bolinha na cor da categoria. Config antiga sem as chaves
-    # tambem fica sem pontinhos (padrao desligado na leitura).
-    flag_indicator = None
-    if not in_pit and config_bool(cfg.get("show_flag_indicator", False), False):
-        if under_yellow or flag in {1, 2}:
-            flag_indicator = str(colors.get("vehicle_yellow", "#FFD21F"))
-        elif flag == 6:
-            flag_indicator = str(colors.get("vehicle_blue", "#1E88E5"))
-
     return MarkerColors(
         fill=fill,
         outline=fill,
@@ -400,14 +368,6 @@ def marker_colors(
         player_ring=(
             str(colors.get("vehicle_player_marker", "#FFD21F"))
             if is_player
-            else None
-        ),
-        lap_indicator=lap_indicator,
-        flag_indicator=flag_indicator,
-        pit_indicator=(
-            str(colors.get("vehicle_in_pit", "#E8E8E8"))
-            if in_pit
-            and config_bool(cfg.get("show_pit_indicator", False), False)
             else None
         ),
     )

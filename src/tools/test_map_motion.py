@@ -171,12 +171,8 @@ class MarkerColorTests(unittest.TestCase):
     def test_same_class_same_fill_and_outline(self) -> None:
         # Mesmo com estados diferentes, a bolinha nao muda de cor.
         plain = marker_colors("LMGT3", {})
-        lapped = marker_colors("LMGT3", {}, lap_difference=-2)
-        ahead = marker_colors("LMGT3", {}, lap_difference=1)
-        in_pit = marker_colors("LMGT3", {}, in_pit=True)
-        yellow = marker_colors("LMGT3", {}, under_yellow=True)
-        blue = marker_colors("LMGT3", {}, flag=6)
-        for marker in (plain, lapped, ahead, in_pit, yellow, blue):
+        player = marker_colors("LMGT3", {}, is_player=True)
+        for marker in (plain, player):
             self.assertEqual(marker.fill, "#058B12")
             self.assertEqual(marker.outline, marker.fill)
 
@@ -203,66 +199,59 @@ class MarkerColorTests(unittest.TestCase):
         self.assertIsNotNone(player.player_ring)
         self.assertIsNone(rival.player_ring)
 
-    def test_lap_indicator_is_opt_in_and_separate(self) -> None:
-        off = marker_colors("HYPERCAR", {}, lap_difference=1)
-        self.assertIsNone(off.lap_indicator)
-        on = marker_colors(
-            "HYPERCAR",
-            {"show_lap_difference_outline": True},
-            lap_difference=1,
-        )
-        self.assertIsNotNone(on.lap_indicator)
-        self.assertEqual(on.outline, on.fill)
-
-    def test_no_small_dots_by_default_or_old_config(self) -> None:
-        # Mapa limpo: sem pontinhos com o padrao nem com config antiga
-        # salva (sem as chaves novas), em nenhum estado.
-        for config in ({}, {"show_lap_difference_outline": False}):
-            for state in (
-                {"under_yellow": True},
-                {"flag": 6},
-                {"in_pit": True},
-                {"lap_difference": 1},
-                {"lap_difference": -1, "under_yellow": True},
-            ):
-                marker = marker_colors("IC", config, **state)
-                self.assertIsNone(marker.flag_indicator)
-                self.assertIsNone(marker.pit_indicator)
-                self.assertIsNone(marker.lap_indicator)
-
-    def test_flag_and_pit_indicators_are_opt_in(self) -> None:
-        on = {"show_flag_indicator": True, "show_pit_indicator": True}
-        yellow = marker_colors("HYPERCAR", on, under_yellow=True)
-        self.assertEqual(yellow.flag_indicator, "#FFD21F")
-        blue = marker_colors("HYPERCAR", on, flag=6)
-        self.assertEqual(blue.flag_indicator, "#1E88E5")
-        pit = marker_colors("HYPERCAR", on, in_pit=True, under_yellow=True)
-        self.assertIsNotNone(pit.pit_indicator)
-        self.assertIsNone(pit.flag_indicator)
-        for marker in (yellow, blue, pit):
-            self.assertEqual(marker.outline, marker.fill)
-
-    def test_indicator_defaults_are_off_in_factory_configs(self) -> None:
-        import json
+    def test_no_small_dots_even_with_old_saved_config_on(self) -> None:
+        # Pontinhos removidos de vez (relato da Joana): mesmo com a
+        # configuracao salva antiga com os indicadores LIGADOS, o
+        # marcador nao tem campo de pontinho e a bolinha fica limpa
+        # na cor da categoria.
+        old_saved = {
+            "show_lap_difference_outline": True,
+            "show_flag_indicator": True,
+            "show_pit_indicator": True,
+            "colors": {
+                "vehicle_outline_laps_ahead": "#8B4DFF",
+                "vehicle_outline_laps_behind": "#757575",
+                "vehicle_in_pit": "#E8E8E8",
+            },
+        }
+        for class_name, color in (
+            ("HYPERCAR", "#D81736"), ("IC", "#5A5B5D"),
+            ("LMGT3", "#058B12"),
+        ):
+            marker = marker_colors(class_name, old_saved)
+            self.assertEqual((marker.fill, marker.outline), (color, color))
+            self.assertFalse(hasattr(marker, "lap_indicator"))
+            self.assertFalse(hasattr(marker, "flag_indicator"))
+            self.assertFalse(hasattr(marker, "pit_indicator"))
+        # Nem o desenho nem o editor conhecem mais os pontinhos.
         from pathlib import Path
 
         root = Path(__file__).resolve().parents[2]
-        defaults = json.loads(
-            (root / "src/config/map_defaults.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        for key in (
-            "show_lap_difference_outline",
-            "show_flag_indicator",
-            "show_pit_indicator",
+        for relative in (
+            "src/widget/map/map_widget.py",
+            "src/widget/map/map_editor.py",
+            "src/widget/map/map_motion.py",
+            "src/config/map_defaults.json",
         ):
-            self.assertIs(defaults[key], False, key)
+            source = (root / relative).read_text(encoding="utf-8")
+            for key in (
+                "show_lap_difference_outline",
+                "show_flag_indicator",
+                "show_pit_indicator",
+                "lap_indicator",
+                "flag_indicator",
+                "pit_indicator",
+            ):
+                if relative.endswith("map_motion.py") and key in (
+                    "show_lap_difference_outline",
+                ):
+                    continue  # citado no comentario de migracao
+                self.assertNotIn(key, source, f"{key} em {relative}")
 
     def test_no_class_colors_mode_is_uniform(self) -> None:
         config = {"enable_multi_class_styling": False}
-        hyper = marker_colors("HYPERCAR", config, lap_difference=2)
-        gt = marker_colors("LMGT3", config, in_pit=True)
+        hyper = marker_colors("HYPERCAR", config)
+        gt = marker_colors("LMGT3", config)
         self.assertEqual(hyper.fill, gt.fill)
         self.assertEqual(hyper.outline, gt.outline)
 

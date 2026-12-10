@@ -175,11 +175,6 @@ class CamaroVariationsMapTests(unittest.TestCase):
             for state in (
                 {},
                 {"is_player": True},
-                {"lap_difference": 1},
-                {"lap_difference": -2},
-                {"in_pit": True},
-                {"under_yellow": True},
-                {"flag": 6},
             ):
                 with self.subTest(value=value, state=state):
                     colors = marker_colors(value, {}, **state)
@@ -280,9 +275,7 @@ class AllCategoriesMapTests(unittest.TestCase):
         from src.widget.map.map_motion import marker_colors
 
         states = (
-            {}, {"is_player": True}, {"lap_difference": 1},
-            {"lap_difference": -2}, {"in_pit": True},
-            {"under_yellow": True}, {"flag": 1}, {"flag": 6},
+            {}, {"is_player": True},
         )
         for _key, (_display, color, texts) in self.CATEGORIES.items():
             for value in texts:

@@ -1738,22 +1738,10 @@ class TrackMapWidget(QWidget):
         # sao sempre a cor da categoria, igual para todos os carros da
         # mesma categoria. Diferenca de volta, bandeira e pit nao
         # recolorem a bolinha: viram indicadores separados e discretos.
-        lap_difference = 0
-        if player is not None:
-            lap_difference = int(
-                getattr(driver, "laps", 0) or 0
-            ) - int(
-                getattr(player, "laps", 0) or 0
-            )
         marker = marker_colors(
             self._driver_class_name(driver),
             self.config,
             is_player=is_player,
-            lap_difference=lap_difference,
-            in_pit=bool(getattr(driver, "in_pits", False))
-            or bool(getattr(driver, "in_garage", False)),
-            flag=int(getattr(driver, "flag", 0) or 0),
-            under_yellow=bool(getattr(driver, "under_yellow", False)),
             yellow_causer=is_yellow_causer(driver, self.session),
             pit_exit_blue=pit_exit_blue_number(
                 self.config,
@@ -1894,29 +1882,6 @@ class TrackMapWidget(QWidget):
                     )
                 )
                 painter.drawLine(line)
-
-        # Indicadores separados e discretos (bandeira, diferenca de
-        # volta opt-in e pit): pontinhos nos cantos do marcador, sem
-        # recolorir preenchimento/contorno da categoria.
-        dot = max(3.0, size * 0.30)
-        for indicator, corner_x, corner_y in (
-            (marker.flag_indicator, rect.right(), rect.top()),
-            (marker.lap_indicator, rect.left(), rect.bottom()),
-            (marker.pit_indicator, rect.right(), rect.bottom()),
-        ):
-            if indicator is None:
-                continue
-            dot_rect = QRectF(
-                corner_x - dot / 2.0,
-                corner_y - dot / 2.0,
-                dot,
-                dot,
-            )
-            painter.setPen(
-                self._pen(QColor(0, 0, 0, 210), max(1.0, 1.2 * s))
-            )
-            painter.setBrush(self._brush(QColor(indicator)))
-            painter.drawEllipse(dot_rect)
 
         painter.restore()
 
@@ -2249,8 +2214,8 @@ class TrackMapWidget(QWidget):
         """Preenchimento do marcador: sempre a cor da categoria.
 
         Pit, lider, diferenca de volta e bandeira nao recolorem a
-        bolinha (viram anel/coroa/indicadores separados em
-        ``_draw_vehicle``); carros da mesma categoria tem sempre a
+        bolinha nem desenham pontinhos ao lado dela; carros da
+        mesma categoria tem sempre a
         mesma cor, igual ao standings.
         """
         return QColor(
