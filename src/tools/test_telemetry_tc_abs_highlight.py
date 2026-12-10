@@ -110,3 +110,62 @@ class SegmentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StableThicknessTests(unittest.TestCase):
+    def test_width_quantized_against_scale_jitter(self) -> None:
+        # Tremida pequena de escala entre quadros nao muda a espessura.
+        widths = {graph.stable_line_width(w) for w in (3.55, 3.6, 3.65, 3.7)}
+        self.assertEqual(len(widths), 1)
+        highlights = {
+            graph.highlight_line_width(w) for w in (3.55, 3.6, 3.65, 3.7)
+        }
+        self.assertEqual(len(highlights), 1)
+
+    def test_highlight_width_multiple_of_half_pixel(self) -> None:
+        for width in (0.5, 1.0, 2.3, 3.6, 6.0, 12.0):
+            value = graph.highlight_line_width(width)
+            self.assertEqual(value * 2, round(value * 2))
+            self.assertGreaterEqual(value, width + 2.0)
+
+
+class DebounceTests(unittest.TestCase):
+    def test_oscillating_signal_becomes_continuous(self) -> None:
+        debouncer = graph.HighlightDebouncer(hold_samples=4)
+        raw = [True, False, True, False, False, True, False, False]
+        stored = [debouncer.feed(value) for value in raw]
+        self.assertEqual(stored, [True] * len(raw))
+
+    def test_turns_off_after_hold_expires(self) -> None:
+        debouncer = graph.HighlightDebouncer(hold_samples=2)
+        stored = [debouncer.feed(v) for v in (True, False, False, False)]
+        self.assertEqual(stored, [True, True, True, False])
+
+
+class DeterministicHistoryTests(unittest.TestCase):
+    def test_same_history_same_segments_twice(self) -> None:
+        values = [0.9] * 12
+        active = [False, True, True, False, True, True, True,
+                  False, False, True, True, False]
+        first = graph.active_segment_indexes(values, active)
+        second = graph.active_segment_indexes(list(values), list(active))
+        self.assertEqual(first, second)
+        self.assertEqual(
+            graph.highlight_line_width(3.6),
+            graph.highlight_line_width(3.6),
+        )
+
+    def test_appending_samples_never_changes_old_segments(self) -> None:
+        # Historico ja desenhado nao muda quando amostra nova chega:
+        # segmentos do prefixo sao identicos apos append (so o
+        # segmento que cruza a fronteira pode surgir).
+        values = [0.9] * 8
+        active = [False, True, True, False, False, True, True, False]
+        before = graph.active_segment_indexes(values, active)
+        after = graph.active_segment_indexes(
+            values + [0.9, 0.9], active + [True, True]
+        )
+        self.assertEqual(
+            [segment for segment in after if segment[1] < len(values)],
+            [segment for segment in before if segment[1] < len(values)],
+        )

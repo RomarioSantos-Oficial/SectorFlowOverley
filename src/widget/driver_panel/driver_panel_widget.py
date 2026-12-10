@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QWidget
 from src.laps.archive import LapArchiveStore, local_owner_key
 
 from .driver_panel_renderer import DriverPanelRenderer, DriverPanelViewData
+from .graph_logic import HighlightDebouncer
 from src.widget.base.config_defaults import config_bool
 
 
@@ -59,6 +60,10 @@ class DriverPanelWidget(QWidget):
         # das series de pedal): o trecho amarelo fica onde aconteceu.
         self.tc_history: deque[bool] = deque(maxlen=history_size)
         self.abs_history: deque[bool] = deque(maxlen=history_size)
+        # Debounce na captura: o estado gravado nunca e reescrito,
+        # entao segmento antigo nao pisca/muda em redesenhos.
+        self._tc_debouncer = HighlightDebouncer()
+        self._abs_debouncer = HighlightDebouncer()
         self._history_interval_s = 1.0 / 30.0
         self._next_history_sample_at = 0.0
         self._visible_history_cache: tuple[list, ...] = (
@@ -219,8 +224,8 @@ class DriverPanelWidget(QWidget):
             self.steering_history.append((self._smoothed_steering + 1.0) * 0.5)
             self.speed_history.append(min(1.0, speed_kmh / 350.0))
             self.history_times.append(now)
-            self.tc_history.append(tc_active)
-            self.abs_history.append(abs_active)
+            self.tc_history.append(self._tc_debouncer.feed(tc_active))
+            self.abs_history.append(self._abs_debouncer.feed(abs_active))
             self._visible_history_cache = self._visible_history(now)
 
         self.view_data = DriverPanelViewData(
@@ -243,7 +248,7 @@ class DriverPanelWidget(QWidget):
         )
         self._previous_throttle = throttle
         self._previous_brake = brake
-        self._update_personal_best_trace(player_data, throttle, brake, now, tc_active, abs_active)
+        self._update_personal_best_trace(player_data, throttle, brake, now, self._tc_debouncer.state, self._abs_debouncer.state)
 
         self.update()
 
@@ -353,6 +358,8 @@ class DriverPanelWidget(QWidget):
         self.history_times.clear()
         self.tc_history.clear()
         self.abs_history.clear()
+        self._tc_debouncer.reset()
+        self._abs_debouncer.reset()
         self._max_rpm_seen = 0.0
         self._max_throttle_seen = 0.0
         self._max_brake_seen = 0.0

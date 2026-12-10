@@ -13,6 +13,7 @@ from .graph_logic import (
     active_segment_indexes,
     graph_plot_rect,
     highlight_line_width,
+    stable_line_width,
     tc_highlight_enabled,
 )
 from src.widget.base.style import (
@@ -452,7 +453,12 @@ class DriverPanelRenderer:
                 dashed = False
             drawn.append((
                 name, values,
-                max(0.5, min(12.0, width * (1.35 if not dashed else 1.0) * scale)),
+                # Espessura quantizada: sem isso a tremida da escala
+                # entre quadros fazia a linha (e o trecho TC/ABS)
+                # variar de grossura com o antialiasing.
+                stable_line_width(
+                    max(0.5, min(12.0, width * (1.35 if not dashed else 1.0) * scale))
+                ),
                 dashed,
             ))
         # Area util com margem interna: a linha em 0% e em 100% fica

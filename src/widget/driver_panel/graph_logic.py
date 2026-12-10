@@ -31,15 +31,30 @@ HIGHLIGHT_WIDTH_FACTOR = 1.9
 HIGHLIGHT_MIN_EXTRA_PX = 2.0
 
 
-def highlight_line_width(line_width: float) -> float:
-    """Espessura do trecho destacado: sempre maior que a da linha."""
+def stable_line_width(line_width: float, step: float = 0.5) -> float:
+    """Espessura quantizada em degraus de 0,5 px.
+
+    A largura era proporcional a escala responsiva recalculada a cada
+    quadro; qualquer tremida de escala/tamanho mudava a espessura em
+    fracoes de pixel e, com antialiasing, o trecho TC/ABS parecia
+    piscar/variar de grossura entre quadros. Quantizar mantem a
+    espessura constante ate a escala mudar de verdade.
+    """
     try:
         width = float(line_width)
     except (TypeError, ValueError, OverflowError):
         width = 1.0
     if not math.isfinite(width) or width <= 0.0:
         width = 1.0
-    return max(width * HIGHLIGHT_WIDTH_FACTOR, width + HIGHLIGHT_MIN_EXTRA_PX)
+    return max(step, round(width / step) * step)
+
+
+def highlight_line_width(line_width: float) -> float:
+    """Espessura do trecho destacado: maior que a linha e estavel."""
+    width = stable_line_width(line_width)
+    raw = max(width * HIGHLIGHT_WIDTH_FACTOR, width + HIGHLIGHT_MIN_EXTRA_PX)
+    # Arredonda para cima no degrau: nunca abaixo do minimo prometido.
+    return math.ceil(raw / 0.5) * 0.5
 
 
 def graph_plot_rect(
@@ -120,6 +135,10 @@ def active_segment_indexes(
     """
     if len(values) < 2 or len(active) != len(values):
         return []
+    # Deterministico: mesma amostra gravada = mesmo segmento em todo
+    # redesenho. O debounce acontece na captura (HighlightDebouncer),
+    # nunca retroativamente sobre o historico ja desenhado — senao
+    # amostra nova mudava segmento antigo e a linha piscava.
     segments: list[tuple[int, int]] = []
     for index in range(len(values) - 1):
         for endpoint in (index, index + 1):
@@ -133,3 +152,35 @@ def active_segment_indexes(
 
 # Nome histórico (trecho amarelo do TC).
 tc_segment_indexes = active_segment_indexes
+
+
+class HighlightDebouncer:
+    """Debounce causal do estado TC/ABS, aplicado na captura.
+
+    Liga na hora em que o sistema atua e segura ligado por
+    ``hold_samples`` amostras apos o ultimo sinal ativo (hangover):
+    oscilacao rapida do sinal vira um trecho continuo, sem piscar.
+    Como o valor gravado no historico nunca e reescrito, segmento
+    antigo nao muda de aparencia quando amostra nova chega — o
+    desenho do historico e deterministico.
+    """
+
+    def __init__(self, hold_samples: int = 4) -> None:
+        self.hold_samples = max(0, int(hold_samples))
+        self._hold_left = 0
+        self.state = False
+
+    def reset(self) -> None:
+        self._hold_left = 0
+        self.state = False
+
+    def feed(self, active: Any) -> bool:
+        if bool(active):
+            self._hold_left = self.hold_samples
+            self.state = True
+        elif self._hold_left > 0:
+            self._hold_left -= 1
+            self.state = True
+        else:
+            self.state = False
+        return self.state
