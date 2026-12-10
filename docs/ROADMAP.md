@@ -118,3 +118,19 @@ teste em sessão real antes de virar padrão.
   agora registra em log apenas mudanças de estado de erro/reconexão.
 - README: clone a partir do repositório principal
   `RomarioSantos-Oficial/SectorFlowOverley`.
+
+## Fase B — Layout profissional e imagens do jogo (concluída)
+
+- Menu principal nos tokens do Alto contraste: fundo preto, painéis
+  `#1A1A1A`, bordas brancas, destaque amarelo, fonte Segoe UI, logo no
+  cabeçalho e widgets agrupados por categoria (Corrida, Carro, Estratégia,
+  Sistema).
+- Ícones vetoriais uniformes desenhados em código (`src/ui/icons.py`):
+  sol, nublado, chuva, noite, noite nublada, gotas, pista molhada, pista,
+  cronômetro, piloto, relógio e bandeira. O widget de clima usa o conjunto
+  novo; os PNGs antigos seguem como alternativa.
+- Logos de carro auditadas contra o catálogo de veículos do LMU: todas as
+  marcas têm logo, exceto Michelin (carro de segurança), que usa o selo
+  tipográfico de iniciais (`initials_pixmap`). Alias `mercedes-amg`
+  adicionado ao catálogo de logos.
+- Pendente: conferência visual no Windows/LMU (menu e ícones de clima).

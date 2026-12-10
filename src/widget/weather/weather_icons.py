@@ -157,6 +157,14 @@ class WeatherIconManager:
         state: str,
         size: int,
     ) -> QPixmap | None:
+        # Conjunto vetorial uniforme (Fase B); os PNGs antigos continuam
+        # disponíveis como alternativa se o desenho falhar.
+        try:
+            from src.ui.icons import icon_name_for_weather_state, icon_pixmap
+
+            return icon_pixmap(icon_name_for_weather_state(state), int(size))
+        except Exception:
+            pass
         pixmap = self._originals.get(
             state
         )
