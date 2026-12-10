@@ -179,17 +179,24 @@ class ProfileEditRegressionTests(unittest.TestCase):
         self.assertEqual(StandingsWidget._format_rank_percent(70.0), "70%")
         self.assertEqual(StandingsWidget._format_rank_percent(-2.7, signed=True), "-2.7%")
 
-    def test_standings_profile_restore_uses_saved_width(self) -> None:
+    def test_standings_profile_restore_scales_content_to_saved_width(self) -> None:
         factory = Path(__file__).resolve().parents[1] / "config" / "widgets.json"
         config = json.loads(factory.read_text(encoding="utf-8"))["widgets"]["standings"]
         config = deepcopy(config)
         config["size"] = {"width": 0.50, "height": 0.30}
-        # Uma referência propositalmente diferente não pode modificar a
-        # largura que o usuário salvou no perfil.
+        # A fração salva é o tamanho deixado ao arrastar: o conteúdo
+        # (fonte/linhas/colunas) escala na proporção para preenchê-lo
+        # sobre a referência (soma das colunas na escala interna).
+        # Uma referência antiga gravada não pode alterar isso.
         config["column_width_reference_total"] = 100.0
         widget = StandingsWidget("standings", config)
+        reference = widget._reference_panel_width()
         widget.apply_normalized_geometry(QRect(0, 0, 1000, 800))
-        self.assertEqual(widget.width(), 500)
+        self.assertAlmostEqual(widget.width(), 500, delta=3)
+        self.assertAlmostEqual(widget._scale, 500.0 / reference, delta=0.01)
+        widget.config["column_width_reference_total"] = 9999.0
+        widget.apply_normalized_geometry(QRect(0, 0, 1000, 800))
+        self.assertAlmostEqual(widget.width(), 500, delta=3)
         widget.close()
 
     def test_url_copies_of_isolated_widgets_stay_hidden_in_edit_mode(self) -> None:

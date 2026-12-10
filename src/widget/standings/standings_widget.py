@@ -37,9 +37,11 @@ from .delta_history_store import DeltaHistoryStore
 from .lmu_online_client import LMUOnlineIdentityClient
 from .standings_layout import (
     allocate_column_widths,
+    column_specs as _layout_column_specs,
     minimum_panel_width as _layout_minimum_panel_width,
-    preferred_content_width,
+    preferred_panel_width as _layout_preferred_panel_width,
     proportional_widths,
+    resize_scale as _layout_resize_scale,
 )
 from .standings_logic import StandingsLogic, canonical_class, format_driver_name
 from .standings_models import (
@@ -80,7 +82,10 @@ class StandingsWidget(QWidget):
         ("change", 60.0),
         ("flag", 62.5),
         ("badge", 60.0),
-        ("driver", 105.0),
+        # Mesmo padrão do editor (180px): com 105 aqui, abrir o editor
+        # e tocar no controle fazia a largura saltar da base para o
+        # valor exibido, e o nome nascia truncado sem largura manual.
+        ("driver", 180.0),
         ("pit", 90.0),
         ("brand", 72.0),
         ("number", 58.0),
@@ -162,6 +167,12 @@ class StandingsWidget(QWidget):
         self._resize_height = 0
         self._fitting_height = False
         self._fitting_width = False
+        self._fitted_column_keys: tuple[str, ...] | None = None
+        # Fator do arraste de redimensionamento: 1.0 = painel na
+        # largura de referência (soma das colunas na escala interna).
+        # Arrastar multiplica fonte/linhas/colunas/ícones junto.
+        self._resize_factor = 1.0
+        self._drag_reference_width = 0.0
         self.setWindowTitle("Sector Flow Drive - Standings")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         # O limite antigo de 800x280 impedia o redimensionamento pelo puxador.
@@ -190,37 +201,17 @@ class StandingsWidget(QWidget):
             self._fit_width_to_columns()
 
     def update_config(self, config: dict[str, Any]) -> None:
-        width_delta = type(self).configured_flexible_width_delta(
-            self.config,
-            config,
-        )
-        previous_width = self.width()
         if "column_width_reference_total" not in config:
             config["column_width_reference_total"] = self.column_width_total()
         self.config = config
-        # No STR, a largura automática é necessária ao criar o painel, mas
-        # não em cada alteração do editor: o tamanho manual deve permanecer.
-        # O Relative conserva o comportamento anterior.
-        self.apply_config(fit_width=self.widget_id != "standings")
-        if abs(width_delta) > 0.01:
-            minimum_for_update = self.minimumWidth()
-            if self.widget_id != "standings":
-                minimum_for_update = max(
-                    minimum_for_update,
-                    self._minimum_panel_width(),
-                )
-            target = max(
-                minimum_for_update,
-                round(
-                    previous_width
-                    + width_delta
-                    * max(0.40, float(config.get("internal_scale", 1.0)))
-                ),
-            )
-            screen = self.screen()
-            if screen is not None:
-                target = min(target, screen.availableGeometry().width())
-            self.resize(target, self.height())
+        # A largura do painel é a soma das colunas (manuais exatas +
+        # automáticas medidas) vezes a escala efetiva, no Standings e
+        # no Relative, preservando o fator do arraste. Antes o painel
+        # tinha largura própria e a diferença era despejada na coluna
+        # do nome: alterar a largura manual só mudava o espaço ao
+        # redor do nome. Ajustar o painel a cada config faz o editor
+        # gravar X e a célula ser desenhada com X*escala_efetiva.
+        self.apply_config(fit_width=True)
 
     @classmethod
     def configured_flexible_width_delta(
@@ -250,56 +241,33 @@ class StandingsWidget(QWidget):
         position = self.config.get("position", {})
         size = self.config.get("size", {})
         external_scale = max(0.35, float(self.config.get("scale", 1.0)))
-        base_width = (
+        self._update_scale()
+        # A fração de largura salva é o tamanho que a usuária deixou
+        # ao arrastar: ela vira fator de escala sobre a referência
+        # (soma das colunas na escala interna), e o conteúdo inteiro
+        # — fonte, linhas, colunas manuais/automáticas, ícones —
+        # escala na proporção para preencher esse tamanho, em
+        # qualquer resolução. Sem fração salva, fator 1 (referência).
+        reference = self._reference_panel_width()
+        saved_width = (
             screen_geometry.width()
-            * float(size.get("width", 0.74))
+            * float(size.get("width", 0.0) or 0.0)
             * external_scale
         )
-        # Cada largura acrescenta espaco ao painel em vez de comprimir as
-        # outras colunas para continuar cabendo na largura anterior.
-        configured = self.config.get("column_widths", {})
-        enabled = self._enabled_columns()
-        # A referência considera todas as colunas habilitadas para manter
-        # a largura externa coerente com o conteúdo visível.
-        configured_total = 0.0
-        for key, value in self.BASE_COLUMNS:
-            if not enabled.get(key, True):
-                continue
-            configured_total += self._effective_column_width(
-                key,
-                float(configured.get(key, value)),
+        if saved_width > 0.0:
+            self._set_resize_factor_for_width(
+                min(saved_width, screen_geometry.width()), reference
             )
-        horizontal_margin = max(
-            2.0,
-            float(self.config.get("panel_margin", 8.0)) * self._scale,
-        )
-        content_width = max(1.0, base_width - 2.0 * horizontal_margin)
-        reference_total = max(
-            1.0,
-            float(
-                self.config.get(
-                    "column_width_reference_total",
-                    configured_total,
-                )
-                or configured_total
-            ),
-        )
-        if self.widget_id == "standings":
-            # Ao recriar o STR numa troca de perfil, a geometria salva pelo
-            # usuário é autoritativa. Recalcular pela soma das colunas fazia
-            # a largura mudar quando outras colunas alteravam o
-            # total em relação à referência gravada anteriormente.
-            width = max(self.minimumWidth(), int(base_width))
-        else:
-            width = max(
-                self.minimumWidth(),
-                int(
-                    content_width * configured_total / reference_total
-                    + 2.0 * horizontal_margin
-                ),
-                self._minimum_panel_width(),
+        width = self._preferred_panel_width()
+        width = min(width, max(320, screen_geometry.width()))
+        _internal, minimum_scale, _maximum = self._scale_bounds()
+        self.setMinimumWidth(
+            min(
+                self._minimum_panel_width(minimum_scale),
+                max(320, screen_geometry.width()),
             )
-        width = min(width, max(self.minimumWidth(), screen_geometry.width()))
+        )
+        self._fitted_column_keys = self._visible_column_keys()
         height = max(self.minimumHeight(), int(screen_geometry.height() * float(size.get("height", 0.72)) * external_scale))
         x = int(screen_geometry.left() + screen_geometry.width() * float(position.get("x", 0.01)))
         x = max(
@@ -528,6 +496,15 @@ class StandingsWidget(QWidget):
             # que recebem o mesmo quadro de sessao.
             setattr(self.session, "split_label", snapshot.split_label)
         self._update_scale()
+        # Colunas que dependem da sessão (INT/DELTA só em corrida)
+        # entram/saem sem passar pelo editor: reajustar o painel à
+        # nova soma, senão a coluna nova rouba largura do nome e a
+        # largura manual deixa de ser a desenhada.
+        if (
+            self._fitted_column_keys is not None
+            and self._visible_column_keys() != self._fitted_column_keys
+        ):
+            self._fit_width_to_columns()
         self._fit_height_to_content()
         self.update()
 
@@ -581,14 +558,34 @@ class StandingsWidget(QWidget):
             )
         return metadata
 
-    def _update_scale(self) -> None:
+    def _scale_bounds(self) -> tuple[float, float, float]:
         internal = max(0.40, float(self.config.get("internal_scale", 1.0)))
         minimum = max(0.20, float(self.config.get("responsive_min_scale", 0.22)))
         maximum = max(minimum, float(self.config.get("responsive_max_scale", 2.25)))
-        # A largura distribui apenas as colunas. Ela nao deve engrossar linhas,
-        # cabecalhos ou fonte verticalmente; isso fica sob controle explicito
-        # de row_height, alturas de cabecalho e escala interna.
-        self._scale = max(minimum, min(maximum, internal))
+        return internal, minimum, maximum
+
+    def _update_scale(self) -> None:
+        internal, minimum, maximum = self._scale_bounds()
+        # Escala efetiva = escala interna do editor vezes o fator do
+        # arraste. Tudo que desenha (fonte, altura das linhas,
+        # cabeçalhos, colunas, ícones/badges) multiplica por _scale,
+        # então redimensionar o widget escala o conteúdo junto, na
+        # proporção, em vez de só redistribuir espaço entre colunas.
+        self._scale = max(
+            minimum, min(maximum, internal * self._resize_factor)
+        )
+
+    def _set_resize_factor_for_width(
+        self, target_width: float, reference_width: float
+    ) -> None:
+        internal, minimum, maximum = self._scale_bounds()
+        self._resize_factor, self._scale = _layout_resize_scale(
+            target_width,
+            reference_width,
+            internal_scale=internal,
+            minimum_scale=minimum,
+            maximum_scale=maximum,
+        )
 
     def _row_height(self) -> float:
         """Altura uniforme da linha (Standings e Relative)."""
@@ -632,18 +629,21 @@ class StandingsWidget(QWidget):
             self._fitting_height = False
 
     def _fit_width_to_columns(self) -> None:
-        """Largura inicial completa e mínimo calculado pelo conteúdo.
+        """Painel com a largura exata da soma das colunas visíveis.
 
-        O mínimo é a soma dos mínimos das colunas visíveis (nome já
-        truncado no mínimo, numéricas na largura medida): abaixo dele
-        algum dado cortaria. Em tela menor que esse mínimo, o teto é a
-        tela e o layout encolhe proporcionalmente (fonte junto), sem
-        recorte. A largura inicial é a preferida (nome inteiro).
+        Manuais entram com o valor do editor vezes a escala efetiva
+        (interna vezes fator de arraste) e as automáticas com a
+        largura medida do texto/altura da linha, como promete o
+        editor. O mínimo do arraste é o conteúdo na menor escala
+        responsiva: encolher o painel escala o conteúdo para baixo
+        em vez de travar na largura atual; abaixo disso o nome
+        trunca antes dos números, sem cortar dados.
         """
         if self._fitting_width:
             return
         desired = self._preferred_panel_width()
-        minimum = self._minimum_panel_width()
+        _internal, minimum_scale, _maximum = self._scale_bounds()
+        minimum = self._minimum_panel_width(minimum_scale)
         screen = self.screen()
         if screen is not None:
             available = screen.availableGeometry().width()
@@ -651,10 +651,7 @@ class StandingsWidget(QWidget):
             minimum = min(minimum, available)
         desired = max(320, desired)
         self.setMinimumWidth(max(320, minimum))
-        if self.width() >= minimum:
-            # Largura manual ja valida nao e desfeita a cada ajuste do
-            # editor (Relative): so cresce ate a preferida se faltar.
-            desired = self.width()
+        self._fitted_column_keys = self._visible_column_keys()
         if abs(self.width() - desired) <= 1:
             return
         self._fitting_width = True
@@ -662,6 +659,15 @@ class StandingsWidget(QWidget):
             self.resize(desired, self.height())
         finally:
             self._fitting_width = False
+
+    def _visible_column_keys(self) -> tuple[str, ...]:
+        enabled = self._enabled_columns()
+        detach = bool(self.config.get("detach_penalty_column", True))
+        return tuple(
+            key
+            for key, _width in self.BASE_COLUMNS
+            if enabled.get(key, True) and not (detach and key == "penalty")
+        )
 
     @staticmethod
     def _format_rank_percent(value: float, signed: bool = False) -> str:
@@ -2178,18 +2184,20 @@ class StandingsWidget(QWidget):
             * self._scale
             if (
                 bool(self.config.get("detach_penalty_column", True))
-                and any(key == "penalty" for key, _width, _minimum in columns)
+                and any(key == "penalty" for key, _w, _m, _f in columns)
             )
             else 0.0
         )
         usable_width = max(1.0, rect.width() - penalty_gap)
-        # Prioridade de encolhimento (standings_layout): nome trunca com
-        # reticencias antes de qualquer numero/gap ceder; imagens cedem
-        # depois; numericas nunca abaixo do medido. Abaixo dos minimos,
-        # tudo (fonte incluida) encolhe pelo mesmo fator.
+        # Largura manual é a largura real da célula vezes a escala;
+        # automáticas acompanham o texto medido. Só com painel mais
+        # estreito que a soma (tela/arraste) entra a prioridade de
+        # encolhimento: nome trunca com reticências antes de qualquer
+        # número ceder; imagens cedem depois; abaixo dos mínimos tudo
+        # (fonte incluída) encolhe pelo mesmo fator.
         scaled_specs = [
-            (key, width * self._scale, minimum * self._scale)
-            for key, width, minimum in columns
+            (key, width * self._scale, minimum * self._scale, manual)
+            for key, width, minimum, manual in columns
         ]
         actual_widths, factor = allocate_column_widths(
             scaled_specs, usable_width
@@ -2200,7 +2208,7 @@ class StandingsWidget(QWidget):
 
         x = rect.left()
         result: list[tuple[str, QRectF]] = []
-        for index, ((key, _preferred, _minimum), actual) in enumerate(
+        for index, ((key, _preferred, _minimum, _manual), actual) in enumerate(
             zip(columns, actual_widths)
         ):
             if key == "penalty":
@@ -2211,64 +2219,82 @@ class StandingsWidget(QWidget):
             x += actual
         return result
 
-    def _column_width_specs(self) -> list[tuple[str, float, float]]:
-        """Retorna (coluna, largura preferida, largura minima)."""
-        enabled = self._enabled_columns()
-        configured_widths = self.config.get("column_widths", {})
-        columns: list[tuple[str, float, float]] = []
-        for key, default_width in self.BASE_COLUMNS:
-            if not enabled.get(key, True):
-                continue
-            if key == "penalty" and bool(
-                self.config.get("detach_penalty_column", True)
-            ):
-                continue
-            preferred = self._effective_column_width(
-                key,
-                float(configured_widths.get(key, default_width)),
-            )
-            preferred = max(24.0, preferred)
-            if key in self.FLEXIBLE_COLUMNS:
-                # Nome e imagens cedem primeiro ao encolher (o nome
-                # trunca com reticencias); a largura preferida continua
-                # sendo a configurada, entao o layout normal nao muda.
-                minimum = min(
-                    preferred,
-                    float(self.FLEXIBLE_MIN_WIDTHS.get(key, 24.0)),
-                )
-            else:
-                minimum = preferred
-            columns.append((key, preferred, minimum))
-        return columns
+    def _column_width_specs(self) -> list[tuple[str, float, float, bool]]:
+        """(coluna, largura preferida, mínima, manual) na escala 1.0.
 
-    def _minimum_panel_width(self) -> int:
+        Manual = valor gravado pelo editor em ``column_widths`` para
+        coluna flexível (bandeira/badge/nome/marca/pneus): vale como
+        px da célula na escala do widget, inclusive valores já salvos
+        em configs antigas. Automáticas medem o texto/altura da linha.
+        """
+        configured_widths = self.config.get("column_widths", {}) or {}
+        measured = {
+            key: self._effective_column_width(
+                key, float(configured_widths.get(key, default_width))
+            )
+            for key, default_width in self.BASE_COLUMNS
+            if key not in self.FLEXIBLE_COLUMNS
+        }
+        exclude = (
+            ("penalty",)
+            if bool(self.config.get("detach_penalty_column", True))
+            else ()
+        )
+        return _layout_column_specs(
+            self.BASE_COLUMNS,
+            configured_widths,
+            measured,
+            flexible_columns=self.FLEXIBLE_COLUMNS,
+            flexible_minimums=self.FLEXIBLE_MIN_WIDTHS,
+            enabled=self._enabled_columns(),
+            exclude=exclude,
+        )
+
+    def _minimum_panel_width(self, scale: float | None = None) -> int:
         """Menor largura sem cortar dado, calculada das colunas visiveis."""
+        effective = self._scale if scale is None else scale
         margin = max(
             2.0,
-            float(self.config.get("panel_margin", 8.0)) * self._scale,
+            float(self.config.get("panel_margin", 8.0)) * effective,
         )
         return _layout_minimum_panel_width(
             self._column_width_specs(),
-            scale=self._scale,
+            scale=effective,
             margin=margin,
-            reserve=self._penalty_popup_reserve(),
+            reserve=self._penalty_popup_reserve(effective),
         )
 
-    def _preferred_panel_width(self) -> int:
-        """Largura do layout completo (nome inteiro, sem truncar)."""
+    def _preferred_panel_width(self, scale: float | None = None) -> int:
+        """Largura do painel = soma das colunas na escala dada."""
+        effective = self._scale if scale is None else scale
         margin = max(
             2.0,
-            float(self.config.get("panel_margin", 8.0)) * self._scale,
+            float(self.config.get("panel_margin", 8.0)) * effective,
         )
-        content = preferred_content_width(
-            self._column_width_specs()
-        ) * self._scale
         return max(
-            self._minimum_panel_width(),
-            round(content + 2.0 * margin + self._penalty_popup_reserve() + 2.0),
+            self._minimum_panel_width(effective),
+            _layout_preferred_panel_width(
+                self._column_width_specs(),
+                scale=effective,
+                margin=margin,
+                reserve=self._penalty_popup_reserve(effective),
+            ),
         )
 
-    def _penalty_popup_reserve(self) -> float:
+    def _reference_panel_width(self) -> int:
+        """Largura de referência: soma das colunas na escala interna.
+
+        É o denominador do fator de arraste — painel nesta largura
+        desenha fonte/linhas/colunas exatamente como configurado
+        (largura manual em px vezes a escala interna).
+        """
+        internal, minimum, maximum = self._scale_bounds()
+        return self._preferred_panel_width(
+            max(minimum, min(maximum, internal))
+        )
+
+    def _penalty_popup_reserve(self, scale: float | None = None) -> float:
+        effective = self._scale if scale is None else scale
         if not (
             bool(self.config.get("detach_penalty_column", True))
             and bool(self.config.get("show_penalty_column", True))
@@ -2281,11 +2307,11 @@ class StandingsWidget(QWidget):
         )
         width = max(
             18.0,
-            self._effective_column_width("penalty", configured) * self._scale,
+            self._effective_column_width("penalty", configured) * effective,
         )
         gap = max(
             0.0,
-            float(self.config.get("penalty_column_gap", 0.0)) * self._scale,
+            float(self.config.get("penalty_column_gap", 0.0)) * effective,
         )
         return width + gap
 
@@ -2503,6 +2529,11 @@ class StandingsWidget(QWidget):
             self._resize_origin = event.globalPosition().toPoint()
             self._resize_width = self.width()
             self._resize_height = self.height()
+            # Referência fixa durante o arraste: fator = largura
+            # alvo / referência, sem realimentação a cada movimento.
+            self._drag_reference_width = float(
+                self._reference_panel_width()
+            )
             self.setCursor(Qt.CursorShape.SizeFDiagCursor)
         else:
             self._dragging = True
@@ -2517,6 +2548,14 @@ class StandingsWidget(QWidget):
         if self._resizing:
             delta = event.globalPosition().toPoint() - self._resize_origin
             width = max(self.minimumWidth(), self._resize_width + delta.x())
+            # Arrastar escala o conteúdo junto: fonte, altura das
+            # linhas, colunas (manuais em px da referência vezes o
+            # fator) e ícones acompanham a nova largura. A altura
+            # automática segue a escala via resizeEvent.
+            reference = self._drag_reference_width or float(
+                self._reference_panel_width()
+            )
+            self._set_resize_factor_for_width(width, reference)
             if bool(self.config.get("auto_fit_height", True)):
                 self.resize(width, self.height())
             else:

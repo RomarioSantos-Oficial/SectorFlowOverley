@@ -233,7 +233,9 @@ class StandingsEditor(QDialog):
         width_title = section_label("LARGURA INDIVIDUAL DAS COLUNAS")
         form.addRow(width_title)
         width_note = QLabel(
-            "As outras colunas acompanham automaticamente o texto e a altura da linha."
+            "Cada largura vale em px na escala do widget e o painel acompanha "
+            "a soma das colunas. As outras acompanham automaticamente o "
+            "texto e a altura da linha."
         )
         width_note.setObjectName("mutedNote")
         width_note.setWordWrap(True)

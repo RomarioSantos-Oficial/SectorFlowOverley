@@ -103,7 +103,9 @@ class RelativeEditor(StandingsEditor):
         widths = self.config.setdefault("column_widths", {})
         form.addRow(section_label("LARGURA INDIVIDUAL DAS COLUNAS"))
         note_width = QLabel(
-            "As outras colunas acompanham automaticamente o texto e a altura da linha."
+            "Cada largura vale em px na escala do widget e o painel acompanha "
+            "a soma das colunas. As outras acompanham automaticamente o "
+            "texto e a altura da linha."
         )
         note_width.setObjectName("mutedNote")
         note_width.setWordWrap(True)
