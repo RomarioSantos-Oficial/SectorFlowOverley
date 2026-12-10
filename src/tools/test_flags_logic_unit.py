@@ -478,3 +478,57 @@ class YellowCentralRuleTests(unittest.TestCase):
         self.assertFalse(is_yellow_causer(hazard, session))
         alert = FlagsLogic({}).get_yellow_flag_car_info(session)
         self.assertFalse(alert.active)
+
+    def test_standings_rule_unchanged_by_central_module(self) -> None:
+        # Restricao da Joana: standings fica do jeito que esta. A
+        # regra central tem que reproduzir EXATAMENTE a formula que o
+        # standings usava inline, em toda combinacao de entradas.
+        import itertools
+        from types import SimpleNamespace
+
+        from src.widget.base.yellow import standings_under_yellow
+
+        def old_standings_formula(driver, session) -> bool:
+            in_pits = bool(getattr(driver, "in_pits", False)) or bool(
+                getattr(driver, "pitting", False)
+            )
+            return (
+                bool(getattr(driver, "under_yellow", False))
+                or int(getattr(driver, "flag", 0) or 0) in {1, 2}
+                or (
+                    float(getattr(driver, "speed_kmh", 0.0) or 0.0) < 28.8
+                    and not in_pits
+                    and not bool(getattr(driver, "in_garage", False))
+                    and int(getattr(session, "game_phase", 0) or 0) >= 5
+                    and int(getattr(driver, "finish_status", 0) or 0) == 0
+                )
+            )
+
+        for under, flag, speed, pits, pitting, garage, phase, finish in (
+            itertools.product(
+                (False, True),
+                (0, 1, 2, 6),
+                (0.0, 28.7, 28.8, 120.0),
+                (False, True),
+                (False, True),
+                (False, True),
+                (0, 4, 5, 6),
+                (0, 2),
+            )
+        ):
+            driver = SimpleNamespace(
+                under_yellow=under,
+                flag=flag,
+                speed_kmh=speed,
+                in_pits=pits,
+                pitting=pitting,
+                in_garage=garage,
+                finish_status=finish,
+            )
+            session = SimpleNamespace(game_phase=phase)
+            self.assertEqual(
+                standings_under_yellow(driver, session),
+                old_standings_formula(driver, session),
+                (under, flag, speed, pits, pitting, garage, phase, finish),
+            )
+
