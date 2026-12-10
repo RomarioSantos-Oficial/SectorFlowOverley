@@ -13,7 +13,7 @@
   "opacity": 0.96,
   "background_enabled": false,
   "section_backgrounds": true,
-  "background_opacity": 0.86,
+  "background_opacity": 0.92,
   "border_radius": 12,
   "always_on_top": true,
   "click_through": true,
@@ -36,6 +36,18 @@
   },
   "elements": {
     "header": {
+      "enabled": true,
+      "locked": false
+    },
+    "air_temp": {
+      "enabled": true,
+      "locked": false
+    },
+    "track_temp": {
+      "enabled": true,
+      "locked": false
+    },
+    "day_time": {
       "enabled": true,
       "locked": false
     },
@@ -107,7 +119,7 @@
   "penalty_limit_fallback": 0,
   "sector_tolerance_seconds": 0.001,
   "sector_show_seconds": 5,
-  "sector_background_opacity": 0.72,
+  "sector_background_opacity": 0.92,
   "delta_good_side": "right",
   "penalty_increment": 0.25,
   "logo_auto_refresh": true,
@@ -125,7 +137,10 @@
   "header_labels": {
     "session_time": "TIME LEFT",
     "session_type": "SESSION",
-    "track_state": "TRACK",
+    "air_temp": "AIR",
+    "track_temp": "TRACK",
+    "day_time": "DAY TIME",
+    "track_state": "STATE",
     "split": "SPLIT",
     "penalties": "PEN"
   },
@@ -187,7 +202,7 @@
     "sectors": {
       "enabled": true,
       "background": "#8B4DFF",
-      "opacity": 0.72,
+      "opacity": 0.92,
       "border_enabled": true,
       "border": "#8B4DFF",
       "border_width": 0.8,

@@ -105,6 +105,15 @@ consumir esta base em vez de redesenhar cada widget do zero.
   pequena. `section_label(texto)` cria o rótulo de seção padrão. Combine
   com `editor_layout.build_editor_tabs`/`add_editor_tab` (abas roláveis).
   Não mude chaves nem semântica dos controles ao adotar a base.
+- **Legibilidade sobre qualquer fundo**: painel **ligado** nunca fica
+  abaixo de `MIN_PANEL_OPACITY` (0,88) — `legible_panel_opacity` /
+  `opaque_enough` aplicam o piso sem trocar o matiz; painel desligado
+  explicitamente pelo usuário continua desligado. Texto que pode cair
+  fora do painel (ou com o fundo desligado) usa `draw_text_legible`,
+  que desenha contorno/sombra na cor oposta ao texto
+  (`outline_color_for`/`text_outline_offsets`) antes do texto, para não
+  sumir sobre asfalto claro/arquibancada. `contrast_ratio` mede o
+  contraste WCAG entre duas cores para decidir halos/bordas.
 - **Testes**: a parte pura (tokens/fallback, faixa de alerta, classe,
   tipografia/escala, geometria) não importa QtGui — o import de PySide6 é
   defensivo — e é coberta por `src/tools/test_widget_style.py`.
@@ -113,3 +122,12 @@ Grupo 1 (Standings/Relative e seus editores) já usa a base: painel
 arredondado com borda e recorte no raio, faixas de classe/piloto
 padronizadas, números tabulares alinhados à direita, pills (badge,
 número, pit, delta, status) arredondadas e editores na linguagem do menu.
+
+Grupo 2 (Delta, Lap Timer, Driver Panel, Fuel Time e seus editores) usa a
+base com o piso de opacidade e o contorno de texto: seções do Delta
+(inclusive setores) ligadas não lavam sobre fundo claro, a linha central
+da barra contrasta com o trilho, valores de RPM/marcha/velocidade/pedais
+e tempos usam algarismos tabulares com contorno, o aro do volante ganha
+halo quando quase some no painel e os editores seguem a linguagem do
+menu. Cores semânticas (ganho/perda, setores, RPM, pedais, combustível)
+não mudaram.

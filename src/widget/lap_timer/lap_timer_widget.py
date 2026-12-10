@@ -6,6 +6,16 @@ from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
+from src.widget.base.style import (
+    BADGE_RADIUS,
+    SPACING_SM,
+    apply_tabular_numbers,
+    draw_panel,
+    draw_text_legible,
+    opaque_enough,
+    resolve_tokens,
+)
+
 from .lap_timer_tracker import (
     LapTimerData,
     LapTimerTracker,
@@ -120,22 +130,30 @@ class LapTimerWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         colors = self.config.get("colors", {})
+        tokens = resolve_tokens(self.config)
         outer = QRectF(1, 1, self.width() - 2, self.height() - 2)
         if self.config.get("background_enabled", True):
-            p.setPen(QPen(QColor(colors.get("border", "#35404A")), 1.2))
-            p.setBrush(QColor(colors.get("background", "#090D12")))
-            p.drawRoundedRect(outer, float(self.config.get("border_radius", 10)), float(self.config.get("border_radius", 10)))
+            # Moldura da base com piso de opacidade: fundo ligado legível
+            # sobre qualquer fundo do jogo. Desligado = respeitado, e o
+            # texto se garante pelo contorno (draw_text_legible).
+            draw_panel(
+                p, outer, tokens,
+                fill=opaque_enough(str(colors.get("background", tokens.background))).name(QColor.NameFormat.HexArgb),
+                opacity=1.0,
+                radius=float(self.config.get("border_radius", tokens.border_radius)),
+            )
 
-        margin = max(7, int(min(self.width(), self.height()) * 0.05))
+        margin = max(int(SPACING_SM), int(min(self.width(), self.height()) * 0.05))
         area = self.rect().adjusted(margin, margin, -margin, -margin)
         font = p.font()
-        font.setFamily(str(self.config.get("font_name", "Bahnschrift Condensed")))
+        font.setFamily(str(self.config.get("font_name", tokens.font_family)))
+        apply_tabular_numbers(font)
         title_h = max(20, int(area.height() * 0.13))
         font.setPixelSize(max(10, int(title_h * float(self.config.get("title_font_scale", 0.52)))))
         font.setBold(True)
         p.setFont(font)
         p.setPen(QColor(colors.get("title", "#F4F6F8")))
-        p.drawText(QRectF(area.left(), area.top(), area.width() * 0.58, title_h), Qt.AlignmentFlag.AlignVCenter, "LAP TIMER")
+        draw_text_legible(p, QRectF(area.left(), area.top(), area.width() * 0.58, title_h), Qt.AlignmentFlag.AlignVCenter, "LAP TIMER")
 
         position_parts = []
         d = self.data
@@ -146,8 +164,11 @@ class LapTimerWidget(QWidget):
         font.setPixelSize(max(8, int(title_h * 0.40)))
         p.setFont(font)
         p.setPen(QColor(colors.get("muted", "#A7B0BA")))
-        p.drawText(QRectF(area.left() + area.width() * 0.42, area.top(), area.width() * 0.58, title_h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "   ".join(position_parts))
-        p.setPen(QPen(QColor(colors.get("accent", "#43BDCA")), max(1.0, title_h * 0.07)))
+        draw_text_legible(p, QRectF(area.left() + area.width() * 0.42, area.top(), area.width() * 0.58, title_h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "   ".join(position_parts))
+        accent_width = max(1.0, title_h * 0.07)
+        p.setPen(QPen(QColor(0, 0, 0, 170), accent_width + 2.0))
+        p.drawLine(area.left(), area.top() + title_h, area.right(), area.top() + title_h)
+        p.setPen(QPen(QColor(colors.get("accent", tokens.accent)), accent_width))
         p.drawLine(area.left(), area.top() + title_h, area.right(), area.top() + title_h)
 
         rows = self._rows()
@@ -169,19 +190,20 @@ class LapTimerWidget(QWidget):
                     row_background = colors.get("current_background", "#B51B69")
                     row_border = colors.get("current_accent", "#FF54B8")
                 p.setPen(QPen(QColor(row_border), 1))
-                p.setBrush(QColor(row_background))
-                p.drawRoundedRect(box, 4, 4)
+                p.setBrush(opaque_enough(str(row_background)))
+                row_radius = min(BADGE_RADIUS, box.height() / 2.0)
+                p.drawRoundedRect(box, row_radius, row_radius)
             font.setBold(False)
             font.setPixelSize(max(7, int(row_h * float(self.config.get("label_font_scale", 0.28)))))
             p.setFont(font)
             label_color = colors.get("text", "#F4F6F8") if role == "current" else colors.get("muted", "#A7B0BA")
             p.setPen(QColor(label_color))
-            p.drawText(box.adjusted(max(6, row_h * .18), 0, -box.width() * .52, 0), Qt.AlignmentFlag.AlignVCenter, label)
+            draw_text_legible(p, box.adjusted(max(6, row_h * .18), 0, -box.width() * .52, 0), Qt.AlignmentFlag.AlignVCenter, label)
             font.setBold(True)
             font.setPixelSize(max(10, int(row_h * float(self.config.get("value_font_scale", 0.46)))))
             p.setFont(font)
             p.setPen(QColor(color_map.get(role, color_map["text"])))
-            p.drawText(box.adjusted(box.width() * .43, 0, -max(6, row_h * .18), 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, value)
+            draw_text_legible(p, box.adjusted(box.width() * .43, 0, -max(6, row_h * .18), 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, value)
             y += row_h + gap
 
         if self.edit_mode:

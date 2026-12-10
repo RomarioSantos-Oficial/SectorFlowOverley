@@ -18,11 +18,20 @@ from .delta_layout import DeltaLayoutEngine
 from .delta_logo_manager import DeltaLogoManager
 from .delta_models import (
     DeltaSectorData,
+    format_day_time,
+    format_temperature_c,
     DeltaViewData,
     FastestLapData,
     SECTOR_BETTER,
     SECTOR_SESSION_BEST,
     SECTOR_WORSE,
+)
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    draw_text_legible,
+    legible_panel_opacity,
+    readable_text_color,
+    resolve_tokens,
 )
 from src.widget.standings.standings_assets import CountryFlagStore, flag_emoji
 
@@ -73,8 +82,9 @@ class DeltaRenderer:
         colors = config.get("colors", {})
         background = QColor(colors.get("background", "#090D12"))
         border = QColor(colors.get("border", "#2A3540"))
+        # Fundo ligado nunca fica transparente demais sobre o jogo claro.
         background.setAlphaF(
-            float(config.get("background_opacity", 0.86))
+            legible_panel_opacity(config.get("background_opacity", 0.92))
         )
 
         fastest_laps = list(data.fastest_laps)
@@ -224,11 +234,14 @@ class DeltaRenderer:
             return
 
         background = QColor(str(style.get("background", fallback_background)))
-        opacity = max(0.0, min(1.0, float(style.get("opacity", 1.0))))
-        background.setAlphaF(background.alphaF() * opacity)
+        # Seção ligada ganha piso de opacidade (ex.: setores roxos a 72%
+        # lavavam sobre asfalto claro); seção desligada continua desligada
+        # e o texto se garante pelo contorno de draw_text_legible.
+        opacity = legible_panel_opacity(style.get("opacity", 1.0))
+        background.setAlphaF(max(background.alphaF() * opacity, opacity))
 
         border_enabled = bool(style.get("border_enabled", True))
-        border_width = max(0.0, float(style.get("border_width", 0.8))) * scale
+        border_width = max(1.0, float(style.get("border_width", 0.8)) * scale)
         if border_enabled and border_width > 0.0:
             border = QColor(str(style.get("border", fallback_border)))
             painter.setPen(QPen(border, border_width))
@@ -247,60 +260,90 @@ class DeltaRenderer:
         config: dict[str, Any],
         scale: float,
     ) -> None:
+        """Cabecalho em faixa de blocos (referencia da Joana).
+
+        Faixa escura unica com blocos lado a lado, rotulo pequeno em cima,
+        valor grande embaixo e divisorias sutis; o bloco em destaque
+        (sessao, por padrao) usa a cor de destaque atual do tema
+        (``header_accent``/token accent). Ordem: AIR, TRACK (temperatura),
+        TIME LEFT, sessao destacada, DAY TIME, estado da pista, split e
+        PEN/incidentes por ultimo. Liga/desliga e rotulos continuam nas
+        chaves existentes (``elements``/``header_labels``); AIR, TRACK e
+        DAY TIME sao chaves novas ligadas por padrao.
+        """
         colors = config.get("colors", {})
         elements = config.get("elements", {})
+        if not isinstance(elements, dict):
+            elements = {}
         labels = config.get("header_labels", {})
         if not isinstance(labels, dict):
             labels = {}
+        tokens = resolve_tokens(config)
 
-        text = QColor(colors.get("text", "#F4F6F8"))
-        label_color = QColor(colors.get("header_label", "#A7B0BA"))
-        value_color = QColor(colors.get("header_value", "#F4F6F8"))
-        cell_background = QColor(colors.get("header_cell_background", "#10151D"))
-        separator = QColor(colors.get("header_separator", "#2A3540"))
-        accent = QColor(colors.get("header_accent", "#FF54B8"))
-        highlight_background = QColor(
-            colors.get("header_highlight_background", "#B51B69")
+        label_color = QColor(colors.get("header_label", tokens.muted))
+        value_color = QColor(colors.get("header_value", tokens.text))
+        separator = QColor(colors.get("header_separator", tokens.border))
+        accent = QColor(colors.get("header_accent", tokens.accent))
+        # Texto sobre o bloco destacado: o mais legivel sobre o accent
+        # (preto no amarelo/ciano/branco, branco no roxo), salvo cor
+        # explicita diferente do padrao antigo em header_highlight_text.
+        highlight_text = QColor(
+            readable_text_color(accent.name(), tokens)
         )
-        highlight_text = QColor(colors.get("header_highlight_text", "#FFFFFF"))
-        warning = QColor(colors.get("warning", "#E49127"))
-        danger = QColor(colors.get("header_limit_danger", "#FF3B45"))
+        warning = QColor(colors.get("warning", tokens.warning))
+        danger = QColor(colors.get("header_limit_danger", tokens.danger))
 
-        # A família do cabeçalho é independente da fonte usada no restante
-        # do Delta, permitindo escolher uma fonte mais legível para números.
         header_font_config = dict(config)
         header_font = dict(config.get("header_font", {}) or {})
         font_settings = dict(config.get("font", {}) or {})
         font_settings["family"] = str(
-            header_font.get("family", "Segoe UI") or "Segoe UI"
+            header_font.get("family", tokens.font_family) or tokens.font_family
         )
         header_font_config["font"] = font_settings
 
+        def label_for(key: str, fallback: str) -> str:
+            return str(labels.get(key, fallback) or fallback)
+
         items: list[tuple[str, str, str, QColor]] = []
+        if self._enabled(elements, "air_temp", default=True):
+            items.append((
+                "air_temp", label_for("air_temp", "AIR"),
+                format_temperature_c(data.air_temp_c), value_color,
+            ))
+        if self._enabled(elements, "track_temp", default=True):
+            items.append((
+                "track_temp", label_for("track_temp", "TRACK"),
+                format_temperature_c(data.track_temp_c), value_color,
+            ))
         if self._enabled(elements, "session_time"):
             items.append((
-                "session_time",
-                str(labels.get("session_time", "TIME LEFT") or "TIME LEFT"),
-                str(data.session_time_text or "--:--"),
-                value_color,
+                "session_time", label_for("session_time", "TIME LEFT"),
+                str(data.session_time_text or "--:--"), value_color,
             ))
-
         if self._enabled(elements, "session_type"):
             items.append((
-                "session_type",
-                str(labels.get("session_type", "SESSION") or "SESSION"),
-                str(data.session_name or "--").upper(),
-                value_color,
+                "session_type", label_for("session_type", "SESSION"),
+                str(data.session_name or "--").upper(), value_color,
             ))
-
-        if self._enabled(elements, "track_state"):
+        if self._enabled(elements, "day_time", default=True):
             items.append((
-                "track_state",
-                str(labels.get("track_state", "TRACK") or "TRACK"),
-                str(data.track_state or "--").upper(),
-                value_color,
+                "day_time", label_for("day_time", "DAY TIME"),
+                format_day_time(data.time_of_day_s), value_color,
             ))
-
+        if self._enabled(elements, "track_state"):
+            # Config antiga rotula o estado como TRACK, que agora e a
+            # temperatura: desambigua so no desenho, sem tocar na config.
+            state_label = label_for("track_state", "STATE")
+            if state_label.strip().upper() == label_for(
+                "track_temp", "TRACK"
+            ).strip().upper() and self._enabled(
+                elements, "track_temp", default=True
+            ):
+                state_label = "STATE"
+            items.append((
+                "track_state", state_label,
+                str(data.track_state or "--").upper(), value_color,
+            ))
         if self._enabled(elements, "split") and data.split_label:
             split_value = str(data.split_label).strip().upper()
             if split_value.startswith("SPLIT "):
@@ -308,12 +351,9 @@ class DeltaRenderer:
             elif split_value.startswith("S "):
                 split_value = split_value[2:].strip()
             items.append((
-                "split",
-                str(labels.get("split", "SPLIT") or "SPLIT"),
-                split_value or "--",
-                value_color,
+                "split", label_for("split", "SPLIT"),
+                split_value or "--", value_color,
             ))
-
         if self._enabled(elements, "penalties"):
             current = max(0.0, float(data.penalties_current or 0.0))
             limit = max(0.0, float(data.penalties_limit or 0.0))
@@ -324,76 +364,89 @@ class DeltaRenderer:
             else:
                 limit_color = value_color
             items.append((
-                "penalties",
-                str(labels.get("penalties", "PEN") or "PEN"),
-                str(data.track_limits_text or "--"),
-                limit_color,
+                "penalties", label_for("penalties", "PEN"),
+                str(data.track_limits_text or "--"), limit_color,
             ))
 
         if not items:
             return
 
         radius = max(3.0, float(config.get("header_radius", 6.0)) * scale)
-        border_width = max(0.6, float(config.get("header_border_width", 0.8)) * scale)
+        # Faixa unica (secao "header", com piso de opacidade da base).
+        # Se o usuario desligou a secao, respeita: sem faixa, e o texto
+        # se garante pelo contorno de draw_text_legible.
         self._draw_section_panel(
             painter, rect, config, "header", scale,
-            colors.get("header_background", "#080B10"),
-            colors.get("header_separator", "#2A3540"),
+            colors.get("header_background", tokens.background),
+            colors.get("header_separator", tokens.border),
             6.0,
         )
 
-        gap = max(1.0, float(config.get("header_cell_gap", 3.0)) * scale)
-        inner = rect.adjusted(2.0 * scale, 2.0 * scale, -2.0 * scale, -2.0 * scale)
-        gaps_width = gap * max(0, len(items) - 1)
-        usable_width = max(1.0, inner.width() - gaps_width)
-
-        # Dá mais espaço a tempo e sessão, mas mantém cada bloco responsivo.
         weight_by_key = {
+            "air_temp": 0.72,
+            "track_temp": 0.78,
             "session_time": 1.30,
-            "session_type": 1.55,
+            "session_type": 1.25,
+            "day_time": 0.95,
             "track_state": 1.00,
             "split": 0.92,
-            "penalties": 0.92,
+            "penalties": 1.00,
         }
         weights = [weight_by_key.get(item[0], 1.0) for item in items]
         weight_total = sum(weights) or 1.0
-        x = inner.left()
         highlight_item = str(
             config.get("header_highlight_item", "session_type") or "session_type"
         )
+        section_styles = config.get("section_styles", {})
+        highlight_style = (
+            section_styles.get("header_highlight", {})
+            if isinstance(section_styles, dict) else {}
+        )
+        highlight_enabled = (
+            bool(highlight_style.get("enabled", True))
+            if isinstance(highlight_style, dict) else True
+        )
 
-        label_size = max(
-            7.0,
-            float(config.get("header_label_size", 10.0)) * scale,
-        )
-        value_size = max(
-            7.0,
-            float(config.get("header_value_size", 19.0)) * scale,
-        )
+        label_size = max(7.0, float(config.get("header_label_size", 10.0)) * scale)
+        value_size = max(7.0, float(config.get("header_value_size", 19.0)) * scale)
         vertical_padding = max(1.0, 3.0 * scale)
 
+        x = rect.left()
         for index, (key, label, value, status_color) in enumerate(items):
-            width = usable_width * weights[index] / weight_total
+            width = rect.width() * weights[index] / weight_total
             if index == len(items) - 1:
-                width = inner.right() - x
-            cell = QRectF(x, inner.top(), width, inner.height())
-            x += width + gap
-
-            highlighted = key == highlight_item and highlight_item != "none"
-            self._draw_section_panel(
-                painter, cell, config,
-                "header_highlight" if highlighted else "header_cells",
-                scale,
-                (
-                    colors.get("header_highlight_background", "#B51B69")
-                    if highlighted else colors.get("header_cell_background", "#10151D")
-                ),
-                (
-                    colors.get("header_accent", "#FF54B8")
-                    if highlighted else colors.get("header_separator", "#2A3540")
-                ),
-                max(2.0, radius * 0.72) / max(0.35, scale),
+                width = rect.right() - x
+            cell = QRectF(x, rect.top(), width, rect.height())
+            x += width
+            highlighted = (
+                key == highlight_item
+                and highlight_item != "none"
+                and highlight_enabled
             )
+
+            if highlighted:
+                # Bloco destacado de ponta a ponta da faixa, recortado no
+                # raio dela para nao vazar nos cantos.
+                painter.save()
+                try:
+                    clip = QPainterPath()
+                    clip.addRoundedRect(rect, radius, radius)
+                    painter.setClipPath(clip)
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(accent)
+                    painter.drawRect(cell)
+                finally:
+                    painter.restore()
+            elif index > 0:
+                # Divisoria sutil entre blocos (visivel, sem virar grade).
+                divider = QColor(separator)
+                divider.setAlpha(140)
+                painter.setPen(QPen(divider, max(1.0, scale)))
+                inset = max(4.0, rect.height() * 0.16)
+                painter.drawLine(
+                    QPointF(cell.left(), rect.top() + inset),
+                    QPointF(cell.left(), rect.bottom() - inset),
+                )
 
             label_rect = QRectF(
                 cell.left() + 3.0 * scale,
@@ -408,45 +461,33 @@ class DeltaRenderer:
                 max(1.0, cell.height() * 0.59 - vertical_padding * 0.35),
             )
 
-            label_font = self._fit_font(
-                header_font_config,
-                label_rect,
-                label.upper(),
-                label_size,
-                7,
-                True,
-            )
-            painter.setFont(label_font)
-            label_pen = QColor(highlight_text if highlighted else label_color)
-            if highlighted:
-                label_pen.setAlpha(205)
-            painter.setPen(label_pen)
-            painter.drawText(
+            painter.setFont(self._fit_font(
+                header_font_config, label_rect, label.upper(),
+                label_size, 7, True,
+            ))
+            painter.setPen(highlight_text if highlighted else label_color)
+            draw_text_legible(
+                painter,
                 label_rect,
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
                 label.upper(),
+                outline=not highlighted,
             )
 
-            value_font = self._fit_font(
-                header_font_config,
-                value_rect,
-                value,
-                value_size,
-                7,
-                True,
-            )
-            painter.setFont(value_font)
-            painter.setPen(
-                highlight_text if highlighted else status_color
-            )
-            painter.drawText(
+            painter.setFont(self._fit_font(
+                header_font_config, value_rect, value,
+                value_size, 7, True,
+            ))
+            painter.setPen(highlight_text if highlighted else status_color)
+            draw_text_legible(
+                painter,
                 value_rect,
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
                 value,
+                outline=not highlighted,
             )
 
-        # Filete rosa reforça a identidade visual sem obrigar o usuário a
-        # manter essa cor: o valor vem do seletor de cores do editor.
+        # Filete de destaque na base da faixa, na cor do tema/config.
         accent_height = max(1.0, float(config.get("header_accent_height", 2.0)) * scale)
         accent_rect = QRectF(
             rect.left() + radius,
@@ -457,9 +498,7 @@ class DeltaRenderer:
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(accent)
         painter.drawRoundedRect(
-            accent_rect,
-            accent_height / 2.0,
-            accent_height / 2.0,
+            accent_rect, accent_height / 2.0, accent_height / 2.0,
         )
 
     def _draw_delta_bar(
@@ -521,9 +560,20 @@ class DeltaRenderer:
         )
 
         center_x = bar.center().x()
+        # Linha central na cor que contrasta com o trilho (trilho claro
+        # #E8E8E8 escondia a linha branca) com halo escuro por baixo.
+        track_hex = colors.get("neutral", "#5A5A5A")
+        center_color = QColor(
+            readable_text_color(str(track_hex), resolve_tokens(config))
+        )
+        painter.setPen(QPen(QColor(0, 0, 0, 170), max(2.0, 3.5 * scale)))
+        painter.drawLine(
+            QPointF(center_x, bar.top() - 3 * scale),
+            QPointF(center_x, bar.bottom() + 3 * scale),
+        )
         painter.setPen(
             QPen(
-                text,
+                center_color,
                 max(1.0, 2.0 * scale),
             )
         )
@@ -573,6 +623,12 @@ class DeltaRenderer:
             )
 
         painter.fillRect(fill, delta_color)
+        # Contorno escuro no preenchimento/marcador: verde e vermelho
+        # continuam os mesmos, mas separados do trilho e do fundo claro.
+        painter.setPen(QPen(QColor(0, 0, 0, 170), max(1.0, 1.2 * scale)))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if fill.width() > 0:
+            painter.drawRect(fill)
 
         marker_width = max(
             4.0,
@@ -583,6 +639,10 @@ class DeltaRenderer:
             bar.top() - 2 * scale,
             marker_width,
             bar.height() + 4 * scale,
+        )
+        painter.fillRect(
+            marker.adjusted(-1.5 * scale, -1.5 * scale, 1.5 * scale, 1.5 * scale),
+            QColor(0, 0, 0, 190),
         )
         painter.fillRect(marker, delta_color)
 
@@ -598,7 +658,7 @@ class DeltaRenderer:
             )
         )
         painter.setPen(delta_color)
-        painter.drawText(
+        draw_text_legible(painter,
             number,
             Qt.AlignmentFlag.AlignCenter,
             value,
@@ -721,21 +781,15 @@ class DeltaRenderer:
                 gain_started = False
 
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(
-            QPen(
-                gain,
-                max(1.2, 2.2 * scale),
+        # Halo escuro sob as linhas: ganho/perda legíveis mesmo com o
+        # painel do histórico desligado sobre fundo claro.
+        for path, color in ((gain_path, gain), (loss_path, loss)):
+            painter.setPen(
+                QPen(QColor(0, 0, 0, 170), max(2.4, 4.2 * scale))
             )
-        )
-        painter.drawPath(gain_path)
-
-        painter.setPen(
-            QPen(
-                loss,
-                max(1.2, 2.2 * scale),
-            )
-        )
-        painter.drawPath(loss_path)
+            painter.drawPath(path)
+            painter.setPen(QPen(color, max(1.2, 2.2 * scale)))
+            painter.drawPath(path)
 
     def _draw_fastest_laps(
         self,
@@ -929,7 +983,7 @@ class DeltaRenderer:
                         True,
                     )
                 )
-                painter.drawText(
+                draw_text_legible(painter,
                     logo_rect,
                     Qt.AlignmentFlag.AlignCenter,
                     initials,
@@ -950,7 +1004,7 @@ class DeltaRenderer:
             )
         )
         painter.setPen(text)
-        painter.drawText(
+        draw_text_legible(painter,
             driver_rect.adjusted(
                 5 * scale,
                 0,
@@ -997,7 +1051,7 @@ class DeltaRenderer:
             )
         )
         painter.setPen(purple)
-        painter.drawText(
+        draw_text_legible(painter,
             lap_rect,
             Qt.AlignmentFlag.AlignCenter,
             lap_text,
@@ -1021,7 +1075,7 @@ class DeltaRenderer:
             )
         )
         painter.setPen(muted)
-        painter.drawText(
+        draw_text_legible(painter,
             position_rect,
             Qt.AlignmentFlag.AlignCenter,
             position,
@@ -1103,7 +1157,7 @@ class DeltaRenderer:
         # Usa branco nesse caso para preservar contraste e legibilidade.
         painter.setPen(text if sector.status == SECTOR_SESSION_BEST else color)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
+        draw_text_legible(painter, box, Qt.AlignmentFlag.AlignCenter, label)
 
     @staticmethod
     def _sector_layout_config(config: dict[str, Any], visible: bool) -> dict[str, Any]:
@@ -1125,13 +1179,20 @@ class DeltaRenderer:
     def _enabled(
         elements: dict[str, Any],
         key: str,
+        default: bool = False,
     ) -> bool:
+        # ``default=True`` so para elementos novos do cabecalho (AIR/TRACK/
+        # DAY TIME): config antiga sem a chave mostra o bloco, e o editor
+        # grava a chave quando o usuario desliga. Elementos existentes
+        # mantem a semantica atual (sem chave = desligado).
+        if key not in elements:
+            return default
         value = elements.get(key, {})
 
         if isinstance(value, bool):
             return value
 
-        return bool(value.get("enabled", False))
+        return bool(value.get("enabled", default))
 
     @staticmethod
     def _font(
@@ -1156,7 +1217,8 @@ class DeltaRenderer:
         # Todas as fontes do Delta usam peso em negrito, inclusive
         # textos auxiliares e fallbacks que antes solicitavam fonte normal.
         font.setBold(True)
-        return font
+        # Números estáveis (delta, tempos, setores) sem tremer de largura.
+        return apply_tabular_numbers(font)
 
     def _fit_font(
         self,

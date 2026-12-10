@@ -6,6 +6,7 @@ import unittest
 from src.ui.theme import get_theme
 from src.widget.base.style import (
     CONTROL_MIN_HEIGHT,
+    MIN_PANEL_OPACITY,
     PANEL_RADIUS,
     SPACING_SCALE,
     TYPE_SCALE,
@@ -13,14 +14,18 @@ from src.widget.base.style import (
     clamp_fraction,
     class_color,
     class_token,
+    contrast_ratio,
     editor_stylesheet,
     fit_pixmap_rect,
     font_spec,
     is_valid_color,
+    legible_panel_opacity,
     meter_color,
+    outline_color_for,
     readable_text_color,
     resolve_tokens,
     tabular_text_width,
+    text_outline_offsets,
 )
 
 
@@ -230,6 +235,57 @@ class EditorStylesheetTests(unittest.TestCase):
         self.assertIn("QGroupBox", sheet)
         self.assertIn("QTabBar::tab:selected", sheet)
         self.assertGreaterEqual(CONTROL_MIN_HEIGHT, 28)
+
+
+class LegibilityTests(unittest.TestCase):
+    """Legibilidade sobre qualquer fundo do jogo (bug do Weather)."""
+
+    def test_panel_opacity_floor_when_enabled(self) -> None:
+        self.assertEqual(legible_panel_opacity(0.0), MIN_PANEL_OPACITY)
+        self.assertEqual(legible_panel_opacity(0.72), MIN_PANEL_OPACITY)
+        self.assertEqual(legible_panel_opacity(0.95), 0.95)
+        self.assertEqual(legible_panel_opacity(2.0), 1.0)
+        self.assertEqual(legible_panel_opacity("x"), MIN_PANEL_OPACITY)
+        self.assertEqual(legible_panel_opacity(None), MIN_PANEL_OPACITY)
+        self.assertGreaterEqual(MIN_PANEL_OPACITY, 0.85)
+
+    def test_disabled_panel_stays_off(self) -> None:
+        # Fundo desligado explicitamente pelo usuário é respeitado;
+        # quem garante a leitura nesse caso é o contorno do texto.
+        self.assertEqual(legible_panel_opacity(1.0, enabled=False), 0.0)
+        self.assertEqual(legible_panel_opacity(0.5, enabled=False), 0.0)
+
+    def test_outline_color_separates_from_unknown_background(self) -> None:
+        # Texto claro/saturado (incl. ganho/perda) -> contorno preto.
+        for color in ("#FFFFFF", "#FFD21F", "#00FF88", "#FF3B45", "#E8E8E8"):
+            self.assertEqual(outline_color_for(color), "#000000", color)
+        # Só texto bem escuro ganha contorno branco.
+        self.assertEqual(outline_color_for("#000000"), "#FFFFFF")
+        self.assertEqual(outline_color_for("#1A1A1A"), "#FFFFFF")
+        self.assertEqual(outline_color_for("invalida"), "#000000")
+
+    def test_text_outline_offsets_scale_with_floor_and_cap(self) -> None:
+        small = text_outline_offsets(8)
+        self.assertEqual(len(small), 8)
+        self.assertEqual(max(abs(dx) for dx, _ in small), 1.0)
+        medium = text_outline_offsets(28)
+        self.assertAlmostEqual(max(abs(dx) for dx, _ in medium), 1.68)
+        huge = text_outline_offsets(200)
+        self.assertEqual(max(abs(dx) for dx, _ in huge), 2.5)
+        self.assertEqual(len(text_outline_offsets("x")), 8)
+
+    def test_contrast_ratio(self) -> None:
+        self.assertAlmostEqual(contrast_ratio("#FFFFFF", "#000000"), 21.0, places=1)
+        self.assertAlmostEqual(contrast_ratio("#FFFFFF", "#FFFFFF"), 1.0)
+        self.assertEqual(contrast_ratio("x", "#000000"), 1.0)
+        # Branco sobre asfalto claro é ilegível sem painel/contorno...
+        self.assertLess(contrast_ratio("#FFFFFF", "#C8C8C8"), 2.0)
+        # ...e o contorno preto resolve sobre o mesmo fundo.
+        self.assertGreater(contrast_ratio("#000000", "#C8C8C8"), 7.0)
+        # Texto do tema padrão sobre o painel padrão lê de relance.
+        tokens = resolve_tokens({})
+        self.assertGreater(contrast_ratio(tokens.text, tokens.panel), 7.0)
+        self.assertGreater(contrast_ratio(tokens.muted, tokens.panel), 4.5)
 
 
 if __name__ == "__main__":

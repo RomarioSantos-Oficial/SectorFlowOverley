@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
+from src.widget.base.style import apply_editor_style
 
 from src.i18n import tr
 
@@ -76,6 +77,9 @@ class DeltaEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        # Mesma linguagem do menu principal (tokens do tema resolvido da
+        # config), controles >=32px e rolagem sem corte em janela pequena.
+        self._tokens = apply_editor_style(self, self.config)
 
     def _build_elements(self) -> None:
         group = QGroupBox(
@@ -85,6 +89,9 @@ class DeltaEditor(QDialog):
 
         labels = {
             "header": "Cabeçalho",
+            "air_temp": "Temperatura do ar (AIR)",
+            "track_temp": "Temperatura da pista (TRACK)",
+            "day_time": "Hora do dia (DAY TIME)",
             "session_time": "Tempo restante da sessão",
             "session_type": "Tipo da sessão",
             "track_state": "Estado da pista",
@@ -633,6 +640,9 @@ class DeltaEditor(QDialog):
         highlight = QComboBox()
         for label, key in (
             ("Tipo da sessão", "session_type"),
+            ("Temperatura do ar", "air_temp"),
+            ("Temperatura da pista", "track_temp"),
+            ("Hora do dia", "day_time"),
             ("Tempo restante", "session_time"),
             ("Estado da pista", "track_state"),
             ("Split", "split"),
@@ -656,9 +666,12 @@ class DeltaEditor(QDialog):
 
         header_labels = self.config.setdefault("header_labels", {})
         for key, default_label in (
+            ("air_temp", "AIR"),
+            ("track_temp", "TRACK"),
             ("session_time", "TIME LEFT"),
             ("session_type", "SESSION"),
-            ("track_state", "TRACK"),
+            ("day_time", "DAY TIME"),
+            ("track_state", "STATE"),
             ("split", "SPLIT"),
             ("penalties", "PEN"),
         ):

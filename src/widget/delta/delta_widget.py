@@ -454,6 +454,11 @@ class DeltaWidget(QWidget):
         self.view_data.track_state = (
             self._track_state(session)
         )
+        # Mesma fonte/sessao, sem fonte nova: temperaturas e hora do dia
+        # ja vem no objeto de sessao (shared memory/REST do LMU).
+        self.view_data.air_temp_c = self._read_number(session, "ambient_temp_c")
+        self.view_data.track_temp_c = self._read_number(session, "track_temp_c")
+        self.view_data.time_of_day_s = self._read_number(session, "time_of_day")
 
         player_driver = next(
             (

@@ -65,6 +65,11 @@ CLASS_STRIPE_WIDTH = 4.0
 BADGE_RADIUS = 6.0
 METER_MIN_HEIGHT = 6.0
 CONTROL_MIN_HEIGHT = 32  # altura mínima confortável nos editores
+# Opacidade mínima de um painel LIGADO: abaixo disso o fundo claro do jogo
+# (asfalto claro, arquibancada) lava o texto. Painel desligado explicitamente
+# pelo usuário continua desligado — aí quem garante a leitura é o contorno
+# do texto (draw_text_legible), não um fundo forçado.
+MIN_PANEL_OPACITY = 0.88
 EDITOR_MIN_WIDTH = 420
 EDITOR_MIN_HEIGHT = 360
 
@@ -493,6 +498,71 @@ def readable_text_color(background: str, tokens: WidgetTokens) -> str:
     return tokens.text if contrast(tokens.text) >= contrast(tokens.background) else tokens.background
 
 
+def contrast_ratio(foreground: Any, background: Any) -> float:
+    """Razão de contraste WCAG entre duas cores hex (1.0 = iguais).
+
+    Cor inválida devolve 1.0 (pior caso), para quem decide legibilidade
+    tratar o desconhecido como ilegível em vez de presumir contraste.
+    """
+    if not is_valid_color(foreground) or not is_valid_color(background):
+        return 1.0
+    lum_a = _relative_luminance(str(foreground))
+    lum_b = _relative_luminance(str(background))
+    lighter, darker = max(lum_a, lum_b), min(lum_a, lum_b)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def legible_panel_opacity(
+    requested: Any,
+    *,
+    enabled: bool = True,
+    minimum: float = MIN_PANEL_OPACITY,
+) -> float:
+    """Opacidade efetiva de um painel de fundo.
+
+    Painel desligado explicitamente (``enabled=False``) continua em 0 —
+    a escolha do usuário é respeitada. Painel ligado nunca fica abaixo de
+    ``minimum``: um fundo quase transparente sobre asfalto claro torna o
+    texto ilegível, que foi o bug visto no Weather. Valor inválido cai
+    no mínimo seguro (não em 1.0, para não mudar mais que o necessário).
+    """
+    if not enabled:
+        return 0.0
+    floor = clamp_fraction(minimum)
+    return max(floor, min(1.0, _as_float(requested, floor)))
+
+
+def outline_color_for(text_color: Any) -> str:
+    """Cor do contorno/sombra que separa o texto de qualquer fundo.
+
+    Texto claro ou saturado (branco, amarelo, verde de ganho, vermelho de
+    perda) ganha contorno preto; só texto bem escuro ganha contorno
+    branco, senão o contorno engrossaria o glifo sem separar do fundo.
+    """
+    if not is_valid_color(text_color):
+        return "#000000"
+    return "#FFFFFF" if _relative_luminance(str(text_color)) < 0.08 else "#000000"
+
+
+def text_outline_offsets(
+    pixel_size: Any,
+) -> tuple[tuple[float, float], ...]:
+    """Deslocamentos do contorno do texto (8 direções), em px.
+
+    Escala com a fonte, mas com piso de 1px (texto pequeno continua
+    separado do fundo) e teto de 2.5px (valor gigante não vira borrão).
+    """
+    size = max(1.0, _as_float(pixel_size, 14.0))
+    step = min(2.5, max(1.0, size * 0.06))
+    return tuple(
+        (dx * step, dy * step)
+        for dx, dy in (
+            (-1, 0), (1, 0), (0, -1), (0, 1),
+            (-1, -1), (-1, 1), (1, -1), (1, 1),
+        )
+    )
+
+
 def editor_stylesheet(tokens: WidgetTokens) -> str:
     """Stylesheet dos editores na mesma linguagem do menu principal.
 
@@ -579,6 +649,57 @@ def qt_color(value: Any, opacity: float = 1.0):
     if factor != 1.0:
         color.setAlphaF(color.alphaF() * factor)
     return color
+
+
+def opaque_enough(color, minimum: float = MIN_PANEL_OPACITY):
+    """Cópia da QColor com alfa pelo menos ``minimum`` (painel legível).
+
+    Aceita QColor ou hex. Não altera a cor original nem o matiz — só
+    impede que um fundo ligado fique transparente demais sobre o jogo.
+    """
+    _require_qt()
+    result = QColor(color) if not isinstance(color, QColor) else QColor(color)
+    if not result.isValid():
+        result = QColor("#000000")
+    result.setAlphaF(max(clamp_fraction(minimum), result.alphaF()))
+    return result
+
+
+def draw_text_legible(painter, rect, alignment, text: Any,
+                      *, outline: bool = True) -> None:
+    """``drawText`` com contorno/sombra na cor oposta ao texto.
+
+    Usa a fonte e a caneta atuais do painter: desenha o texto deslocado
+    nas 8 direções com :func:`outline_color_for` e depois o texto na cor
+    original por cima. É o que mantém o texto legível quando ele cai fora
+    do painel ou o usuário desligou o fundo — sobre asfalto claro, texto
+    branco sem contorno some; com contorno preto, continua lendo. O alfa
+    da caneta é preservado (fade continua fade). Texto vazio não desenha.
+    ``outline=False`` para texto sobre fundo opaco garantido (ex.: bloco
+    destacado do cabeçalho), onde o contorno só borraria o glifo.
+    """
+    _require_qt()
+    value = str(text or "")
+    if not value:
+        return
+    pen = painter.pen()
+    color = pen.color()
+    outline = QColor(outline_color_for(color.name()))
+    outline.setAlpha(color.alpha())
+    try:
+        pixel_size = painter.font().pixelSize()
+    except Exception:
+        pixel_size = 14
+    painter.save()
+    try:
+        if outline:
+            painter.setPen(outline)
+            for dx, dy in text_outline_offsets(pixel_size):
+                painter.drawText(rect.translated(dx, dy), alignment, value)
+        painter.setPen(pen)
+        painter.drawText(rect, alignment, value)
+    finally:
+        painter.restore()
 
 
 def apply_tabular_numbers(font):
@@ -937,6 +1058,7 @@ __all__ = [
     "FontSpec",
     "HEADER_ACCENT_WIDTH",
     "METER_MIN_HEIGHT",
+    "MIN_PANEL_OPACITY",
     "PANEL_BORDER_WIDTH",
     "PANEL_PADDING",
     "PANEL_RADIUS",
@@ -953,6 +1075,7 @@ __all__ = [
     "apply_editor_style",
     "apply_tabular_numbers",
     "clamp_fraction",
+    "contrast_ratio",
     "class_color",
     "class_token",
     "draw_class_badge",
@@ -960,15 +1083,19 @@ __all__ = [
     "draw_header",
     "draw_meter",
     "draw_panel",
+    "draw_text_legible",
     "editor_stylesheet",
     "fit_pixmap_rect",
     "font_spec",
     "header_font",
+    "legible_panel_opacity",
     "is_valid_color",
     "label_font",
     "make_font",
     "meter_color",
     "numeric_font",
+    "opaque_enough",
+    "outline_color_for",
     "pixmap_contain_rect",
     "polish_editor_controls",
     "qt_color",
@@ -977,5 +1104,6 @@ __all__ = [
     "secondary_font",
     "section_label",
     "tabular_text_width",
+    "text_outline_offsets",
     "value_font",
 ]
