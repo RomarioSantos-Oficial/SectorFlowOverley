@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui.menu_row import MenuRow
+from src.version import VERSION
 from src.ui.theme import theme_items
 from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import LANGUAGES, app_language, set_app_language, tr
@@ -82,6 +83,7 @@ class MainMenuWindow(QMainWindow):
         root.addWidget(self.content_tabs, 1)
         root.addWidget(self._build_footer())
         self._apply_style()
+        self._check_update_async()
         self.overlay_manager.profile_changed.connect(self._profile_applied)
 
     def _build_header(self) -> QWidget:
@@ -145,7 +147,7 @@ class MainMenuWindow(QMainWindow):
     @staticmethod
     def _load_header_config() -> dict[str, str]:
         defaults = {
-            "version": "1.2",
+            "version": VERSION,
             "update_note": "Novidades e correções da versão atual.",
             "update_note_key": "",
             "update_note_addendum": "",
@@ -349,7 +351,7 @@ class MainMenuWindow(QMainWindow):
 
     def _refresh_dynamic_translations(self) -> None:
         """Reaplica textos que mudam depois que a janela foi traduzida."""
-        version = str(self.version_label.property("sectorflowVersion") or "1.2")
+        version = str(self.version_label.property("sectorflowVersion") or VERSION)
         self.version_label.setText(f"{tr('Versão')} {version}")
         if hasattr(self, "discord_button"):
             self.discord_button.setToolTip(tr("Abrir servidor do Discord"))
@@ -561,6 +563,50 @@ class MainMenuWindow(QMainWindow):
         layout.addStretch()
         layout.addWidget(QLabel("F12 alterna o modo de edição"))
         return box
+
+    def _check_update_async(self) -> None:
+        """Consulta releases em segundo plano; só avisa, nunca instala."""
+        import threading
+
+        from PySide6.QtCore import QTimer
+
+        self._update_info = None
+        self._update_done = False
+
+        def worker() -> None:
+            try:
+                from src.ui.update_check import check_for_update
+
+                self._update_info = check_for_update()
+            except Exception:
+                self._update_info = None
+            self._update_done = True
+
+        threading.Thread(
+            target=worker, name="SectorFlowUpdateCheck", daemon=True
+        ).start()
+
+        timer = QTimer(self)
+        timer.setInterval(500)
+
+        def poll() -> None:
+            if not self._update_done:
+                return
+            timer.stop()
+            info = self._update_info
+            if info is None:
+                return
+            self.releases_button.setText(
+                tr("Atualização {version} disponível").format(version=info.version)
+            )
+            if info.url:
+                self.releases_button.clicked.disconnect()
+                self.releases_button.clicked.connect(
+                    lambda url=info.url: QDesktopServices.openUrl(QUrl(url))
+                )
+
+        timer.timeout.connect(poll)
+        timer.start()
 
     def set_lmu_status(self, connected: bool, text: str = "") -> None:
         self._lmu_connected = bool(connected)

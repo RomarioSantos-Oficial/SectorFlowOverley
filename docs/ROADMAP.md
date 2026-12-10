@@ -134,3 +134,15 @@ teste em sessão real antes de virar padrão.
   tipográfico de iniciais (`initials_pixmap`). Alias `mercedes-amg`
   adicionado ao catálogo de logos.
 - Pendente: conferência visual no Windows/LMU (menu e ícones de clima).
+
+## Fase C — Distribuição (concluída, exceto certificado)
+
+- Versão centralizada em `src/version.py`; `CHANGELOG.md` criado.
+- Verificador de atualização (`src/ui/update_check.py`): consulta a release
+  mais recente do repositório principal, falha silenciosa offline, só avisa
+  no menu com link — nunca baixa nem instala sozinho. Testes puros em
+  `src/tools/test_update_check.py`.
+- `docs/RELEASE.md` com o processo completo; workflow de release pronto em
+  `.github/workflows/release.yml` aguardando criação pela interface web
+  (o aplicativo de integração não tem permissão de workflows).
+- Assinatura digital depende de certificado do titular (documentado).
