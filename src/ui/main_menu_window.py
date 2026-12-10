@@ -102,26 +102,50 @@ class MainMenuWindow(QMainWindow):
         self.setWindowTitle("SectorFlow Overley")
         self.setMinimumSize(640, 520)
         self.resize(1120, 780)
-        self._grid_columns = 2
+        self._grid_columns = 4
 
+        # Rolagem ÚNICA da página inteira: cabeçalho, grupos de
+        # controle (Perfil/Aparência/Execução/Desempenho), abas com a
+        # grade de cartões e rodapé rolam juntos. Nada de barra fixa
+        # no topo com só os cartões rolando embaixo.
         central = QWidget()
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
-        root.setContentsMargins(16, 14, 16, 14)
-        root.setSpacing(10)
-        root.addWidget(self._build_header())
-        root.addWidget(self._build_toolbar())
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        page_scroll = QScrollArea()
+        page_scroll.setObjectName("menuPageScroll")
+        page_scroll.setWidgetResizable(True)
+        page_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        page_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._page_scroll = page_scroll
+        page = QWidget()
+        page.setObjectName("menuPage")
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(16, 14, 16, 14)
+        page_layout.setSpacing(12)
+        page_layout.addWidget(self._build_header())
+        page_layout.addWidget(self._build_toolbar())
         self.content_tabs = QTabWidget()
+        self.content_tabs.setObjectName("menuTabs")
         self.content_tabs.addTab(self._build_widget_grid(), tr("Overlays"))
         self.lap_archive_page = LapArchivePage(self)
+        # Altura mínima para a tabela de voltas continuar usável dentro
+        # da rolagem única da página.
+        self.lap_archive_page.setMinimumHeight(440)
         self.content_tabs.addTab(self.lap_archive_page, tr("Voltas"))
         self.lap_recorder = LapRecorder(self.lap_archive_page.store)
         self.lap_recorder.set_owner_key(self.lap_archive_page.owner_key)
         self.lap_archive_page.reference_deleted.connect(
             self.lap_recorder.discard_pending_lap
         )
-        root.addWidget(self.content_tabs, 1)
-        root.addWidget(self._build_footer())
+        page_layout.addWidget(self.content_tabs)
+        page_layout.addWidget(self._build_footer())
+        page_layout.addStretch(1)
+        page_scroll.setWidget(page)
+        root.addWidget(page_scroll)
         self._apply_style()
         # Troca de tema (menu, preset ou qualquer chamador) reestiliza o
         # menu e os editores abertos imediatamente.
@@ -161,7 +185,7 @@ class MainMenuWindow(QMainWindow):
         box = QFrame()
         box.setObjectName("headerBox")
         layout = QHBoxLayout(box)
-        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setContentsMargins(0, 2, 0, 12)
         layout.setSpacing(14)
         logo_path = Path(__file__).resolve().parents[2] / "images" / "logo" / "Logo.png"
         if logo_path.is_file():
@@ -193,9 +217,9 @@ class MainMenuWindow(QMainWindow):
         update_box = QFrame()
         update_box.setObjectName("headerInfoBox")
         update_layout = QVBoxLayout(update_box)
-        update_layout.setContentsMargins(12, 8, 12, 8)
+        update_layout.setContentsMargins(14, 2, 0, 2)
         update_layout.setSpacing(6)
-        update_box.setMinimumWidth(196)
+        update_box.setMinimumWidth(180)
         self.version_label = QLabel(f"{tr('Versão')} {header_config['version']}")
         self.version_label.setProperty("sectorflowVersion", header_config["version"])
         self.version_label.setObjectName("versionLabel")
@@ -211,9 +235,9 @@ class MainMenuWindow(QMainWindow):
         donation_box = QFrame()
         donation_box.setObjectName("headerInfoBox")
         donation_layout = QVBoxLayout(donation_box)
-        donation_layout.setContentsMargins(12, 8, 12, 8)
+        donation_layout.setContentsMargins(14, 2, 0, 2)
         donation_layout.setSpacing(6)
-        donation_box.setMinimumWidth(196)
+        donation_box.setMinimumWidth(180)
         donation_title = QLabel(header_config["donation_label"])
         donation_title.setObjectName("donationLabel")
         donation_button = QPushButton("Doações")
@@ -371,7 +395,10 @@ class MainMenuWindow(QMainWindow):
         group = QFrame()
         group.setObjectName("toolbarGroup")
         outer = QVBoxLayout(group)
-        outer.setContentsMargins(12, 8, 12, 10)
+        # Sem caixa: separação por título, espaçamento e a linha
+        # divisória discreta da folha de estilo. Nada de retângulo
+        # escuro dentro de retângulo.
+        outer.setContentsMargins(0, 2, 6, 8)
         outer.setSpacing(6)
         heading = QLabel(title)
         heading.setObjectName("toolbarGroupTitle")
@@ -402,15 +429,15 @@ class MainMenuWindow(QMainWindow):
         box.setObjectName("toolbarBox")
         # FlowLayout: os GRUPOS quebram para a linha seguinte em vez de
         # estourar a largura (janela estreita / DPI alto no Windows).
-        layout = FlowLayout(box, spacing=10)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout = FlowLayout(box, spacing=18)
+        layout.setContentsMargins(0, 2, 0, 6)
 
         # --- Perfil -------------------------------------------------
         profile_group, profile_controls = self._toolbar_group("Perfil")
         self.profile_combo = QComboBox()
         # Nomes de perfil do usuário não são traduzidos item a item.
         self.profile_combo.setProperty("_sf_i18n_skip", True)
-        self.profile_combo.setMinimumWidth(168)
+        self.profile_combo.setMinimumWidth(150)
         self._reload_profiles()
         self.profile_combo.currentIndexChanged.connect(self._switch_profile)
         profile_controls.addWidget(
@@ -443,7 +470,7 @@ class MainMenuWindow(QMainWindow):
             self.theme_combo.addItem(theme_name, theme_id)
         current_theme = self.theme_combo.findData(self.overlay_manager.theme_id)
         self.theme_combo.setCurrentIndex(max(0, current_theme))
-        self.theme_combo.setMinimumWidth(156)
+        self.theme_combo.setMinimumWidth(140)
         self.theme_combo.setToolTip(
             "Tema visual dos overlays e do menu. Ao escolher, as cores "
             "genéricas são recoloridas na hora; cores semânticas "
@@ -460,7 +487,7 @@ class MainMenuWindow(QMainWindow):
             self.language_combo.addItem(label, code)
         current = self.language_combo.findData(app_language())
         self.language_combo.setCurrentIndex(max(0, current))
-        self.language_combo.setMinimumWidth(164)
+        self.language_combo.setMinimumWidth(150)
         self.language_combo.setToolTip("Idioma da interface")
         self.language_combo.currentIndexChanged.connect(self._change_language)
         appearance_controls.addWidget(
@@ -470,7 +497,7 @@ class MainMenuWindow(QMainWindow):
         self.preset_combo.addItem(tr("Escolher..."), "")
         for preset_id, preset_name in preset_items():
             self.preset_combo.addItem(tr(preset_name), preset_id)
-        self.preset_combo.setMinimumWidth(140)
+        self.preset_combo.setMinimumWidth(128)
         self.preset_combo.setToolTip(
             "Aplica um conjunto de widgets e o tema do preset na hora, "
             "preservando geometria, cores manuais e cores semânticas."
@@ -526,7 +553,7 @@ class MainMenuWindow(QMainWindow):
         self.performance_combo.addItem("Baixo consumo", "low")
         profile = str(self.overlay_manager.config_data.get("performance_profile", "standard"))
         self.performance_combo.setCurrentIndex(max(0, self.performance_combo.findData(profile)))
-        self.performance_combo.setMinimumWidth(148)
+        self.performance_combo.setMinimumWidth(136)
         self.performance_combo.setToolTip("Reduz a frequência de leitura e atualização dos overlays.")
         self.performance_combo.currentIndexChanged.connect(self._set_performance_profile)
         performance_controls.addWidget(
@@ -714,16 +741,13 @@ class MainMenuWindow(QMainWindow):
             )
 
     def _build_widget_grid(self) -> QWidget:
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
-        self._grid_scroll = scroll
+        # Sem QScrollArea própria: quem rola é a página inteira do
+        # menu (rolagem única), grupos e cartões juntos.
         content = QWidget()
+        content.setObjectName("widgetGridPage")
         grid = QGridLayout(content)
-        grid.setContentsMargins(12, 10, 12, 12)
-        grid.setHorizontalSpacing(12)
+        grid.setContentsMargins(0, 4, 0, 8)
+        grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
 
         configs = self.overlay_manager.config_data.setdefault("widgets", {})
@@ -752,13 +776,11 @@ class MainMenuWindow(QMainWindow):
             row.edit_requested.connect(self._open_editor)
             self.rows[definition.widget_id] = row
         self._widget_grid = grid
-        self._layout_widget_grid(2)
-
-        scroll.setWidget(content)
-        return scroll
+        self._layout_widget_grid(columns_for_width(1120 - 32))
+        return content
 
     def _layout_widget_grid(self, columns: int) -> None:
-        """Reposiciona cards/cabeçalhos; 1 coluna em janela estreita."""
+        """Reposiciona cards/cabeçalhos; 4 colunas larga, 3/2/1 ao estreitar."""
         grid = getattr(self, "_widget_grid", None)
         if grid is None:
             return
@@ -786,22 +808,28 @@ class MainMenuWindow(QMainWindow):
             if column >= columns:
                 column = 0
                 row_index += 1
-        for col in range(2):
+        for col in range(4):
             grid.setColumnStretch(col, 1 if col < columns else 0)
+        # A altura da grade muda com o número de fileiras: avisa as
+        # abas/página para a rolagem única recalcular o tamanho.
+        tabs = getattr(self, "content_tabs", None)
+        if tabs is not None:
+            tabs.updateGeometry()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - API do Qt
         super().resizeEvent(event)
-        scroll = getattr(self, "_grid_scroll", None)
-        width = scroll.viewport().width() if scroll is not None else self.width()
-        columns = columns_for_width(width)
-        if columns != getattr(self, "_grid_columns", 2):
+        scroll = getattr(self, "_page_scroll", None)
+        viewport = scroll.viewport().width() if scroll is not None else self.width()
+        # Largura útil = viewport menos as margens laterais da página.
+        columns = columns_for_width(max(0, viewport - 32))
+        if columns != getattr(self, "_grid_columns", 4):
             self._layout_widget_grid(columns)
 
     def _build_footer(self) -> QWidget:
         box = QFrame()
         box.setObjectName("footerBox")
         layout = FlowLayout(box, spacing=10)
-        layout.setContentsMargins(14, 8, 14, 8)
+        layout.setContentsMargins(0, 10, 0, 2)
         # Status do LMU, diagnóstico e atalho à esquerda; links depois.
         self.discord_button = QPushButton("Discord")
         self.discord_button.setObjectName("communityLinkButton")
