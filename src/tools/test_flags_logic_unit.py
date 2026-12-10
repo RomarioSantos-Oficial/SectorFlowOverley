@@ -785,21 +785,23 @@ class FlagWindowsJoanaTests(unittest.TestCase):
         self.assertFalse(alert.active)
         self.assertEqual(alert.cars, [])
 
-    def test_yellow_map_ball_uses_same_window(self) -> None:
-        from src.widget.base.yellow import yellow_causer_in_window
+    def test_yellow_map_ball_ignores_window_radar_uses_it(self) -> None:
+        # Correcao da Joana: bolinha amarela no MAPA e de todo
+        # causador, a qualquer tempo/distancia; a janela de
+        # -2 s a +10 s vale so para o radar/cartao do Flags.
+        from src.widget.base.yellow import is_yellow_causer
 
-        for lap_distance, expected in (
-            (1500.0, True), (1505.0, False),
-            (900.0, True), (895.0, False),
-        ):
-            session, causer = self._yellow(lap_distance)
-            self.assertEqual(
-                yellow_causer_in_window(
-                    causer, session, session.drivers[0]
-                ),
-                expected,
-                lap_distance,
-            )
+        # Causador longe, fora da janela: mapa sim, radar nao.
+        session, causer = self._yellow(3000.0)
+        self.assertTrue(is_yellow_causer(causer, session))
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertFalse(alert.active)
+        self.assertEqual(alert.cars, [])
+        # Causador dentro da janela: os dois.
+        session, causer = self._yellow(1500.0)
+        self.assertTrue(is_yellow_causer(causer, session))
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertEqual([c.slot_id for c in alert.cars], [2])
 
     def test_fcy_causer_outside_window_not_pointed(self) -> None:
         session, causer = self._yellow(1600.0, game_phase=6)

@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.classes import canonical_class, driver_class_text
-from src.widget.base.yellow import yellow_causer_in_window
+from src.widget.base.yellow import is_yellow_causer
 from src.widget.base.style import (
     apply_tabular_numbers,
     contrast_ratio,
@@ -1742,11 +1742,10 @@ class TrackMapWidget(QWidget):
             self._driver_class_name(driver),
             self.config,
             is_player=is_player,
-            # Bolinha amarela so do causador dentro da janela
-            # da Joana: 2 s atras a 10 s a frente do jogador.
-            yellow_causer=yellow_causer_in_window(
-                driver, self.session, self._player_driver
-            ),
+            # Bolinha amarela de TODO causador da amarela, a
+            # qualquer distancia/tempo (regra da Joana). A janela
+            # de -2 s a +10 s vale so para o radar/cartao do Flags.
+            yellow_causer=is_yellow_causer(driver, self.session),
             pit_exit_blue=pit_exit_blue_number(
                 self.config,
                 self._pit_exit_tracker,
