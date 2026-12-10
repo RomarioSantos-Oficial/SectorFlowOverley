@@ -20,6 +20,7 @@
   "snap_to_edges": true,
   "auto_fit_content": true,
   "max_delta_seconds": 5,
+  "show_gain_loss": true,
   "delta_smoothing": 12,
   "history_points": 240,
   "fastest_lap_show_seconds": 5,

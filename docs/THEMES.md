@@ -163,3 +163,62 @@ volta mais rápida do Delta) fecha a legibilidade dos widgets de dados:
   semântica, como bandeiras); config antiga com o accent do tema na
   chave volta ao roxo no desenho, personalização explícita vence.
   Lógica, tempo de exibição, fade e chaves `fastest_lap_*` não mudaram.
+
+Grupo 4 (Radar, Map, Flags, URL/OBS, Standings maior sem corte,
+melhor setor/volta, ganho/perda opcional, Weather com imagens do
+projeto) fecha a fase visual dos widgets:
+
+- **Standings como referência**: o padrão de cores do standings é a
+  referência dos demais — as cores de classe do Map foram alinhadas às
+  do standings (Hypercar/LMP2/LMP3/LMGT3/LMGT4/GTE/INV). O standings
+  nasce um pouco maior/mais legível por padrão (fonte 25, linha 50,
+  cabeçalhos 20/18, legenda 12 nos padrões; config existente não é
+  forçada). Nenhum dado corta ao redimensionar: a largura mínima é
+  calculada pelo conteúdo das colunas visíveis
+  (`src/widget/standings/standings_layout.py`), as colunas encolhem
+  por prioridade — nome do piloto trunca com reticências primeiro,
+  imagens depois, números/gaps nunca abaixo da largura medida (com
+  amostras ao vivo de gap/posição/volta/pit/PEN) — e abaixo dos
+  mínimos tudo escala proporcionalmente, fonte incluída. Cabeçalhos
+  de classe (ex.: LMP2/LMGT3) dividem a faixa proporcionalmente ao
+  texto medido, com fonte uniforme, sem sobreposição nem corte.
+- **Radar/Map/Flags**: moldura da base com piso de opacidade quando o
+  fundo está ligado; círculos do radar, traço do circuito, linhas de
+  chegada/setor e carros (por classe/estado, cores intactas) ganham
+  halo/contorno escuro para ler sobre fundo claro; cabeçalho do mapa
+  em caixa alta com estado à direita e título elidido sem encostar no
+  estado; flags mantêm as cores de bandeira com moldura/raio/tipografia
+  uniformes. Editores dos quatro via `apply_editor_style`.
+- **URL/OBS**: a página índice usa os tokens do tema (fundo/painel/
+  borda/destaque/fonte); a página de cada widget continua transparente
+  para o OBS. Não há QR no programa hoje — o acesso segue pelos links
+  do editor/página índice.
+- **Melhor setor / melhor volta**: sem fundo colorido — a indicação é
+  a cor das letras com contorno (setor na cor do status; volta no roxo
+  semântico clareado até ler sobre o fundo), renderizados na mesma
+  linha do Delta, com prioridade do setor quando os dois apareceriam
+  juntos. Isso substitui a faixa roxa do grupo 3; lógica, tempos de
+  exibição, fade e chaves não mudaram.
+- **Ganho/perda opcional**: `show_gain_loss` (nova, ligada por padrão)
+  no editor do Delta; desligada, somem preenchimento/marcador/número
+  da barra e as linhas do histórico, mantendo painel, trilho, linha
+  central e o layout dos demais elementos.
+- **Weather**: opção "Pano de fundo dos blocos (legibilidade)" ligada
+  por padrão; o cabeçalho (e previsão/indicadores) usa as imagens de
+  `images/tempo` do projeto (Sol/Chuva/noite/nublado/noite_nublada/
+  Pista/gotas/Pista_molhada), com o conjunto vetorial como fallback se
+  o PNG faltar e pílula escura atrás dos ícones quando o pano de fundo
+  é desligado.
+- **Cabeçalho de sessão**: conferido contra o formato de referência —
+  AIR, TRACK (temperatura), TIME LEFT, bloco SESSION destacado
+  (ex.: "PRACTICE 1"), DAY TIME, STATE com grip (ex.: "HIGH GRIP"),
+  SPLIT quando a sessão fornece e PEN no formato atual/limite
+  (ex.: "1.5/3"). Tudo com dados já recebidos; sem fonte nova. Quando
+  o LMU não informa o limite de track limits, o PEN mostra só o valor
+  atual (não inventamos o denominador).
+
+Pendências de conferência no Windows/LMU: visual final de todos os
+grupos em pista (fundo claro/arquibancada), standings maior e sem
+corte em 1080p/1440p/ultrawide e escalas do Windows (100/125/150%),
+linha compartilhada setor/volta, ganho/perda desligado, ícones PNG do
+Weather e página URL no celular/OBS.

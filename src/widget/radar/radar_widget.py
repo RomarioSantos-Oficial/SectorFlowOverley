@@ -7,6 +7,12 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from src.widget.base.style import (
+    draw_panel,
+    legible_panel_opacity,
+    resolve_tokens,
+)
+
 
 class RadarWidget(QWidget):
     """Radar de proximidade. REST do LMU primeiro, Shared Memory como fallback."""
@@ -148,21 +154,38 @@ class RadarWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         colors = self.config.get("colors", {})
+        tokens = resolve_tokens(self.config)
         area = QRectF(2, 2, self.width()-4, self.height()-4)
         if bool(self.config.get("show_background", False)):
-            p.setPen(QPen(QColor(colors.get("border", "#344155")), 1))
-            p.setBrush(QColor(colors.get("background", "#080D15")))
-            p.drawRoundedRect(area, 10, 10)
+            # Moldura padrao da base, com piso de opacidade: fundo ligado
+            # nao lava sobre asfalto claro. Desligado continua desligado
+            # e os halos abaixo garantem a leitura.
+            draw_panel(
+                p,
+                area,
+                tokens,
+                fill=colors.get("background", tokens.background),
+                opacity=legible_panel_opacity(
+                    self.config.get("background_opacity", 0.92)
+                ),
+                scale=max(0.5, min(area.width(), area.height()) / 240.0),
+            )
         cx, cy = area.center().x(), area.center().y()
         meters = max(self._side_range, self._ahead_range, self._behind_range)
         scale = min(area.width(), area.height()) * .46 / meters
 
         if bool(self.config.get("show_marks", True)):
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(QColor(colors.get("marks", "#58677A")), 1, Qt.PenStyle.DashLine))
-            for ratio in (.33, .66, 1.0):
-                radius = min(area.width(), area.height()) * .46 * ratio
-                p.drawEllipse(QRectF(cx-radius, cy-radius, radius*2, radius*2))
+            # Halo escuro sob os circulos: a cor configurada (cinza
+            # semitransparente no padrao) nao some sobre fundo claro.
+            for pen in (
+                QPen(QColor(0, 0, 0, 170), 3, Qt.PenStyle.DashLine),
+                QPen(QColor(colors.get("marks", "#AAB5C5")), 1.4, Qt.PenStyle.DashLine),
+            ):
+                p.setPen(pen)
+                for ratio in (.33, .66, 1.0):
+                    radius = min(area.width(), area.height()) * .46 * ratio
+                    p.drawEllipse(QRectF(cx-radius, cy-radius, radius*2, radius*2))
 
         # O TinyPedal limita o radar à área circular; evita carros surgindo
         # nos cantos do widget fora do alcance visual.
@@ -173,7 +196,17 @@ class RadarWidget(QWidget):
 
         car_w = max(7.0, float(self.config.get("vehicle_width_m", 2.0))*scale)
         car_h = max(13.0, float(self.config.get("vehicle_length_m", 5.0))*scale)
-        p.setPen(QPen(QColor(colors.get("vehicle_outline", "#050505")), max(1.0, min(area.width(), area.height())*.008)))
+        outline_w = max(1.0, min(area.width(), area.height())*.008)
+        # Halo escuro atras de cada carro: cores de estado/classe
+        # intactas, separadas de qualquer fundo.
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 190))
+        halo = max(1.5, outline_w * 1.6)
+        p.drawRoundedRect(
+            QRectF(cx-car_w/2-halo, cy-car_h/2-halo, car_w+2*halo, car_h+2*halo),
+            4, 4,
+        )
+        p.setPen(QPen(QColor(colors.get("vehicle_outline", "#050505")), outline_w))
         p.setBrush(QColor(colors.get("player", "#FFFFFF")))
         p.drawRoundedRect(QRectF(cx-car_w/2, cy-car_h/2, car_w, car_h), 3, 3)
 
@@ -191,10 +224,17 @@ class RadarWidget(QWidget):
                 if overlap_min_x < x < nearest_right:
                     nearest_right = x
             color = self._target_color(driver, colors)
-            p.setBrush(color)
             p.save()
             p.translate(px, py)
             p.rotate(-float(getattr(driver, "relative_orientation_rad", 0.0) or 0.0) * 180.0 / math.pi)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 190))
+            p.drawRoundedRect(
+                QRectF(-car_w/2-halo, -car_h/2-halo, car_w+2*halo, car_h+2*halo),
+                4, 4,
+            )
+            p.setPen(QPen(QColor(colors.get("vehicle_outline", "#050505")), outline_w))
+            p.setBrush(color)
             p.drawRoundedRect(QRectF(-car_w/2, -car_h/2, car_w, car_h), 3, 3)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(255, 255, 255, 230))

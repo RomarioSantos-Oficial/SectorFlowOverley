@@ -65,14 +65,17 @@ class DeltaLayoutEngine:
             else 0.0
         )
 
+        # Melhor setor e melhor volta dividem a MESMA linha de anuncio
+        # (prioridade do setor no desenho): a altura reservada e a maior
+        # das duas, nunca a soma.
+        announcement_h = max(fastest_h, sectors_h)
         visible_heights = [
             value
             for value in (
                 header_h,
                 delta_h,
                 history_h,
-                fastest_h,
-                sectors_h,
+                announcement_h,
             )
             if value > 0.0
         ]
@@ -127,9 +130,8 @@ class DeltaLayoutEngine:
                 outer.left(),
                 y,
                 outer.width(),
-                fastest_h,
+                announcement_h,
             )
-            y += fastest_h + gap
 
         sectors = None
         if sectors_h > 0:
@@ -137,7 +139,7 @@ class DeltaLayoutEngine:
                 outer.left(),
                 y,
                 outer.width(),
-                sectors_h,
+                announcement_h,
             )
 
         return DeltaLayout(

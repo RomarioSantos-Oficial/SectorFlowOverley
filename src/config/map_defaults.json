@@ -65,10 +65,11 @@
   "rebuild_request": 0,
   "map_background_opacity": 0.58,
   "class_colors": {
-    "HYPERCAR": "#E10600",
-    "LMGT3": "#00A651",
-    "LMP2": "#0072CE",
-    "LMP3": "#7F3FBF",
+    "HYPERCAR": "#D81736",
+    "LMP2": "#1265A8",
+    "LMP3": "#8548F6",
+    "LMGT3": "#058B12",
+    "LMGT4": "#D98200",
     "GTE": "#F58220",
     "INV": "#5a5b5d"
   },

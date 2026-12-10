@@ -22,7 +22,9 @@ from .delta_models import (
     format_temperature_c,
     DeltaViewData,
     FastestLapData,
-    fastest_strip_color,
+    announcement_kind,
+    fastest_text_color,
+    gain_loss_enabled,
     SECTOR_BETTER,
     SECTOR_SESSION_BEST,
     SECTOR_WORSE,
@@ -157,10 +159,22 @@ class DeltaRenderer:
                 scale,
             )
 
-        if (
-            layout.fastest is not None
-            and fastest_laps
-        ):
+        # Melhor setor e melhor volta na MESMA linha, sem fundo
+        # colorido: quando os dois apareceriam, o setor tem prioridade
+        # e a volta aguarda (tempos de exibicao/fade nao mudam).
+        announcement = announcement_kind(
+            layout.sectors is not None and bool(data.sectors),
+            layout.fastest is not None and bool(fastest_laps),
+        )
+        if announcement == "sector":
+            self._draw_sectors(
+                painter,
+                layout.sectors,
+                data.sectors,
+                config,
+                scale,
+            )
+        elif announcement == "fastest":
             painter.save()
             painter.setOpacity(
                 max(0.0, min(1.0, data.fastest_alpha))
@@ -173,15 +187,6 @@ class DeltaRenderer:
                 scale,
             )
             painter.restore()
-
-        if layout.sectors is not None:
-            self._draw_sectors(
-                painter,
-                layout.sectors,
-                data.sectors,
-                config,
-                scale,
-            )
 
         if edit_mode:
             edit = QColor(colors.get("edit_border", "#9B5CFF"))
@@ -590,6 +595,12 @@ class DeltaRenderer:
             ),
         )
 
+        if not gain_loss_enabled(config):
+            # Ganho/perda desligado pelo usuario: painel, trilho e linha
+            # central permanecem (layout intacto), sem preenchimento,
+            # marcador nem numero.
+            return
+
         max_delta = max(
             0.1,
             float(
@@ -724,7 +735,9 @@ class DeltaRenderer:
             QPointF(graph.right(), center_y),
         )
 
-        if len(history) < 2:
+        if len(history) < 2 or not gain_loss_enabled(config):
+            # Sem ganho/perda: grade e linha central ficam, as linhas
+            # coloridas do historico nao sao desenhadas.
             return
 
         max_delta = max(
@@ -831,14 +844,13 @@ class DeltaRenderer:
         config: dict[str, Any],
         scale: float,
     ) -> None:
-        """Anuncio de volta mais rapida (referencia da Joana).
+        """Anuncio de melhor volta na cor das LETRAS, sem fundo colorido.
 
-        Faixa horizontal roxa opaca (cor semantica classica do programa),
-        logo da montadora a esquerda sem distorcao, nome do piloto e
-        tempo da volta grandes em branco: "[logo] G. Duran  1:45.676".
-        Logica, tempo de exibicao, fade e chaves fastest_lap_* nao mudam;
-        so o desenho. Secao desligada explicitamente continua sem faixa,
-        com o texto garantido pelo contorno de draw_text_legible.
+        Pedido da Joana (grupo 4): nada de faixa/bloco roxo atras — a
+        indicacao e o texto roxo (clareado ate ler sobre o fundo, com
+        contorno) na mesma linha do melhor setor: "[logo] G. Duran
+        1:45.676". Logica, tempo de exibicao, fade e chaves
+        fastest_lap_* nao mudam; so o desenho.
         """
         colors = config.get("colors", {})
         if not isinstance(colors, dict):
@@ -848,41 +860,10 @@ class DeltaRenderer:
         style = styles.get("fastest_lap", {}) if isinstance(styles, dict) else {}
         if not isinstance(style, dict):
             style = {}
-        section_enabled = bool(style.get("enabled", True))
 
-        strip_hex = fastest_strip_color(colors, style)
-        strip = QColor(strip_hex)
-        # Texto branco sobre o roxo; cor personalizada clara inverte para
-        # o texto mais legivel, sem trocar a cor escolhida.
-        on_strip = QColor(readable_text_color(strip_hex, tokens))
-        radius = max(
-            0.0,
-            float(style.get("radius", 8.0)) * scale,
+        on_strip = QColor(
+            fastest_text_color(colors, style, tokens.background)
         )
-
-        if section_enabled:
-            # Faixa com piso de opacidade da base (o fade do anuncio vem
-            # da opacidade do painter): legivel sobre qualquer fundo.
-            strip_fill = QColor(strip)
-            strip_fill.setAlphaF(
-                legible_panel_opacity(style.get("opacity", 1.0))
-            )
-            border_enabled = bool(style.get("border_enabled", True))
-            border_color = (
-                QColor(str(style.get("border", "#6036AE")))
-                if border_enabled
-                else QColor(0, 0, 0, 170)
-            )
-            border_width = max(
-                1.0, float(style.get("border_width", 1.2)) * scale
-            )
-            painter.save()
-            try:
-                painter.setPen(QPen(border_color, border_width))
-                painter.setBrush(strip_fill)
-                painter.drawRoundedRect(rect, radius, radius)
-            finally:
-                painter.restore()
 
         padding = max(6.0, 14.0 * scale)
         inner = rect.adjusted(padding, padding * 0.55, -padding, -padding * 0.55)
@@ -895,11 +876,14 @@ class DeltaRenderer:
             logo_rect = QRectF(x, inner.top(), logo_w, inner.height())
             pixmap = self.logo_manager.pixmap(fastest.logo_path)
             if pixmap is not None and not pixmap.isNull():
-                # Chip branco: logos escuros/coloridos nao somem no roxo.
+                # Sem bloco atras do logo: so um contorno fino na cor das
+                # letras para separar do fundo do jogo.
                 painter.save()
                 try:
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(QColor("#FFFFFF"))
+                    painter.setPen(
+                        QPen(on_strip, max(1.0, 1.2 * scale))
+                    )
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
                     chip_radius = max(3.0, 6.0 * scale)
                     painter.drawRoundedRect(
                         logo_rect, chip_radius, chip_radius
@@ -944,7 +928,7 @@ class DeltaRenderer:
                     logo_rect,
                     Qt.AlignmentFlag.AlignCenter,
                     initials,
-                    outline=not section_enabled,
+                    outline=True,
                 )
             x = logo_rect.right() + gap
 
@@ -982,7 +966,7 @@ class DeltaRenderer:
             lap_rect,
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
             lap_text,
-            outline=not section_enabled,
+            outline=True,
         )
         if position:
             position_rect = QRectF(
@@ -1005,7 +989,7 @@ class DeltaRenderer:
                 position_rect,
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                 position,
-                outline=not section_enabled,
+                outline=True,
             )
 
         # --- Bandeira (se houver) antes do tempo ---
@@ -1068,7 +1052,7 @@ class DeltaRenderer:
             driver_rect,
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             driver_name,
-            outline=not section_enabled,
+            outline=True,
         )
 
     def _draw_sectors(
@@ -1080,16 +1064,10 @@ class DeltaRenderer:
         scale: float,
     ) -> None:
         colors = config.get("colors", {})
-        text = QColor(
-            colors.get(
-                "text",
-                "#F4F6F8",
-            )
-        )
         neutral = QColor(
             colors.get(
                 "sector_neutral",
-                "#5A5A5A",
+                "#E8E8E8",
             )
         )
         better = QColor(
@@ -1124,14 +1102,8 @@ class DeltaRenderer:
         box = rect
 
         color = color_by_status.get(sector.status, neutral)
-
-        self._draw_section_panel(
-            painter, box.adjusted(scale, scale, -scale, -scale),
-            config, "sectors", scale,
-            colors.get("sector_panel", "#8B4DFF"),
-            colors.get("sector_border", "#8B4DFF"),
-            7.0,
-        )
+        # Sem fundo colorido (pedido da Joana): a indicacao do melhor
+        # setor e a cor das letras, com contorno para legibilidade.
 
         if sector.delta_s is not None:
             label = f"{sector.label}  {sector.delta_s:+.3f}"
@@ -1143,9 +1115,7 @@ class DeltaRenderer:
         font = self._fit_font(config, box, label, box.height() * 0.52, 8, True)
         font.setWeight(QFont.Weight.Black)
         painter.setFont(font)
-        # No melhor setor a cor do texto e do fundo seria a mesma roxa.
-        # Usa branco nesse caso para preservar contraste e legibilidade.
-        painter.setPen(text if sector.status == SECTOR_SESSION_BEST else color)
+        painter.setPen(color)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         draw_text_legible(painter, box, Qt.AlignmentFlag.AlignCenter, label)
 

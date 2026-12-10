@@ -425,6 +425,19 @@ class DeltaEditor(QDialog):
             )
         )
 
+        gain_loss = QCheckBox(
+            "Mostrar ganho/perda (barra, número e histórico)"
+        )
+        gain_loss.setChecked(
+            bool(self.config.get("show_gain_loss", True))
+        )
+        gain_loss.toggled.connect(
+            lambda value: self._set_root("show_gain_loss", value)
+        )
+        form.addRow(
+            "Ganho/perda do delta:",
+            gain_loss,
+        )
         form.addRow(
             "Escala máxima da barra:",
             maximum,

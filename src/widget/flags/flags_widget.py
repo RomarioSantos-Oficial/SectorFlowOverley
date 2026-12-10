@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.i18n import tr
+from src.widget.base.style import resolve_tokens
 
 from .flags_logic import FlagsLogic
 from .flags_models import (
@@ -251,7 +252,9 @@ class RadarWidget(QWidget):
                 else QColor(0, 0, 0)
             )
         )
-        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setPen(
+            QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale))
+        )
         painter.drawRoundedRect(
             QRectF(
                 center_x - car_width / 2,
@@ -330,8 +333,10 @@ class RadarWidget(QWidget):
             painter.setBrush(
                 QBrush(car_color)
             )
+            # Contorno escuro: vermelho/azul da bandeira intactos,
+            # separados da faixa clara do radar.
             painter.setPen(
-                Qt.PenStyle.NoPen
+                QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale))
             )
             painter.save()
             painter.translate(pos_x, pos_y)
@@ -1137,18 +1142,17 @@ class FlagsWidget(QWidget):
                 * scale
             ),
         )
+        tokens = resolve_tokens(self.config)
         radius_card = max(
             2,
-            round(16 * scale),
+            round(tokens.border_radius * scale),
         )
         radius_pill = max(
             2,
-            round(12 * scale),
+            round(max(4.0, tokens.border_radius - 4) * scale),
         )
-        radius_radar = max(
-            2,
-            round(16 * scale),
-        )
+        radius_radar = radius_card
+        card_border = max(1, round(2 * scale))
         green_padding_v = max(
             1,
             round(8 * scale),
@@ -1160,7 +1164,7 @@ class FlagsWidget(QWidget):
         family = str(
             self.config.get(
                 "font_name",
-                "Arial",
+                tokens.font_family,
             )
         )
 
@@ -1173,11 +1177,13 @@ class FlagsWidget(QWidget):
 
             QFrame#YellowCard {{
                 background-color: {yellow_bg};
+                border: {card_border}px solid rgba(0, 0, 0, 0.85);
                 border-radius: {radius_card}px;
             }}
 
             QFrame#BlueCard {{
                 background-color: {blue_bg};
+                border: {card_border}px solid rgba(0, 0, 0, 0.85);
                 border-radius: {radius_card}px;
             }}
 
@@ -1199,7 +1205,8 @@ class FlagsWidget(QWidget):
 
             QLabel[flagTitle="true"] {{
                 font-size: {title_size}px;
-                font-weight: bold;
+                font-weight: 800;
+                letter-spacing: 1px;
             }}
 
             QLabel[flagValue="true"] {{
@@ -1238,7 +1245,8 @@ class FlagsWidget(QWidget):
             QLabel {{
                 color: {green_fg};
                 background-color: {green_bg};
-                border-radius: {radius_pill}px;
+                border: {card_border}px solid rgba(0, 0, 0, 0.85);
+                border-radius: {radius_card}px;
                 padding: {green_padding_v}px {green_padding_h}px;
                 font-family: "{family}";
                 font-size: {green_size}px;
@@ -1333,7 +1341,7 @@ class FlagsWidget(QWidget):
             radius = max(
                 5,
                 round(
-                    16
+                    resolve_tokens(self.config).border_radius
                     * self._responsive_scale
                 ),
             )
@@ -1350,6 +1358,7 @@ class FlagsWidget(QWidget):
                     f"""
                     QFrame#YellowCard {{
                         background-color: {yellow_bg};
+                        border: 2px solid rgba(0, 0, 0, 0.85);
                         border-radius: {radius}px;
                         border-bottom: {border}px
                         solid {blue_bg};
@@ -1362,6 +1371,7 @@ class FlagsWidget(QWidget):
                     f"""
                     QFrame#YellowCard {{
                         background-color: {yellow_bg};
+                        border: 2px solid rgba(0, 0, 0, 0.85);
                         border-radius: {radius}px;
                     }}
                     """

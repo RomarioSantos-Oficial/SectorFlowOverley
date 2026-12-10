@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import add_editor_tab
+from src.widget.base.style import apply_editor_style
 
 
 class RadarEditor(QDialog):
@@ -28,13 +29,13 @@ class RadarEditor(QDialog):
         display_page = add_editor_tab(tabs, "Exibição")
         display = QGroupBox("Elementos do radar")
         display_form = QFormLayout(display)
-        for key, label in (
-            ("auto_hide_when_clear", "Ocultar sem carros próximos"),
-            ("show_background", "Mostrar fundo"),
-            ("show_marks", "Mostrar círculos de distância"),
+        for key, label, default in (
+            ("auto_hide_when_clear", "Ocultar sem carros próximos", True),
+            ("show_background", "Mostrar fundo (legibilidade)", False),
+            ("show_marks", "Mostrar círculos de distância", True),
         ):
             box = QCheckBox()
-            box.setChecked(bool(self.config.get(key, True)))
+            box.setChecked(bool(self.config.get(key, default)))
             box.toggled.connect(lambda value, current=key: self._set(current, value))
             display_form.addRow(label, box)
         display_page.addWidget(display)
@@ -68,6 +69,7 @@ class RadarEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        self._tokens = apply_editor_style(self, self.config)
 
     def _set(self, key: str, value: Any) -> None:
         self.config[key] = value

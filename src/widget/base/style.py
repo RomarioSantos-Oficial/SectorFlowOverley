@@ -709,8 +709,8 @@ def draw_text_legible(painter, rect, alignment, text: Any,
         return
     pen = painter.pen()
     color = pen.color()
-    outline = QColor(outline_color_for(color.name()))
-    outline.setAlpha(color.alpha())
+    outline_color = QColor(outline_color_for(color.name()))
+    outline_color.setAlpha(color.alpha())
     try:
         pixel_size = painter.font().pixelSize()
     except Exception:
@@ -718,7 +718,7 @@ def draw_text_legible(painter, rect, alignment, text: Any,
     painter.save()
     try:
         if outline:
-            painter.setPen(outline)
+            painter.setPen(outline_color)
             for dx, dy in text_outline_offsets(pixel_size):
                 painter.drawText(rect.translated(dx, dy), alignment, value)
         painter.setPen(pen)

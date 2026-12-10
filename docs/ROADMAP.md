@@ -50,6 +50,30 @@ referenciado pelo build nem pelo programa.
 (`src/tools/test_theme.py`) no CI; troca de tema testada no LMU antes de
 publicar.
 
+## Fase visual dos widgets — Grupos 1 a 4 (concluída, conferência no Windows pendente)
+
+- Base de estilo compartilhada (`src/widget/base/style.py`): tokens,
+  tipografia tabular, painel/cabeçalho/medidor/badge, piso de
+  opacidade 0,88 e contorno de texto para legibilidade sobre qualquer
+  fundo; cores semânticas preservadas em todos os grupos.
+- Grupo 1: Standings/Relative e editores. Grupo 2: Delta com
+  cabeçalho em blocos (AIR/TRACK/TIME LEFT/SESSION destacado/DAY
+  TIME/STATE/PEN), Lap Timer, Driver Panel, Fuel Time. Grupo 3:
+  Weather legível (pano de fundo ligado por padrão), Tyres, Battery,
+  Damage. Grupo 4: Radar, Map, Flags e URL/OBS na base; standings
+  maior por padrão e sem nenhum dado cortado (largura mínima pelo
+  conteúdo, nome trunca antes dos números, cabeçalhos de classe sem
+  sobreposição); melhor setor/volta sem fundo colorido, na cor das
+  letras, na mesma linha com prioridade do setor; ganho/perda do
+  delta opcional (`show_gain_loss`, ligado por padrão); Weather com
+  as imagens de `images/tempo`. Ver `docs/THEMES.md`.
+- Testes puros da fase em `src/tools/test_widget_style.py`,
+  `test_delta_header.py`, `test_visual_group3.py` e
+  `test_visual_group4.py`.
+- Pendente: conferência visual no Windows/LMU de todos os grupos
+  (fundo claro, resoluções/escalas do Windows, OBS/celular na página
+  URL) antes de publicar.
+
 ## Fase 2 — Distribuição profissional
 
 - Assinatura digital do instalador e do executável (fim do aviso do SmartScreen).

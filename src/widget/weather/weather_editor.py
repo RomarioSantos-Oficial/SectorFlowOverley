@@ -142,7 +142,7 @@ class WeatherEditor(QDialog):
                 # Ligado por padrao: sem fundo, os numeros brancos e os
                 # icones amarelos somem sobre asfalto claro.
                 "show_background",
-                "Fundo dos blocos (legibilidade):",
+                "Pano de fundo dos blocos (legibilidade):",
                 True,
             ),
         ):

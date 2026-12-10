@@ -124,3 +124,100 @@ def format_day_time(seconds: float | None) -> str:
         return "--:--"
     total = int(number) % 86400
     return f"{total // 3600:02d}:{(total % 3600) // 60:02d}"
+
+
+def announcement_kind(
+    sector_visible: bool,
+    fastest_visible: bool,
+) -> str | None:
+    """Quem ocupa a linha de anúncio do Delta.
+
+    Melhor setor e melhor volta dividem a MESMA linha (sem fundo
+    colorido, indicação na cor das letras). Quando os dois apareceriam
+    juntos, o setor tem prioridade e a volta espera o setor sair —
+    os tempos de exibição/fade de cada um não mudam.
+    """
+    if sector_visible:
+        return "sector"
+    if fastest_visible:
+        return "fastest"
+    return None
+
+
+def gain_loss_enabled(config: object) -> bool:
+    """Exibição de ganho/perda do delta (barra, número e histórico).
+
+    Chave nova ``show_gain_loss``, ligada por padrão: config antiga sem
+    a chave mantém o comportamento atual. Desligada, o desenho mantém
+    painel/trilho/linha central e omite preenchimento, marcador,
+    número e linhas do histórico.
+    """
+    if not isinstance(config, dict):
+        return True
+    return bool(config.get("show_gain_loss", True))
+
+
+def _hex_to_rgb(value: str) -> tuple[int, int, int] | None:
+    text = value.strip().lstrip("#")
+    if len(text) == 3:
+        text = "".join(char * 2 for char in text)
+    if len(text) == 8:
+        text = text[2:]
+    if len(text) != 6:
+        return None
+    try:
+        return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+    except ValueError:
+        return None
+
+
+def _luminance(rgb: tuple[int, int, int]) -> float:
+    channels = []
+    for value in rgb:
+        channel = value / 255.0
+        channels.append(
+            channel / 12.92
+            if channel <= 0.04045
+            else ((channel + 0.055) / 1.055) ** 2.4
+        )
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def _contrast(first: str, second: str) -> float:
+    rgb_a = _hex_to_rgb(first)
+    rgb_b = _hex_to_rgb(second)
+    if rgb_a is None or rgb_b is None:
+        return 1.0
+    lum_a, lum_b = _luminance(rgb_a), _luminance(rgb_b)
+    lighter, darker = max(lum_a, lum_b), min(lum_a, lum_b)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def fastest_text_color(
+    colors: object,
+    section_style: object = None,
+    background: str = "#000000",
+) -> str:
+    """Cor das LETRAS do anúncio de melhor volta (sem fundo colorido).
+
+    Parte da cor semântica roxa (:func:`fastest_strip_color`, que já
+    resolve personalização) e clareia em direção ao branco até ler
+    sobre o fundo — o roxo clássico #6036AE sobre preto tem contraste
+    baixo demais para ser a cor do texto. Cor personalizada já legível
+    é preservada exatamente.
+    """
+    base = fastest_strip_color(colors, section_style)
+    rgb = _hex_to_rgb(base)
+    if rgb is None:
+        return FASTEST_LAP_PURPLE
+    if _contrast(base, background) >= 4.5:
+        return base
+    for step in range(1, 21):
+        factor = step / 20.0
+        mixed = tuple(
+            round(channel + (255 - channel) * factor) for channel in rgb
+        )
+        candidate = "#{:02X}{:02X}{:02X}".format(*mixed)
+        if _contrast(candidate, background) >= 4.5:
+            return candidate
+    return "#FFFFFF"

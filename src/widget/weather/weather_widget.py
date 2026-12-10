@@ -842,9 +842,9 @@ class WeatherWidget(QWidget):
     ) -> None:
         configured = str(self.config.get(config_key, default_path) or "").strip()
         if not configured or configured == default_path:
-            # Padrao: icone vetorial uniforme com halo (o PNG antigo de
-            # gotas/pista molhada sumia sobre fundo claro). Imagem propria
-            # configurada no editor continua sendo usada abaixo.
+            # Padrao: imagem de images/tempo (gotas/Pista_molhada) via
+            # WeatherIconManager, sobre o painel/pilula escura. Imagem
+            # propria configurada no editor continua sendo usada abaixo.
             self._set_icon(label, fallback_state)
             return
         path = Path(configured)
@@ -1156,6 +1156,16 @@ class WeatherWidget(QWidget):
                 f" border-radius: {card_radius}px;"
                 f" padding: 0px {max(2, round(4 * scale))}px;"
             )
+        # Icones PNG de images/tempo (sol amarelo etc.) tambem precisam
+        # de separacao do cenario quando o pano de fundo esta desligado.
+        icon_pill = (
+            "background: transparent; border: none;"
+            if show_background
+            else (
+                "background-color: rgba(0, 0, 0, 0.62);"
+                f" border-radius: {card_radius}px;"
+            )
+        )
 
         track = colors.get(
             "track_temp",
@@ -1226,8 +1236,7 @@ class WeatherWidget(QWidget):
             QLabel#CurrentIcon,
             QLabel#ForecastIcon,
             QLabel#WeatherMetricIcon {{
-                background: transparent;
-                border: none;
+                {icon_pill}
                 color: {forecast_text};
                 font-size: {time_size}px;
                 font-weight: bold;

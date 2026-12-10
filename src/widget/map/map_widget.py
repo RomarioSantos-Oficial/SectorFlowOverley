@@ -46,6 +46,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    draw_panel,
+    draw_text_legible,
+    legible_panel_opacity,
+    resolve_tokens,
+)
+
 from .map_builder import TrackMapBuilder
 from .map_models import MapPoint, TrackMapData
 
@@ -637,34 +645,18 @@ class TrackMapWidget(QWidget):
                 True,
             )
         ):
-            painter.setPen(
-                QPen(
-                    QColor(
-                        colors.get(
-                            "border",
-                            "#344155",
-                        )
-                    ),
-                    max(
-                        1.0,
-                        1.4 * s,
-                    ),
-                )
-            )
-            painter.setBrush(
-                QBrush(
-                    QColor(
-                        colors.get(
-                            "background",
-                            "#0A0F17",
-                        )
-                    )
-                )
-            )
-            painter.drawRoundedRect(
+            # Moldura padrao da base (tokens do tema, raio uniforme) com
+            # piso de opacidade sobre o fundo claro do jogo.
+            tokens = resolve_tokens(self.config)
+            draw_panel(
+                painter,
                 outer,
-                radius,
-                radius,
+                tokens,
+                fill=colors.get("background", tokens.background),
+                opacity=legible_panel_opacity(
+                    self.config.get("background_opacity", 0.96)
+                ),
+                scale=s,
             )
 
         margin = max(
@@ -777,45 +769,50 @@ class TrackMapWidget(QWidget):
         painter: QPainter,
         rect: QRectF,
     ) -> None:
+        """Cabecalho na linguagem da base: titulo em caixa alta, estado
+        a direita na cor semantica, filete de destaque embaixo. O
+        titulo elide com reticencias antes de encostar no estado —
+        nenhum dos dois corta nem sobrepoe o outro."""
         data = self.map_data
-        colors = self.config.get(
-            "colors",
-            {},
-        )
+        colors = self.config.get("colors", {})
+        tokens = resolve_tokens(self.config)
         s = self._responsive_scale
-        title_font = QFont(
-            str(
-                self.config.get(
-                    "font_name",
-                    "Arial",
-                )
-            )
+        font = QFont(
+            str(self.config.get("font_name", tokens.font_family))
         )
-        title_font.setBold(True)
-        title_font.setPixelSize(
+        font.setBold(True)
+        font.setPixelSize(
             max(
                 8,
                 round(
-                    float(
-                        self.config.get(
-                            "font_size",
-                            14,
-                        )
-                    )
-                    * 0.90
-                    * s
+                    float(self.config.get("font_size", 14)) * 0.90 * s
                 ),
             )
         )
-        painter.setFont(title_font)
-        painter.setPen(
-            QColor(
-                colors.get(
-                    "text",
-                    "#FFFFFF",
-                )
+        try:
+            font.setLetterSpacing(
+                QFont.SpacingType.AbsoluteSpacing, 1.0 * s
             )
-        )
+        except Exception:
+            pass
+        apply_tabular_numbers(font)
+        painter.setFont(font)
+
+        if data.complete:
+            status = (
+                "CACHE" if data.loaded_from_cache else "MAPA SALVO"
+            )
+            status_color = colors.get("status_ready", "#00FF88")
+        else:
+            status = (
+                f"GRAVANDO {data.coverage * 100:.0f}%"
+                if data.points
+                else "CÍRCULO TEMPORÁRIO"
+            )
+            status_color = colors.get("status_recording", "#FFD21F")
+
+        metrics = painter.fontMetrics()
+        status_width = metrics.horizontalAdvance(status)
         title = (
             data.track_name
             or (
@@ -823,45 +820,39 @@ class TrackMapWidget(QWidget):
                 if self.edit_mode
                 else "TRACK MAP"
             )
+        ).upper()
+        title_rect = QRectF(
+            rect.left(),
+            rect.top(),
+            max(1.0, rect.width() - status_width - 12.0 * s),
+            rect.height(),
         )
-        painter.drawText(
-            rect,
-            Qt.AlignmentFlag.AlignLeft
-            | Qt.AlignmentFlag.AlignVCenter,
+        title = metrics.elidedText(
+            title,
+            Qt.TextElideMode.ElideRight,
+            max(1, int(title_rect.width())),
+        )
+        painter.setPen(QColor(colors.get("text", tokens.text)))
+        draw_text_legible(
+            painter,
+            title_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             title,
         )
-
-        if data.complete:
-            status = (
-                "CACHE"
-                if data.loaded_from_cache
-                else "MAPA SALVO"
-            )
-            status_color = colors.get(
-                "status_ready",
-                "#3EDB91",
-            )
-        else:
-            status = (
-                f"GRAVANDO "
-                f"{data.coverage * 100:.0f}%"
-                if data.points
-                else "CÍRCULO TEMPORÁRIO"
-            )
-            status_color = colors.get(
-                "status_recording",
-                "#F1B84B",
-            )
-
-        painter.setPen(
-            QColor(status_color)
-        )
-        painter.drawText(
+        painter.setPen(QColor(status_color))
+        draw_text_legible(
+            painter,
             rect,
-            Qt.AlignmentFlag.AlignRight
-            | Qt.AlignmentFlag.AlignVCenter,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
             status,
         )
+        painter.setPen(
+            QPen(
+                QColor(colors.get("edit_border", tokens.accent)),
+                max(1.0, 2.0 * s),
+            )
+        )
+        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
 
     def _draw_real_map(
         self,
@@ -973,21 +964,12 @@ class TrackMapWidget(QWidget):
                     "#121821",
                 )
             )
-            fill.setAlpha(
-                max(
-                    0,
-                    min(
-                        255,
-                        int(
-                            float(
-                                self.config.get(
-                                    "map_background_opacity",
-                                    0.58,
-                                )
-                            )
-                            * 255
-                        ),
-                    ),
+            # Piso de opacidade do preenchimento: a 58% sobre asfalto
+            # claro o circuito lavava e os carros perdiam separacao.
+            fill.setAlphaF(
+                legible_panel_opacity(
+                    self.config.get("map_background_opacity", 0.58),
+                    minimum=0.72,
                 )
             )
             painter.setPen(
@@ -1016,6 +998,18 @@ class TrackMapWidget(QWidget):
             )
             * s,
         )
+
+        # Halo escuro sob o contorno: traco legivel sobre fundo claro
+        # mesmo se o contorno configurado for claro.
+        halo_pen = QPen(
+            QColor(0, 0, 0, 170),
+            map_width + outline_width + max(2.0, 3.0 * s),
+        )
+        halo_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        halo_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(halo_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
 
         if outline_width > 0:
             pen = QPen(
@@ -1172,20 +1166,24 @@ class TrackMapWidget(QWidget):
         px = -dy / norm
         py = dx / norm
         half = length / 2.0
+        line = QLineF(
+            p0.x() - px * half,
+            p0.y() - py * half,
+            p0.x() + px * half,
+            p0.y() + py * half,
+        )
+        # Halo escuro: linha branca/amarela nao some no fundo claro.
+        painter.setPen(
+            QPen(QColor(0, 0, 0, 180), max(1.0, width) + 2.0)
+        )
+        painter.drawLine(line)
         painter.setPen(
             QPen(
                 QColor(color),
                 max(1.0, width),
             )
         )
-        painter.drawLine(
-            QLineF(
-                p0.x() - px * half,
-                p0.y() - py * half,
-                p0.x() + px * half,
-                p0.y() + py * half,
-            )
-        )
+        painter.drawLine(line)
 
     def _draw_vehicles_on_map(
         self,
@@ -1321,16 +1319,19 @@ class TrackMapWidget(QWidget):
             )
             * 0.84,
         )
-        painter.setBrush(
-            QBrush(
-                QColor(
-                    colors.get(
-                        "map_background",
-                        "#121821",
-                    )
-                )
+        circle_fill = QColor(
+            colors.get(
+                "map_background",
+                "#121821",
             )
         )
+        circle_fill.setAlphaF(
+            legible_panel_opacity(
+                self.config.get("map_background_opacity", 0.58),
+                minimum=0.72,
+            )
+        )
+        painter.setBrush(QBrush(circle_fill))
         painter.setPen(
             QPen(
                 QColor(
@@ -1546,6 +1547,12 @@ class TrackMapWidget(QWidget):
             else None
         )
         painter.save()
+        # Halo escuro atras do marcador: a cor de classe/estado fica
+        # intacta e separada do traco e do fundo claro.
+        halo = max(1.5, 2.0 * s)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(0, 0, 0, 190))
+        painter.drawEllipse(rect.adjusted(-halo, -halo, halo, halo))
         painter.setPen(
             QPen(QColor(outline_color), outline_width)
             if outline_width > 0 and not is_player
@@ -1661,12 +1668,13 @@ class TrackMapWidget(QWidget):
                     )
                 )
             )
-            painter.drawText(
+            # Numero com contorno: branco sobre classe clara (amarelo/
+            # verde) continua lendo.
+            draw_text_legible(
+                painter,
                 rect,
                 Qt.AlignmentFlag.AlignCenter,
-                str(position)
-                if position > 0
-                else "",
+                str(position) if position > 0 else "",
             )
 
         self._draw_leader_markers(

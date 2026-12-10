@@ -11,6 +11,14 @@ from PySide6.QtGui import (
     QPen,
 )
 
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    draw_text_legible,
+    legible_panel_opacity,
+    readable_text_color,
+    resolve_tokens,
+)
+
 from .flags_models import FlagState, FlagTarget
 
 
@@ -60,18 +68,11 @@ class FlagsRenderer:
         background = QColor(
             colors.get("background", "#0A0F17")
         )
+        # Painel ligado com piso de opacidade da base; cores de
+        # bandeira (accent) preservadas exatamente.
         background.setAlphaF(
-            max(
-                0.05,
-                min(
-                    1.0,
-                    float(
-                        config.get(
-                            "background_opacity",
-                            0.94,
-                        )
-                    ),
-                ),
+            legible_panel_opacity(
+                config.get("background_opacity", 0.94)
             )
         )
         border = QColor(
@@ -88,12 +89,13 @@ class FlagsRenderer:
             0.42,
             min(2.0, bounds.width() / 600.0),
         )
+        tokens = resolve_tokens(config)
         radius = max(
-            7.0,
+            4.0,
             float(
                 config.get(
                     "border_radius",
-                    14,
+                    tokens.border_radius,
                 )
             )
             * scale,
@@ -228,7 +230,8 @@ class FlagsRenderer:
                 True,
             )
         )
-        painter.drawText(
+        draw_text_legible(
+            painter,
             title_rect,
             Qt.AlignmentFlag.AlignLeft
             | Qt.AlignmentFlag.AlignVCenter,
@@ -254,7 +257,8 @@ class FlagsRenderer:
                 True,
             )
         )
-        painter.drawText(
+        draw_text_legible(
+            painter,
             subtitle_rect,
             Qt.AlignmentFlag.AlignLeft
             | Qt.AlignmentFlag.AlignVCenter,
@@ -373,7 +377,8 @@ class FlagsRenderer:
                 True,
             )
         )
-        painter.drawText(
+        draw_text_legible(
+            painter,
             top,
             Qt.AlignmentFlag.AlignLeft
             | Qt.AlignmentFlag.AlignVCenter,
@@ -412,7 +417,8 @@ class FlagsRenderer:
                 True,
             )
         )
-        painter.drawText(
+        draw_text_legible(
+            painter,
             bottom,
             Qt.AlignmentFlag.AlignLeft
             | Qt.AlignmentFlag.AlignVCenter,
@@ -448,6 +454,7 @@ class FlagsRenderer:
             )
         )
 
+        panel.setAlphaF(legible_panel_opacity(0.94))
         painter.setPen(
             QPen(
                 accent.darker(150),
@@ -513,7 +520,9 @@ class FlagsRenderer:
 
         player_w = max(5.0, 8.0 * scale)
         player_h = max(11.0, 18.0 * scale)
-        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setPen(
+            QPen(QColor(0, 0, 0, 220), max(0.8, scale))
+        )
         painter.setBrush(player_color)
         painter.drawRoundedRect(
             QRectF(
@@ -610,7 +619,9 @@ class FlagsRenderer:
                 width,
                 height,
             )
-            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setPen(
+                QPen(QColor(0, 0, 0, 200), max(1.0, scale))
+            )
             painter.setBrush(color)
             painter.drawRoundedRect(
                 box,
@@ -618,7 +629,11 @@ class FlagsRenderer:
                 height / 2,
             )
             painter.setPen(
-                QColor("#FFFFFF")
+                QColor(
+                    readable_text_color(
+                        color.name(), resolve_tokens(config)
+                    )
+                )
             )
             painter.setFont(
                 self._font(
@@ -726,22 +741,18 @@ class FlagsRenderer:
         pixel_size: float,
         bold: bool = False,
     ) -> QFont:
-        font = QFont(
-            str(
-                config.get(
-                    "font",
-                    {},
-                ).get(
-                    "family",
-                    "Arial",
-                )
-            )
-        )
+        font_config = config.get("font", {})
+        family = (
+            font_config.get("family")
+            if isinstance(font_config, dict)
+            else None
+        ) or resolve_tokens(config).font_family
+        font = QFont(str(family))
         font.setPixelSize(
             max(7, int(pixel_size))
         )
         font.setBold(bold)
-        return font
+        return apply_tabular_numbers(font)
 
     def _fit_font(
         self,
