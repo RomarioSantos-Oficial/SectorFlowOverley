@@ -146,3 +146,15 @@ teste em sessão real antes de virar padrão.
   `.github/workflows/release.yml` aguardando criação pela interface web
   (o aplicativo de integração não tem permissão de workflows).
 - Assinatura digital depende de certificado do titular (documentado).
+
+## Fase D — Experiência de uso (concluída)
+
+- Presets de layout (Treino, Corrida, Streamer, Minimalista) no menu:
+  ligam/desligam widgets e trocam o tema sem apagar personalizações.
+- Atalhos globais no Windows via RegisterHotKey (Ctrl+Shift+E modo edição,
+  Ctrl+Shift+H mostrar/esconder menu), silenciosos fora do Windows e
+  configuráveis em `src/ui/hotkeys.py`.
+- Modo demonstração: telemetria falsa determinística marcada como DEMO
+  para montar o layout sem o LMU.
+- Boas-vindas na primeira abertura, sem bloquear o uso.
+- Pendente: conferência visual/interativa no Windows.

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from src.ui.menu_row import MenuRow
 from src.version import VERSION
+from src.ui.presets import preset_items, preset_theme, preset_widget_states
 from src.ui.theme import theme_items
 from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import LANGUAGES, app_language, set_app_language, tr
@@ -84,6 +85,10 @@ class MainMenuWindow(QMainWindow):
         root.addWidget(self._build_footer())
         self._apply_style()
         self._check_update_async()
+        self._register_hotkeys()
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(600, self._maybe_welcome)
         self.overlay_manager.profile_changed.connect(self._profile_applied)
 
     def _build_header(self) -> QWidget:
@@ -331,6 +336,23 @@ class MainMenuWindow(QMainWindow):
         )
         self.theme_combo.currentIndexChanged.connect(self._change_theme)
         layout.addWidget(self.theme_combo)
+        layout.addWidget(QLabel("Preset:"))
+        self.preset_combo = QComboBox()
+        self.preset_combo.addItem(tr("Escolher..."), "")
+        for preset_id, preset_name in preset_items():
+            self.preset_combo.addItem(tr(preset_name), preset_id)
+        self.preset_combo.setToolTip(
+            "Aplica um conjunto de widgets e tema sem apagar personalizações."
+        )
+        self.preset_combo.currentIndexChanged.connect(self._apply_preset)
+        layout.addWidget(self.preset_combo)
+        self.demo_button = QPushButton(tr("Demonstração"))
+        self.demo_button.setCheckable(True)
+        self.demo_button.setToolTip(
+            "Telemetria falsa para montar o layout sem abrir o LMU."
+        )
+        self.demo_button.toggled.connect(self._toggle_demo)
+        layout.addWidget(self.demo_button)
         layout.addStretch()
         return box
 
@@ -607,6 +629,107 @@ class MainMenuWindow(QMainWindow):
 
         timer.timeout.connect(poll)
         timer.start()
+
+    def _apply_preset(self, index: int) -> None:
+        preset_id = str(self.preset_combo.itemData(index) or "")
+        if not preset_id:
+            return
+        for widget_id, enabled in preset_widget_states(preset_id).items():
+            try:
+                self.overlay_manager.set_widget_enabled(widget_id, enabled)
+                if widget_id in self.rows:
+                    self.rows[widget_id].set_enabled_state(enabled)
+            except Exception:
+                pass
+        theme_id = preset_theme(preset_id)
+        if theme_id:
+            self.overlay_manager.apply_theme(theme_id)
+            current = self.theme_combo.findData(theme_id)
+            if current >= 0:
+                self.theme_combo.blockSignals(True)
+                self.theme_combo.setCurrentIndex(current)
+                self.theme_combo.blockSignals(False)
+        self.overlay_manager.config_data["layout_preset"] = preset_id
+        self.overlay_manager.save_config()
+
+    def _toggle_demo(self, enabled: bool) -> None:
+        from PySide6.QtCore import QTimer
+
+        if enabled:
+            self._demo_tick = 0
+            self.connection_label.setText("DEMO — telemetria falsa")
+            timer = QTimer(self)
+            timer.setInterval(100)
+
+            def feed() -> None:
+                from src.telemetry.demo import demo_session
+
+                self._demo_tick += 1
+                try:
+                    self.overlay_manager.update_session_data(
+                        demo_session(self._demo_tick)
+                    )
+                except Exception:
+                    pass
+
+            timer.timeout.connect(feed)
+            timer.start()
+            self._demo_timer = timer
+        else:
+            timer = getattr(self, "_demo_timer", None)
+            if timer is not None:
+                timer.stop()
+            self.set_lmu_status(self._lmu_connected, self._lmu_status_text)
+
+    def _maybe_welcome(self) -> None:
+        """Boas-vindas simples na primeira abertura, sem bloquear o uso."""
+        from src.telemetry.demo import needs_welcome
+
+        config = self.overlay_manager.config_data
+        if not needs_welcome(config):
+            return
+        config["welcome_done"] = True
+        self.overlay_manager.save_config()
+        QMessageBox.information(
+            self,
+            tr("Bem-vindo ao SectorFlow"),
+            tr(
+                "1. Abra o Le Mans Ultimate e entre na pista.\n"
+                "2. Escolha um preset e um tema na barra superior.\n"
+                "3. Use o Modo edição (F12) para mover os overlays.\n"
+                "Sem o jogo aberto, use o botão Demonstração para montar "
+                "o layout com telemetria falsa."
+            ),
+        )
+
+    def _register_hotkeys(self) -> None:
+        """Atalhos globais do Windows; silenciosos fora dele."""
+        try:
+            from src.ui.hotkeys import GlobalHotkeys
+
+            self._hotkey_actions: list[str] = []
+            hotkeys = GlobalHotkeys()
+            hotkeys.register(1, "Ctrl+Shift+E", lambda: self._hotkey_actions.append("edit"))
+            hotkeys.register(2, "Ctrl+Shift+H", lambda: self._hotkey_actions.append("menu"))
+            if hotkeys.start():
+                from PySide6.QtCore import QTimer
+
+                timer = QTimer(self)
+                timer.setInterval(150)
+
+                def poll() -> None:
+                    while self._hotkey_actions:
+                        action = self._hotkey_actions.pop(0)
+                        if action == "edit":
+                            self.edit_mode_button.toggle()
+                        elif action == "menu":
+                            self.hide() if self.isVisible() else self.show()
+
+                timer.timeout.connect(poll)
+                timer.start()
+                self._hotkeys = hotkeys
+        except Exception:
+            pass
 
     def set_lmu_status(self, connected: bool, text: str = "") -> None:
         self._lmu_connected = bool(connected)
