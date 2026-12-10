@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
+from src.widget.delta.delta_animation import config_bool
 from src.widget.base.style import apply_editor_style
 
 from src.i18n import tr
@@ -110,7 +111,7 @@ class DeltaEditor(QDialog):
             )
             check = QCheckBox(label)
             check.setChecked(
-                bool(item.get("enabled", True))
+                config_bool(item.get("enabled", True), True)
             )
             check.setEnabled(
                 not bool(
@@ -203,24 +204,31 @@ class DeltaEditor(QDialog):
 
         always = QCheckBox()
         always.setChecked(
-            bool(
+            config_bool(
                 self.config.get(
                     "fastest_lap_always_visible",
                     False,
                 )
             )
         )
-        always.toggled.connect(
-            lambda value:
+        def _always_toggled(value: bool) -> None:
+            # Com "sempre visível" ligado, tempo e fade não se aplicam;
+            # deixar os campos apagados evita a impressão de que o tempo
+            # configurado está sendo ignorado.
+            duration.setEnabled(not value)
+            fade.setEnabled(not value)
             self._set_root(
                 "fastest_lap_always_visible",
                 value,
             )
-        )
+
+        duration.setEnabled(not always.isChecked())
+        fade.setEnabled(not always.isChecked())
+        always.toggled.connect(_always_toggled)
 
         initial = QCheckBox()
         initial.setChecked(
-            bool(
+            config_bool(
                 self.config.get(
                     "announce_initial_fastest",
                     False,

@@ -6,6 +6,8 @@ from typing import Any
 
 from PySide6.QtCore import QRectF
 
+from .delta_animation import config_bool
+
 
 @dataclass(slots=True)
 class DeltaLayout:
@@ -175,4 +177,7 @@ class DeltaLayoutEngine:
         if isinstance(value, bool):
             return value
 
-        return bool(value.get("enabled", False))
+        if isinstance(value, dict):
+            return config_bool(value.get("enabled", False))
+
+        return config_bool(value)

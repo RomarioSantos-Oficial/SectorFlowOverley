@@ -10,7 +10,12 @@ from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QMouseEvent, QPaintEvent, QPainter
 from PySide6.QtWidgets import QWidget
 
-from .delta_animation import SmoothValue, TimedFade
+from .delta_animation import (
+    SmoothValue,
+    TimedFade,
+    config_bool,
+    fastest_lap_enabled,
+)
 from .delta_logo_manager import DeltaLogoManager
 from .delta_models import DeltaViewData, FastestLapData
 from .delta_renderer import DeltaRenderer
@@ -368,14 +373,21 @@ class DeltaWidget(QWidget):
             if self._delta_history:
                 self._delta_history[-1] = personal_best_delta
 
-        always_visible = bool(
+        always_visible = config_bool(
             self.config.get(
                 "fastest_lap_always_visible",
                 False,
             )
         )
+        announcement_enabled = fastest_lap_enabled(self.config)
 
-        if result.new_announcement is not None:
+        if not announcement_enabled:
+            # Elemento desligado no editor: nunca anuncia. O tracker já
+            # registrou os tempos acima, então religar não dispara um
+            # anúncio atrasado da volta que já existia.
+            self._clear_fastest_announcement()
+
+        elif result.new_announcement is not None:
             # Mesmo no escopo "todas as classes", o disparo representa uma
             # nova volta de apenas uma classe. Não repete junto os recordes
             # antigos das demais categorias.
@@ -407,7 +419,10 @@ class DeltaWidget(QWidget):
                     result.current_fastest
                 ]
 
-            if not self._fastest_fade.active:
+            if (
+                not self._fastest_fade.active
+                or not self._fastest_fade.always_visible
+            ):
                 self._fastest_fade.start(
                     visible_seconds=float(
                         self.config.get(
@@ -656,12 +671,40 @@ class DeltaWidget(QWidget):
         # Esta e a diferenca acumulada na mesma distancia da pista.
         return elapsed - reference_elapsed
 
+    def _clear_fastest_announcement(self) -> None:
+        self._fastest_fade.stop()
+        self._fastest_data = []
+        self.view_data.fastest_lap = None
+        self.view_data.fastest_laps = []
+        self.view_data.fastest_alpha = 0.0
+
     def update_config(
         self,
         config: dict[str, Any],
     ) -> None:
         self.config = config
+        # Ajustes do anúncio valem na hora, mesmo com ele na tela:
+        # desligar o elemento some com o anúncio; desligar o "sempre
+        # visível" ou mudar o tempo reconfigura o temporizador em
+        # andamento (antes ele guardava o ajuste antigo e o anúncio
+        # ficava direto, ignorando o editor).
+        if not fastest_lap_enabled(config):
+            self._clear_fastest_announcement()
+        elif self._fastest_fade.active:
+            self._fastest_fade.reconfigure(
+                visible_seconds=float(
+                    config.get("fastest_lap_show_seconds", 5.0)
+                ),
+                fade_seconds=float(
+                    config.get("fastest_lap_fade_seconds", 0.30)
+                ),
+                always_visible=config_bool(
+                    config.get("fastest_lap_always_visible", False)
+                ),
+            )
         self.apply_config()
+        self._fit_content_if_enabled()
+        self.update()
 
     def set_edit_mode(
         self,
@@ -866,18 +909,38 @@ class DeltaWidget(QWidget):
         self.view_data.delta_s = (
             self._smooth_delta.step(dt)
         )
-        alpha = self._fastest_fade.alpha()
+        if not fastest_lap_enabled(self.config):
+            self._clear_fastest_announcement()
+            alpha = 0.0
+        else:
+            # Se a config mudou por fora do editor, o temporizador
+            # acompanha: "sempre visível" desligado expira no tempo
+            # configurado em vez de ficar direto.
+            if self._fastest_fade.active:
+                self._fastest_fade.reconfigure(
+                    visible_seconds=float(
+                        self.config.get("fastest_lap_show_seconds", 5.0)
+                    ),
+                    fade_seconds=float(
+                        self.config.get("fastest_lap_fade_seconds", 0.30)
+                    ),
+                    always_visible=config_bool(
+                        self.config.get(
+                            "fastest_lap_always_visible",
+                            False,
+                        )
+                    ),
+                    now=now,
+                )
+            alpha = self._fastest_fade.alpha(now)
 
-        if (
-            alpha <= 0
-            and not bool(
+            if alpha <= 0 and not config_bool(
                 self.config.get(
                     "fastest_lap_always_visible",
                     False,
                 )
-            )
-        ):
-            self._fastest_data = []
+            ):
+                self._fastest_data = []
 
         self.view_data.fastest_lap = (
             self._fastest_data[0]

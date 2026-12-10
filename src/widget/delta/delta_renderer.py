@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QPen,
 )
 
+from .delta_animation import fastest_lap_enabled
 from .delta_layout import DeltaLayoutEngine
 from .delta_logo_manager import DeltaLogoManager
 from .delta_models import (
@@ -91,8 +92,18 @@ class DeltaRenderer:
             legible_panel_opacity(config.get("background_opacity", 0.92))
         )
 
-        fastest_laps = list(data.fastest_laps)
-        if not fastest_laps and data.fastest_lap is not None:
+        # Elemento desligado no editor nunca desenha, mesmo se um dado
+        # residual do anúncio ainda estiver no view_data.
+        fastest_laps = (
+            list(data.fastest_laps)
+            if fastest_lap_enabled(config)
+            else []
+        )
+        if (
+            not fastest_laps
+            and data.fastest_lap is not None
+            and fastest_lap_enabled(config)
+        ):
             fastest_laps = [data.fastest_lap]
         fastest_count = (
             len(fastest_laps)
