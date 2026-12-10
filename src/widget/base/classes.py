@@ -29,7 +29,10 @@ CLASS_DEFINITIONS: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
             "garage 56",
             "garage56",
             "camaro",
-            "hendrick motorsport 2023 #24",
+            "zl1",
+            "nascar",
+            "hendrick motorsport",
+            "hendrickmotorsport",
         ),
         "#5A5B5D",
     ),
@@ -57,15 +60,20 @@ def canonical_class(
 ) -> tuple[str, str, str]:
     """(sigla, nome exibido, cor) para qualquer grafia conhecida."""
     lower = str(value or "UNKNOWN").casefold()
-    if lower.strip() == "inv":
-        lower = "innovative"
+    # Sigla como token no texto concatenado (classe + equipe + carro):
+    # "IC Hendrick Motorsport" e "INV Chevrolet" sao Innovative, nao
+    # categoria desconhecida. Sem isso, Camaros com campos diferentes
+    # preenchidos caiam em cores diferentes no mapa.
+    tokens = set(re.findall(r"[a-z0-9_]+", lower))
+    if "inv" in tokens:
+        tokens.add("ic")
     custom = {}
     if isinstance(config, dict):
         raw = config.get("class_colors", {})
         if isinstance(raw, dict):
             custom = raw
     for key, display_name, keywords, default_color in CLASS_DEFINITIONS:
-        if any(keyword in lower for keyword in keywords) or lower == key.casefold():
+        if any(keyword in lower for keyword in keywords) or key.casefold() in tokens:
             color = custom.get(key)
             if not color:
                 for legacy in _LEGACY_COLOR_KEYS.get(key, ()):
@@ -88,3 +96,23 @@ def class_key_for(value: str) -> str:
 def class_display_name(value: str) -> str:
     """Nome exibido da classe (Innovative, P2E, LMP2, ...)."""
     return canonical_class(value, {})[1]
+
+
+def driver_class_text(driver: Any, *extra: str) -> str:
+    """Texto unico de classificacao de um carro (mapa = standings).
+
+    Classe + equipe + veiculo + arquivo, mais extras opcionais (modelo
+    e descricao do catalogo, que o standings consulta). E assim que o
+    Camaro (Innovative/IC) e o LMP2 do ELMS (P2E) se distinguem mesmo
+    quando o nome da classe vem generico da sessao; mapa e standings
+    montam o texto do mesmo jeito para o mesmo carro dar a mesma
+    categoria (e a mesma cor) nos dois.
+    """
+    parts = [
+        str(getattr(driver, "vehicle_class", "") or "UNKNOWN"),
+        str(getattr(driver, "team_name", "") or ""),
+        str(getattr(driver, "vehicle_name", "") or ""),
+        str(getattr(driver, "vehicle_filename", "") or ""),
+        *(str(item or "") for item in extra),
+    ]
+    return " ".join(part for part in parts if part).strip()

@@ -369,8 +369,11 @@ def marker_colors(
             )
         )
 
+    # Pontinhos indicadores sao opt-in e nascem desligados: mapa limpo,
+    # so a bolinha na cor da categoria. Config antiga sem as chaves
+    # tambem fica sem pontinhos (padrao desligado na leitura).
     flag_indicator = None
-    if not in_pit:
+    if not in_pit and config_bool(cfg.get("show_flag_indicator", False), False):
         if under_yellow or flag in {1, 2}:
             flag_indicator = str(colors.get("vehicle_yellow", "#FFD21F"))
         elif flag == 6:
@@ -387,6 +390,9 @@ def marker_colors(
         lap_indicator=lap_indicator,
         flag_indicator=flag_indicator,
         pit_indicator=(
-            str(colors.get("vehicle_in_pit", "#E8E8E8")) if in_pit else None
+            str(colors.get("vehicle_in_pit", "#E8E8E8"))
+            if in_pit
+            and config_bool(cfg.get("show_pit_indicator", False), False)
+            else None
         ),
     )

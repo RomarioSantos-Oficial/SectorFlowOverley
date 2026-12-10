@@ -212,16 +212,50 @@ class MarkerColorTests(unittest.TestCase):
         self.assertIsNotNone(on.lap_indicator)
         self.assertEqual(on.outline, on.fill)
 
-    def test_flag_and_pit_are_separate_indicators(self) -> None:
-        yellow = marker_colors("HYPERCAR", {}, under_yellow=True)
+    def test_no_small_dots_by_default_or_old_config(self) -> None:
+        # Mapa limpo: sem pontinhos com o padrao nem com config antiga
+        # salva (sem as chaves novas), em nenhum estado.
+        for config in ({}, {"show_lap_difference_outline": False}):
+            for state in (
+                {"under_yellow": True},
+                {"flag": 6},
+                {"in_pit": True},
+                {"lap_difference": 1},
+                {"lap_difference": -1, "under_yellow": True},
+            ):
+                marker = marker_colors("IC", config, **state)
+                self.assertIsNone(marker.flag_indicator)
+                self.assertIsNone(marker.pit_indicator)
+                self.assertIsNone(marker.lap_indicator)
+
+    def test_flag_and_pit_indicators_are_opt_in(self) -> None:
+        on = {"show_flag_indicator": True, "show_pit_indicator": True}
+        yellow = marker_colors("HYPERCAR", on, under_yellow=True)
         self.assertEqual(yellow.flag_indicator, "#FFD21F")
-        blue = marker_colors("HYPERCAR", {}, flag=6)
+        blue = marker_colors("HYPERCAR", on, flag=6)
         self.assertEqual(blue.flag_indicator, "#1E88E5")
-        pit = marker_colors("HYPERCAR", {}, in_pit=True, under_yellow=True)
+        pit = marker_colors("HYPERCAR", on, in_pit=True, under_yellow=True)
         self.assertIsNotNone(pit.pit_indicator)
         self.assertIsNone(pit.flag_indicator)
         for marker in (yellow, blue, pit):
             self.assertEqual(marker.outline, marker.fill)
+
+    def test_indicator_defaults_are_off_in_factory_configs(self) -> None:
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        defaults = json.loads(
+            (root / "src/config/map_defaults.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        for key in (
+            "show_lap_difference_outline",
+            "show_flag_indicator",
+            "show_pit_indicator",
+        ):
+            self.assertIs(defaults[key], False, key)
 
     def test_no_class_colors_mode_is_uniform(self) -> None:
         config = {"enable_multi_class_styling": False}

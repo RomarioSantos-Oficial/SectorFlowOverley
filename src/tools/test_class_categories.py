@@ -31,6 +31,7 @@ _classes = _load("widget_classes", "src/widget/base/classes.py")
 canonical_class = _classes.canonical_class
 class_key_for = _classes.class_key_for
 class_display_name = _classes.class_display_name
+driver_class_text = _classes.driver_class_text
 
 
 class InnovativeTests(unittest.TestCase):
@@ -130,6 +131,93 @@ class CatalogTests(unittest.TestCase):
             config = json.loads((ROOT / relative).read_text(encoding="utf-8"))
             self.assertIn("IC", config["class_colors"], relative)
             self.assertIn("P2E", config["class_colors"], relative)
+
+
+class CamaroVariationsMapTests(unittest.TestCase):
+    """Todos os Camaro sao IC tambem no mapa (relato da Joana).
+
+    Nos prints todos os carros eram Camaro IC e mesmo assim as
+    bolinhas saiam de cores diferentes: com campos diferentes
+    preenchidos por carro, o texto concatenado caia fora das regras
+    ("IC Hendrick...", "Chevrolet ZL1") e virava cor padrao.
+    """
+
+    CAMARO_TEXTS = (
+        "Innovative Chevrolet Camaro ZL1",
+        "Garage 56 Hendrick Motorsport",
+        "Garage56",
+        "IC Hendrick Motorsport",
+        "INV Hendrick Motorsport",
+        "IC Chevrolet",
+        "Chevrolet Camaro",
+        "Chevrolet ZL1",
+        "Camaro ZL1",
+        "ZL1",
+        "NASCAR Cup Series",
+        "UNKNOWN Hendrick Motorsport 2023 #24",
+        "UNKNOWN Hendrick Motorsport 2023 #24:GRG",
+        "WEC 2023, Innovative, Chevrolet Camaro ZL1",
+    )
+
+    def test_every_camaro_variation_is_ic_with_ic_color(self) -> None:
+        for value in self.CAMARO_TEXTS:
+            with self.subTest(value=value):
+                self.assertEqual(
+                    canonical_class(value, {}),
+                    ("IC", "Innovative", "#5A5B5D"),
+                )
+
+    def test_map_marker_same_ic_color_for_every_camaro_state(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        from src.widget.map.map_motion import marker_colors
+
+        for value in self.CAMARO_TEXTS:
+            for state in (
+                {},
+                {"is_player": True},
+                {"lap_difference": 1},
+                {"lap_difference": -2},
+                {"in_pit": True},
+                {"under_yellow": True},
+                {"flag": 6},
+            ):
+                with self.subTest(value=value, state=state):
+                    colors = marker_colors(value, {}, **state)
+                    self.assertEqual(colors.fill, "#5A5B5D")
+                    self.assertEqual(colors.outline, "#5A5B5D")
+
+    def test_map_and_standings_classify_same_car_the_same(self) -> None:
+        from types import SimpleNamespace
+
+        cars = [
+            # (classe, equipe, veiculo, arquivo, catalogo, esperado)
+            ("Innovative", "Hendrick Motorsport", "Chevrolet Camaro ZL1", "", "", "IC"),
+            ("Garage 56", "Hendrick Motorsport", "", "", "", "IC"),
+            ("IC", "Hendrick Motorsport", "", "", "", "IC"),
+            ("UNKNOWN", "", "Chevrolet ZL1", "", "", "IC"),
+            ("UNKNOWN", "", "", "hendrickmotorsport202324grg.veh",
+             "WEC 2023, Innovative, Chevrolet Camaro ZL1", "IC"),
+            ("LMP2_ELMS", "United Autosports", "Oreca 07", "", "", "P2E"),
+            ("LMP2", "United Autosports", "Oreca 07", "", "", "LMP2"),
+            ("Hypercar", "Toyota Gazoo Racing", "GR010", "", "", "HYPERCAR"),
+            ("LMGT3", "Manthey", "Porsche 911 GT3 R", "", "", "LMGT3"),
+        ]
+        for cls, team, vehicle, filename, catalog, expected in cars:
+            driver = SimpleNamespace(
+                vehicle_class=cls,
+                team_name=team,
+                vehicle_name=vehicle,
+                vehicle_filename=filename,
+            )
+            with self.subTest(vehicle=vehicle, cls=cls):
+                # Mapa: sem catalogo. Standings: com catalogo.
+                self.assertEqual(
+                    class_key_for(driver_class_text(driver)), expected
+                )
+                self.assertEqual(
+                    class_key_for(driver_class_text(driver, catalog)),
+                    expected,
+                )
 
 
 if __name__ == "__main__":

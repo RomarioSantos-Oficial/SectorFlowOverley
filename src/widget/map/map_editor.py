@@ -165,6 +165,16 @@ class MapEditor(QDialog):
                 False,
             ),
             (
+                "show_flag_indicator",
+                "Indicador de bandeira:",
+                False,
+            ),
+            (
+                "show_pit_indicator",
+                "Indicador nos boxes:",
+                False,
+            ),
+            (
                 "show_overall_leader_marker",
                 "Ícone do líder geral:",
                 True,

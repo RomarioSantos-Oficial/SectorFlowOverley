@@ -18,9 +18,10 @@ import re
 import time
 from dataclasses import dataclass, replace
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
-from ..base.classes import CLASS_DEFINITIONS, canonical_class
+from ..base.classes import CLASS_DEFINITIONS, canonical_class, driver_class_text
 from ..base.config_defaults import config_bool
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
@@ -1019,15 +1020,15 @@ class StandingsLogic:
         # (Innovative/IC) e o LMP2 do ELMS (P2E) se distinguem mesmo
         # quando o nome da classe vem generico da sessao.
         class_key, display_name, _ = canonical_class(
-            " ".join(
-                (
-                    class_name,
-                    team_name,
-                    vehicle_name,
-                    vehicle_filename,
-                    str(catalog_entry.get("model", "") or ""),
-                    str(catalog_entry.get("description", "") or ""),
-                )
+            driver_class_text(
+                SimpleNamespace(
+                    vehicle_class=class_name,
+                    team_name=team_name,
+                    vehicle_name=vehicle_name,
+                    vehicle_filename=vehicle_filename,
+                ),
+                str(catalog_entry.get("model", "") or ""),
+                str(catalog_entry.get("description", "") or ""),
             ),
             self.config,
         )
@@ -1650,12 +1651,16 @@ class StandingsLogic:
             )
             class_name = str(getattr(driver, "vehicle_class", "") or "UNKNOWN")
             key, _, _ = canonical_class(
-                " ".join(
-                    (
-                        class_name,
-                        team_name,
-                        str(getattr(driver, "vehicle_name", "") or ""),
-                        str(getattr(driver, "vehicle_filename", "") or ""),
+                driver_class_text(
+                    SimpleNamespace(
+                        vehicle_class=class_name,
+                        team_name=team_name,
+                        vehicle_name=str(
+                            getattr(driver, "vehicle_name", "") or ""
+                        ),
+                        vehicle_filename=str(
+                            getattr(driver, "vehicle_filename", "") or ""
+                        ),
                     )
                 ),
                 {},

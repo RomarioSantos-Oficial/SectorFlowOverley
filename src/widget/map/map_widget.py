@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.widget.base.classes import canonical_class
+from src.widget.base.classes import canonical_class, driver_class_text
 from src.widget.base.style import (
     apply_tabular_numbers,
     contrast_ratio,
@@ -2019,18 +2019,9 @@ class TrackMapWidget(QWidget):
 
     @staticmethod
     def _driver_class_name(driver: Any) -> str:
-        vehicle_class = str(
-            getattr(driver, "vehicle_class", "UNKNOWN") or "UNKNOWN"
-        )
-        team_name = str(getattr(driver, "team_name", "") or "")
-        vehicle_name = str(getattr(driver, "vehicle_name", "") or "")
-        vehicle_filename = str(
-            getattr(driver, "vehicle_filename", "") or ""
-        )
-        return (
-            f"{vehicle_class} {team_name} "
-            f"{vehicle_name} {vehicle_filename}"
-        ).strip()
+        # Mesmo texto de classificacao do standings (driver_class_text):
+        # todo Camaro e IC e todo LMP2 do ELMS e P2E tambem no mapa.
+        return driver_class_text(driver)
 
     def _leader_marker_style(
         self,
