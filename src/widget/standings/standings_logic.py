@@ -18,9 +18,11 @@ import re
 import time
 from dataclasses import dataclass, replace
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
-from ..base.classes import CLASS_DEFINITIONS, canonical_class
+from ..base.classes import CLASS_DEFINITIONS, canonical_class, driver_class_text
+from ..base.yellow import standings_under_yellow
 from ..base.config_defaults import config_bool
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
@@ -1019,15 +1021,15 @@ class StandingsLogic:
         # (Innovative/IC) e o LMP2 do ELMS (P2E) se distinguem mesmo
         # quando o nome da classe vem generico da sessao.
         class_key, display_name, _ = canonical_class(
-            " ".join(
-                (
-                    class_name,
-                    team_name,
-                    vehicle_name,
-                    vehicle_filename,
-                    str(catalog_entry.get("model", "") or ""),
-                    str(catalog_entry.get("description", "") or ""),
-                )
+            driver_class_text(
+                SimpleNamespace(
+                    vehicle_class=class_name,
+                    team_name=team_name,
+                    vehicle_name=vehicle_name,
+                    vehicle_filename=vehicle_filename,
+                ),
+                str(catalog_entry.get("model", "") or ""),
+                str(catalog_entry.get("description", "") or ""),
             ),
             self.config,
         )
@@ -1320,19 +1322,10 @@ class StandingsLogic:
             finish_status=finish_status,
             in_pits=in_pits,
             in_garage=in_garage,
-            under_yellow=(
-                bool(getattr(driver, "under_yellow", False))
-                or int(getattr(driver, "flag", 0) or 0) in {1, 2}
-                # Mesmo fallback usado pelo TinyPedal: um carro muito lento
-                # fora do pit/garagem e tratado como causador de amarela.
-                or (
-                    float(getattr(driver, "speed_kmh", 0.0) or 0.0) < 28.8
-                    and not in_pits
-                    and not bool(getattr(driver, "in_garage", False))
-                    and int(getattr(session, "game_phase", 0) or 0) >= 5
-                    and int(getattr(driver, "finish_status", 0) or 0) == 0
-                )
-            ),
+            # Regra central compartilhada com flags e mapa
+            # (src/widget/base/yellow.py), incluindo o fallback do
+            # TinyPedal do carro muito lento fora do pit/garagem.
+            under_yellow=standings_under_yellow(driver, session),
             flag=int(getattr(driver, "flag", 0) or 0),
             is_player=is_player,
             pit_time_s=self._pit_elapsed.get(slot_id, 0.0),
@@ -1650,12 +1643,16 @@ class StandingsLogic:
             )
             class_name = str(getattr(driver, "vehicle_class", "") or "UNKNOWN")
             key, _, _ = canonical_class(
-                " ".join(
-                    (
-                        class_name,
-                        team_name,
-                        str(getattr(driver, "vehicle_name", "") or ""),
-                        str(getattr(driver, "vehicle_filename", "") or ""),
+                driver_class_text(
+                    SimpleNamespace(
+                        vehicle_class=class_name,
+                        team_name=team_name,
+                        vehicle_name=str(
+                            getattr(driver, "vehicle_name", "") or ""
+                        ),
+                        vehicle_filename=str(
+                            getattr(driver, "vehicle_filename", "") or ""
+                        ),
                     )
                 ),
                 {},

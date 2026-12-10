@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import config_bool
 
 
 class DamageEditor(QDialog):
@@ -28,13 +29,13 @@ class DamageEditor(QDialog):
         page = add_editor_tab(tabs, "Exibição")
         group = QGroupBox("Elementos do painel")
         form = QFormLayout(group)
-        for key, label in (
-            ("show_integrity", "Mostrar integridade"),
-            ("show_last_impact", "Mostrar direção do impacto"),
-            ("show_suspension_links", "Mostrar linhas da suspensão"),
+        for key, label, default in (
+            ("show_integrity", "Mostrar integridade", True),
+            ("show_last_impact", "Mostrar direção do impacto", True),
+            ("show_suspension_links", "Mostrar linhas da suspensão", False),
         ):
             box = QCheckBox()
-            box.setChecked(bool(self.config.get(key, True)))
+            box.setChecked(config_bool(self.config.get(key, default), default))
             box.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, box)
         page.addWidget(group)

@@ -45,6 +45,8 @@ from .map_motion import (
     normalize_map_fps,
     normalized_leader_text,
 )
+from src.widget.base.config_defaults import MAP_CLASS_COLOR_DEFAULTS, MAP_COLOR_DEFAULTS, config_bool
+from src.widget.base.config_defaults import config_bool
 
 
 class MapEditor(QDialog):
@@ -158,8 +160,8 @@ class MapEditor(QDialog):
                 True,
             ),
             (
-                "show_lap_difference_outline",
-                "Contorno por diferença de volta:",
+                "show_pit_exit_blue_number",
+                "Número azul ao sair do box:",
                 True,
             ),
             (
@@ -202,12 +204,10 @@ class MapEditor(QDialog):
         for key, label, default in options:
             check = QCheckBox()
             check.setChecked(
-                bool(
-                    self.config.get(
+                config_bool(self.config.get(
                         key,
                         default,
-                    )
-                )
+                    ), default)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -247,6 +247,25 @@ class MapEditor(QDialog):
         form.addRow(
             "Diferença máxima de voltas:",
             lap_difference,
+        )
+
+        pit_exit_blue_laps = QSpinBox()
+        pit_exit_blue_laps.setRange(1, 10)
+        pit_exit_blue_laps.setValue(
+            max(
+                1,
+                min(
+                    10,
+                    int(self.config.get("pit_exit_blue_laps", 2) or 2),
+                ),
+            )
+        )
+        pit_exit_blue_laps.valueChanged.connect(
+            lambda value: self._set("pit_exit_blue_laps", value)
+        )
+        form.addRow(
+            "Voltas com número azul após o box:",
+            pit_exit_blue_laps,
         )
 
         map_fps = QComboBox()
@@ -291,12 +310,10 @@ class MapEditor(QDialog):
         ):
             check = QCheckBox()
             check.setChecked(
-                bool(
-                    self.config.get(
+                config_bool(self.config.get(
                         key,
                         default,
-                    )
-                )
+                    ), default)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -652,7 +669,7 @@ class MapEditor(QDialog):
             str(
                 self.config.get(
                     "font_name",
-                    "Arial",
+                    "Segoe UI",
                 )
             )
         )
@@ -760,16 +777,10 @@ class MapEditor(QDialog):
             "start_line": "Linha de chegada",
             "sector_line": "Linhas de setor",
             "vehicle_player_marker": "Anel de identificação do jogador",
-            "vehicle_leader": "Cor do líder (modo sem categorias)",
             "leader_marker_overall": "Cor do emblema do líder geral",
-            "vehicle_in_pit": "Carro nos boxes",
-            "vehicle_yellow": "Carro em amarela",
-            "vehicle_same_lap": "Mesma volta",
-            "vehicle_laps_ahead": "Voltas à frente",
-            "vehicle_laps_behind": "Voltas atrás",
-            "vehicle_outline": "Contorno normal",
-            "vehicle_outline_laps_ahead": "Contorno à frente",
-            "vehicle_outline_laps_behind": "Contorno atrás",
+            "vehicle_yellow": "Indicador de bandeira amarela",
+            "vehicle_blue": "Indicador de bandeira azul",
+            "vehicle_same_lap": "Carros (sem cores por categoria)",
             "vehicle_text": "Texto dos carros",
             "vehicle_text_player": "Texto do jogador",
             "status_ready": "Status pronto",
@@ -786,7 +797,7 @@ class MapEditor(QDialog):
                 )
                 .get(
                     key,
-                    "#FFFFFF",
+                    MAP_COLOR_DEFAULTS.get(key, "#FFFFFF"),
                 )
             )
             button.clicked.connect(
@@ -838,13 +849,14 @@ class MapEditor(QDialog):
             "P2E": "LMP2 ELMS (P2E)",
             "HYPERCAR": "Hypercar",
             "LMGT3": "LMGT3",
+            "LMGT4": "LMGT4",
             "LMP2": "LMP2",
             "LMP3": "LMP3",
             "GTE": "GTE",
         }
         class_colors = self.config.setdefault("class_colors", {})
         for category, label in class_labels.items():
-            default_color = {"IC": "#5A5B5D", "P2E": "#1B9AAA", "LMP2": "#1265A8"}.get(category, "#FFFFFF")
+            default_color = MAP_CLASS_COLOR_DEFAULTS.get(category, "#FFFFFF")
             button = QPushButton(
                 str(class_colors.get(category, default_color))
             )
@@ -860,7 +872,7 @@ class MapEditor(QDialog):
         marker_form = QFormLayout(marker_group)
         same_marker = QCheckBox("Usar o mesmo emblema em todas as categorias")
         same_marker.setChecked(
-            bool(self.config.get("same_class_leader_marker", True))
+            config_bool(self.config.get("same_class_leader_marker", True), True)
         )
         same_marker.toggled.connect(self._set_same_class_marker)
         marker_form.addRow(same_marker)
@@ -945,7 +957,7 @@ class MapEditor(QDialog):
             )
             .get(
                 key,
-                "#FFFFFF",
+                MAP_COLOR_DEFAULTS.get(key, "#FFFFFF"),
             )
         )
         selected = QColorDialog.getColor(
@@ -970,7 +982,7 @@ class MapEditor(QDialog):
         category: str,
     ) -> None:
         class_colors = self.config.setdefault("class_colors", {})
-        current = QColor(class_colors.get(category, "#FFFFFF"))
+        current = QColor(class_colors.get(category, MAP_CLASS_COLOR_DEFAULTS.get(category, "#FFFFFF")))
         selected = QColorDialog.getColor(current, self)
         if not selected.isValid():
             return

@@ -14,12 +14,21 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from .url_page import index_html
+from src.widget.base.config_defaults import config_bool
 
 try:
     from zeroconf import ServiceInfo, Zeroconf
 except ImportError:  # Permite executar o código-fonte sem a dependência opcional.
     ServiceInfo = None
     Zeroconf = None
+
+
+def _safe_int(value: Any, default: int) -> int:
+    """int() defensivo: texto manual na config nao derruba o servidor."""
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return default
 
 
 class _Server(ThreadingHTTPServer):
@@ -56,7 +65,7 @@ class UrlServerWidget(QWidget):
         self.start_server()
 
     def hide(self) -> None:
-        if not bool(self.config.get("enabled", False)): self.stop_server()
+        if not config_bool(self.config.get("enabled", False), False): self.stop_server()
 
     def isVisible(self) -> bool:
         return self._server is not None
@@ -67,11 +76,11 @@ class UrlServerWidget(QWidget):
     def update_config(self, config: dict[str, Any]) -> None:
         old = (self.config.get("bind_host"), self.config.get("port")) if self.config else None
         self.config = config
-        fps = max(1, min(30, int(config.get("fps", 10))))
+        fps = max(1, min(30, _safe_int(config.get("fps", 10), 10)))
         interval = max(33, round(1000 / fps))
         new = (config.get("bind_host"), config.get("port"))
         if self._server is not None and old != new: self.stop_server()
-        if bool(config.get("enabled", False)):
+        if config_bool(config.get("enabled", False), False):
             self._timer.start(interval)
             self.start_server()
             # Ao religar o servidor, restaura o estado solicitado pelo
@@ -111,7 +120,7 @@ class UrlServerWidget(QWidget):
 
     def set_output_active(self, active: bool) -> None:
         self._output_requested = bool(active)
-        active = self._output_requested and bool(self.config.get("enabled", False))
+        active = self._output_requested and config_bool(self.config.get("enabled", False), False)
         if active == self.output_active: return
         self.output_active = active
         self.capture_frames()
@@ -126,6 +135,13 @@ class UrlServerWidget(QWidget):
             image = QImage(widget.size(), QImage.Format.Format_ARGB32_Premultiplied)
             image.fill(QColor(0, 0, 0, 0))
             if self.output_active:
+                # Fonte oculta (so rede) nao ativa o layout sozinha:
+                # widgets de rotulos (clima) pintariam textos/geometria
+                # velhos. Ativar antes de fotografar mantem o frame
+                # igual ao widget local, inclusive no modo editar.
+                layout = widget.layout()
+                if layout is not None:
+                    layout.activate()
                 painter = QPainter(image)
                 widget.render(painter, QPoint()); painter.end()
             data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG")
@@ -133,8 +149,8 @@ class UrlServerWidget(QWidget):
         with self._lock: self.frames.update(rendered)
 
     def start_server(self) -> None:
-        if self._server is not None or not bool(self.config.get("enabled", False)): return
-        host = str(self.config.get("bind_host", "0.0.0.0")); port = int(self.config.get("port", 8765)); owner = self
+        if self._server is not None or not config_bool(self.config.get("enabled", False), False): return
+        host = str(self.config.get("bind_host", "0.0.0.0")); port = _safe_int(self.config.get("port", 8765), 8765); owner = self
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 path = unquote(urlparse(self.path).path)
@@ -216,15 +232,36 @@ class UrlServerWidget(QWidget):
     def closeEvent(self, event) -> None: self.stop_server(); event.accept()
 
     def _index_html(self) -> str:
-        return index_html(self.sources, self.config)
+        from src.i18n import tr
+
+        return index_html(
+            self.sources,
+            self.config,
+            {
+                "empty": tr("Nenhum widget foi publicado ainda."),
+                "sharing": tr("Compartilhamento"),
+                "shared": tr("Widgets compartilhados"),
+                "hint": tr(
+                    "Abra um dos links abaixo neste dispositivo ou use-o "
+                    "como fonte de navegador no OBS."
+                ),
+            },
+        )
 
     def _widget_html(self, widget_id: str) -> str:
-        if widget_id not in self.sources: return '<!doctype html><meta charset="utf-8"><body>Widget não publicado</body>'
-        safe=html.escape(widget_id, quote=True); fps=max(1,min(30,int(self.config.get("fps",10)))); delay=round(1000/fps)
+        if widget_id not in self.sources:
+            from src.i18n import tr
+
+            return (
+                '<!doctype html><meta charset="utf-8"><body>'
+                + html.escape(tr("Widget não publicado"))
+                + '</body>'
+            )
+        safe=html.escape(widget_id, quote=True); fps=max(1,min(30,_safe_int(self.config.get("fps",10), 10))); delay=round(1000/fps)
         return f'''<!doctype html><html><head><meta charset="utf-8"><style>html,body{{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}}img{{display:block;width:100%;height:100%;object-fit:contain}}</style></head><body><img id="w"><script>const i=document.getElementById('w');function tick(){{i.src='/frame/{safe}.png?t='+Date.now()}}tick();setInterval(tick,{delay});</script></body></html>'''
 
     def local_addresses(self) -> list[str]:
-        port = int(self.config.get("port", 8765))
+        port = _safe_int(self.config.get("port", 8765), 8765)
         addresses = self._network_ipv4_addresses()
         values = [f"http://{address}:{port}" for address in addresses]
         values.append(f"http://127.0.0.1:{port}")

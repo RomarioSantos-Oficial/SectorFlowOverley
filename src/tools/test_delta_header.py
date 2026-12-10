@@ -19,6 +19,7 @@ _models = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = _models
 _spec.loader.exec_module(_models)
 DeltaViewData = _models.DeltaViewData
+header_font_sizes = _models.header_font_sizes
 format_day_time = _models.format_day_time
 format_temperature_c = _models.format_temperature_c
 
@@ -63,6 +64,29 @@ class HeaderDefaultsTests(unittest.TestCase):
         for key in ("session_time", "session_type", "track_state",
                     "split", "penalties"):
             self.assertIn(key, defaults["elements"])
+
+
+class HeaderTypographyTests(unittest.TestCase):
+    def test_values_larger_than_labels(self) -> None:
+        label, value = header_font_sizes({})
+        self.assertEqual((label, value), (10.0, 21.0))
+        self.assertGreater(value, label)
+
+    def test_old_config_value_never_smaller_than_label(self) -> None:
+        label, value = header_font_sizes(
+            {"header_label_size": 14, "header_value_size": 12}
+        )
+        self.assertGreaterEqual(value, label * 1.5)
+
+    def test_session_number_is_game_session(self) -> None:
+        # "PRACTICE 1": mSession=1 do LMU (1-4 practice, 5-8 quali,
+        # 10-13 race). O número identifica a sessão do fim de semana,
+        # não é duplicação de formatação.
+        widget = (ROOT / "src/widget/delta/delta_widget.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('1: "Practice 1"', widget)
+        self.assertIn('5: "Qualifying 1"', widget)
 
 
 if __name__ == "__main__":

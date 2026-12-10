@@ -56,6 +56,7 @@ from src.widget.url.url_editor import UrlEditor
 from src.widget.radar.radar_editor import RadarEditor
 from src.laps.archive import LapRecorder
 from src.ui.lap_archive_page import LapArchivePage
+from src.widget.base.config_defaults import config_bool
 
 
 class MainMenuWindow(QMainWindow):
@@ -358,6 +359,8 @@ class MainMenuWindow(QMainWindow):
         layout = FlowLayout(box, spacing=8)
         layout.addWidget(QLabel("Perfil:"))
         self.profile_combo = QComboBox()
+        # Nomes de perfil do usuário não são traduzidos item a item.
+        self.profile_combo.setProperty("_sf_i18n_skip", True)
         self._reload_profiles()
         self.profile_combo.currentIndexChanged.connect(self._switch_profile)
         layout.addWidget(self.profile_combo)
@@ -405,6 +408,8 @@ class MainMenuWindow(QMainWindow):
         layout.addWidget(self.fps_combo)
         layout.addWidget(QLabel("Idioma:"))
         self.language_combo = QComboBox()
+        # Nomes de idioma ficam sempre no próprio idioma.
+        self.language_combo.setProperty("_sf_i18n_skip", True)
         for code, label in LANGUAGES.items():
             self.language_combo.addItem(label, code)
         current = self.language_combo.findData(app_language())
@@ -614,7 +619,7 @@ class MainMenuWindow(QMainWindow):
         configs = self.overlay_manager.config_data.get("widgets", {})
         for widget_id, row in self.rows.items():
             row.set_enabled_state(
-                bool(configs.get(widget_id, {}).get("enabled", False))
+                config_bool(configs.get(widget_id, {}).get("enabled", False), False)
             )
 
     def _build_widget_grid(self) -> QWidget:
@@ -643,7 +648,7 @@ class MainMenuWindow(QMainWindow):
                 header = QLabel(tr(definition.category).upper())
                 header.setObjectName("categoryHeader")
                 self._category_headers[definition.category] = header
-            enabled = bool(configs.get(definition.widget_id, {}).get("enabled", False))
+            enabled = config_bool(configs.get(definition.widget_id, {}).get("enabled", False), False)
             row = MenuRow(
                 definition.widget_id,
                 definition.title,
@@ -1095,7 +1100,7 @@ class MainMenuWindow(QMainWindow):
             widgets = self.overlay_manager.config_data.get("widgets", {})
             config = widgets.get(widget_id, {}) if isinstance(widgets, dict) else {}
             enabled = (
-                bool(config.get("enabled", False))
+                config_bool(config.get("enabled", False), False)
                 if isinstance(config, dict)
                 else False
             )

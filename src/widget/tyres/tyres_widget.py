@@ -51,12 +51,13 @@ from .tyres_models import (
     TyreWheelViewData,
     TyresViewData,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 def tyres_panel_margin(config: dict[str, Any], scale: float) -> int:
     return max(
         0,
-        round(float(config.get("panel_margin", 6.0)) * float(scale)),
+        round(float(config.get("panel_margin", 4.0)) * float(scale)),
     )
 
 
@@ -65,7 +66,7 @@ def tyres_wear_font_size(
     base_font: int,
     scale: float,
 ) -> int:
-    wear_scale = max(0.50, float(config.get("wear_font_scale", 0.95)))
+    wear_scale = max(0.50, float(config.get("wear_font_scale", 1.265)))
     return max(8, round(base_font * wear_scale))
 
 
@@ -76,7 +77,7 @@ def tyres_main_frame_style(
     border_width: int,
     border: str,
 ) -> str:
-    if not bool(config.get("show_background", True)):
+    if not config_bool(config.get("show_background", True), True):
         return "background: transparent; border: none;"
     return (
         f"background-color: {background}; "
@@ -362,53 +363,41 @@ class WheelGroup(QWidget):
         config: dict[str, Any],
     ) -> None:
         self.position_label.setVisible(
-            bool(
-                config.get(
+            config_bool(config.get(
                     "show_position_labels",
                     True,
-                )
-            )
+                ), True)
         )
         self.surface_label.setVisible(
-            bool(
-                config.get(
+            config_bool(config.get(
                     "show_surface_temperatures",
                     True,
-                )
-            )
+                ), True)
         )
         self.pressure_label.setVisible(
-            bool(
-                config.get(
+            config_bool(config.get(
                     "show_pressure",
                     True,
-                )
-            )
+                ), True)
         )
         self.carcass_label.setVisible(
-            bool(
-                config.get(
+            config_bool(config.get(
                     "show_carcass_temperature",
                     False,
-                )
-            )
+                ), False)
         )
         self.optimal_label.setVisible(
-            bool(
-                config.get(
+            config_bool(config.get(
                     "show_optimal_temperature",
                     False,
-                )
-            )
+                ), False)
         )
         self.advanced_label.setVisible(
             any(
-                bool(
-                    config.get(
+                config_bool(config.get(
                         key,
                         False,
-                    )
-                )
+                    ), False)
                 for key in (
                     "show_tire_load",
                     "show_grip_fraction",
@@ -419,12 +408,10 @@ class WheelGroup(QWidget):
             )
         )
         self.brake_pressure_label.setVisible(
-            bool(
-                config.get(
+            config_bool(config.get(
                     "show_brake_pressure",
                     False,
-                )
-            )
+                ), False)
         )
 
     def apply_scale(
@@ -580,7 +567,7 @@ class WheelGroup(QWidget):
         # sem uma pilula escura atras. Com fundo ligado, sem pilula.
         wear_pill = (
             ""
-            if bool(config.get("show_background", True))
+            if config_bool(config.get("show_background", True), True)
             else (
                 "background-color: rgba(0, 0, 0, 0.62);"
                 f" border-radius: {max(3, round(5 * self.scale))}px;"
@@ -928,12 +915,10 @@ class TyresWidget(QWidget):
             )
         )
         self.compound_label.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_compound",
-                    True,
-                )
-            )
+                    False,
+                ), False)
         )
 
         for group in self.wheel_groups:
@@ -1148,7 +1133,7 @@ class TyresWidget(QWidget):
         )
         panel_margin_base = max(
             0.0,
-            float(self.config.get("panel_margin", 6.0)),
+            float(self.config.get("panel_margin", 4.0)),
         )
         fit_denominator = (
             2.0 * (tyre_base_width + brake_base_width + 2.0)
@@ -1326,12 +1311,12 @@ class TyresWidget(QWidget):
         )
         group_background = (
             panel
-            if bool(self.config.get("show_background", True))
+            if config_bool(self.config.get("show_background", True), True)
             else "transparent"
         )
         group_border = (
             panel_border
-            if bool(self.config.get("show_background", True))
+            if config_bool(self.config.get("show_background", True), True)
             else "transparent"
         )
 
@@ -1346,7 +1331,7 @@ class TyresWidget(QWidget):
         # desligado, para o texto nao sumir sobre o jogo claro.
         compound_pill = (
             ""
-            if bool(self.config.get("show_background", True))
+            if config_bool(self.config.get("show_background", True), True)
             else (
                 "background-color: rgba(0, 0, 0, 0.62);"
                 f" border-radius: {card_radius}px;"

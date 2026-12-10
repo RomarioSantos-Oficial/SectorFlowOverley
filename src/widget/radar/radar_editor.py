@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import config_bool
 
 
 class RadarEditor(QDialog):
@@ -33,9 +34,10 @@ class RadarEditor(QDialog):
             ("auto_hide_when_clear", "Ocultar sem carros próximos", True),
             ("show_background", "Mostrar fundo (legibilidade)", False),
             ("show_marks", "Mostrar círculos de distância", True),
+            ("use_class_colors", "Cores de classe (como no Standings)", True),
         ):
             box = QCheckBox()
-            box.setChecked(bool(self.config.get(key, default)))
+            box.setChecked(config_bool(self.config.get(key, default), default))
             box.toggled.connect(lambda value, current=key: self._set(current, value))
             display_form.addRow(label, box)
         display_page.addWidget(display)
@@ -44,17 +46,19 @@ class RadarEditor(QDialog):
         range_page = add_editor_tab(tabs, "Distâncias e dimensões")
         dimensions = QGroupBox("Alcance e dimensões dos veículos")
         form = QFormLayout(dimensions)
-        for key, label, low, high, step in (
-            ("radar_radius_m", "Alcance lateral (m)", 5, 40, 1),
-            ("vehicle_width_m", "Largura do carro (m)", 1, 4, 0.1),
-            ("vehicle_length_m", "Comprimento do carro (m)", 3, 8, 0.1),
-            ("nearby_side_distance_m", "Aviso de proximidade (m)", 2, 8, 0.1),
-            ("critical_side_distance_m", "Aviso crítico (m)", 1, 5, 0.1),
+        for key, label, low, high, step, default in (
+            ("radar_radius_m", "Alcance lateral (m)", 5, 40, 1, 15),
+            ("vehicle_width_m", "Largura do carro (m)", 1, 4, 0.1, 2),
+            ("vehicle_length_m", "Comprimento do carro (m)", 3, 8, 0.1, 5),
+            ("nearby_side_distance_m", "Aviso de proximidade (m)", 2, 8, 0.1, 4),
+            ("critical_side_distance_m", "Aviso crítico (m)", 1, 5, 0.1, 2.2),
         ):
             spin = QDoubleSpinBox()
             spin.setRange(low, high)
             spin.setSingleStep(step)
-            spin.setValue(float(self.config.get(key, low)))
+            # Default de fabrica, nao o minimo da faixa: sem a chave o
+            # editor mostrava o minimo e o primeiro toque gravava ele.
+            spin.setValue(float(self.config.get(key, default)))
             spin.valueChanged.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, spin)
         range_page.addWidget(dimensions)

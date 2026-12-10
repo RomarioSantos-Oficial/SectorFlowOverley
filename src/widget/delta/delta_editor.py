@@ -659,7 +659,7 @@ class DeltaEditor(QDialog):
         header_value_size = QSpinBox()
         header_value_size.setRange(8, 42)
         header_value_size.setSuffix(" px")
-        header_value_size.setValue(int(self.config.get("header_value_size", 19)))
+        header_value_size.setValue(int(self.config.get("header_value_size", 21)))
         header_value_size.valueChanged.connect(
             lambda value: self._set_root("header_value_size", value)
         )

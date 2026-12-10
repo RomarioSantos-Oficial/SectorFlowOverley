@@ -29,9 +29,8 @@
   "show_overall_leader_marker": true,
   "show_class_leader_markers": true,
   "smooth_vehicle_motion": true,
-  "map_fps": 30,
-  "use_track_distance_positions": true,
-  "show_lap_difference_outline": true,
+  "show_pit_exit_blue_number": true,
+  "pit_exit_blue_laps": 2,
   "show_only_same_class": false,
   "maximum_visible_lap_difference": 99,
   "flip_vertical": true,
@@ -87,23 +86,18 @@
     "sector_line": "#FFD21F",
     "vehicle_player": "#FFD21F",
     "vehicle_player_marker": "#FFD21F",
-    "vehicle_leader": "#E040FB",
     "leader_marker_overall": "#F5C451",
-    "vehicle_in_pit": "#E8E8E8",
     "vehicle_yellow": "#FFD21F",
     "vehicle_same_lap": "#2196F3",
-    "vehicle_laps_ahead": "#8B4DFF",
-    "vehicle_laps_behind": "#455A64",
-    "vehicle_outline": "#050505",
     "vehicle_outline_player": "#FFFFFF",
-    "vehicle_outline_laps_ahead": "#8B4DFF",
-    "vehicle_outline_laps_behind": "#757575",
     "vehicle_text": "#FFFFFF",
     "vehicle_text_player": "#FFFFFF",
     "status_ready": "#00FF88",
     "status_recording": "#FFD21F",
-    "edit_border": "#FFD21F"
+    "edit_border": "#FFD21F",
+    "vehicle_blue": "#1E88E5"
   },
+  "use_track_distance_positions": true,
   "class_leader_marker_text": "",
   "class_leader_marker_image": "",
   "same_class_leader_marker": true,
@@ -112,6 +106,7 @@
     "LMP2": "",
     "LMP3": "",
     "LMGT3": "",
+    "LMGT4": "",
     "GTE": "",
     "IC": "",
     "P2E": ""
@@ -121,8 +116,10 @@
     "LMP2": "",
     "LMP3": "",
     "LMGT3": "",
+    "LMGT4": "",
     "GTE": "",
     "IC": "",
     "P2E": ""
-  }
+  },
+  "map_fps": 30
 }

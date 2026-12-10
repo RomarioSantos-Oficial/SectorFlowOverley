@@ -9,12 +9,12 @@
     "width": 0.3,
     "height": 0.19
   },
-  "opacity": 1.0,
+  "opacity": 1,
   "always_on_top": true,
   "click_through": true,
   "snap_to_edges": true,
   "average_laps": 5,
-  "reserve_laps": 1.0,
+  "reserve_laps": 1,
   "show_energy": true,
   "font_name": "Segoe UI",
   "colors": {

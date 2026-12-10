@@ -62,6 +62,7 @@ from .weather_models import (
 from .weather_predictor import (
     WeatherTrendPredictor,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 PROJECT_ROOT = Path(
@@ -483,24 +484,18 @@ class WeatherWidget(QWidget):
                 )
             )
         )
-        show_track = bool(
-            self.config.get("show_track_temperature", True)
-        )
-        show_air = bool(
-            self.config.get("show_air_temperature", True)
-        )
+        show_track = config_bool(self.config.get("show_track_temperature", True), True)
+        show_air = config_bool(self.config.get("show_air_temperature", True), True)
         self.track_icon.setVisible(show_track)
         self.track_temp.setVisible(show_track)
         self.weather_icon.setVisible(show_air)
         self.air_temp.setVisible(show_air)
         self.current_panel.setVisible(show_track or show_air)
         self.forecast_panel.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_forecast",
                     True,
-                )
-            )
+                ), True)
         )
         self._schedule_metrics()
         self.update()
@@ -727,12 +722,10 @@ class WeatherWidget(QWidget):
         )
 
         show_wet = (
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_wet_status",
                     True,
-                )
-            )
+                ), True)
             and (
                 sample.rain >= rain_threshold
                 or sample.wetness >= wet_threshold
@@ -741,12 +734,12 @@ class WeatherWidget(QWidget):
 
         show_rain_metric = (
             show_wet
-            and bool(self.config.get("show_rain_indicator", True))
+            and config_bool(self.config.get("show_rain_indicator", True), True)
             and sample.rain >= rain_threshold
         )
         show_wet_metric = (
             show_wet
-            and bool(self.config.get("show_wet_indicator", True))
+            and config_bool(self.config.get("show_wet_indicator", True), True)
             and sample.wetness >= wet_threshold
         )
         self.rain_metric_value.setText(f"{rain_pct}%")
@@ -772,18 +765,14 @@ class WeatherWidget(QWidget):
             show_rain_metric or show_wet_metric
         )
 
-        show_forecast_rain = bool(
-            self.config.get(
+        show_forecast_rain = config_bool(self.config.get(
                 "show_forecast_rain",
                 False,
-            )
-        )
-        show_forecast = bool(
-            self.config.get(
+            ), False)
+        show_forecast = config_bool(self.config.get(
                 "show_forecast",
                 True,
-            )
-        )
+            ), True)
         self.forecast_panel.setVisible(
             show_forecast and bool(forecasts)
         )

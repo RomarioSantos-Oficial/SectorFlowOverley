@@ -56,6 +56,7 @@ from .battery_models import (
 from .battery_tracker import (
     BatteryLapTracker,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 class BatteryGauge(QWidget):
@@ -850,68 +851,52 @@ class BatteryWidget(QWidget):
             )
         )
         self.comparison_bar.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_comparison_bar",
                     True,
-                )
-            )
+                ), True)
         )
         self.this_card.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_current_lap_use",
                     True,
-                )
-            )
+                ), True)
         )
         self.last_card.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_last_lap_use",
                     True,
-                )
-            )
+                ), True)
         )
         self.delta_card.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_delta_vs_last",
                     True,
-                )
-            )
+                ), True)
         )
         self.drain_card.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_drain",
                     True,
-                )
-            )
+                ), True)
         )
         self.regen_card.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_regen",
                     True,
-                )
-            )
+                ), True)
         )
         self.projected_card.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_projected_use",
                     True,
-                )
-            )
+                ), True)
         )
         self.laps_card.setVisible(
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_laps_remaining",
                     True,
-                )
-            )
+                ), True)
         )
         detail_options = (
             (
@@ -942,7 +927,7 @@ class BatteryWidget(QWidget):
         )
         for card, option, default in detail_options:
             card.setVisible(
-                bool(self.config.get(option, default))
+                config_bool(self.config.get(option, default), default)
             )
 
         optional_widgets = (
@@ -1058,12 +1043,10 @@ class BatteryWidget(QWidget):
             )
         )
 
-        hide_unsupported = bool(
-            self.config.get(
+        hide_unsupported = config_bool(self.config.get(
                 "hide_when_unavailable",
                 True,
-            )
-        )
+            ), True)
 
         if (
             hide_unsupported
@@ -1073,12 +1056,10 @@ class BatteryWidget(QWidget):
             self.hide()
         elif (
             self.view_data.available
-            and bool(
-                self.config.get(
+            and config_bool(self.config.get(
                     "enabled",
                     True,
-                )
-            )
+                ), True)
         ):
             self.show()
 

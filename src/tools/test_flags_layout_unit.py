@@ -81,14 +81,20 @@ class FlagsLayoutUnitTests(unittest.TestCase):
             (0.01, 0.01),
         )
 
-    def test_only_yellow_radar_hides_the_nearest_car_order_number(self) -> None:
-        self.assertFalse(RadarWidget._show_radar_order_badge(1, False, False))
-        self.assertTrue(RadarWidget._show_radar_order_badge(2, False, False))
-        self.assertTrue(RadarWidget._show_radar_order_badge(1, True, False))
-        self.assertTrue(RadarWidget._show_radar_order_badge(1, False, True))
+    def test_no_order_number_badge_over_flag_cars(self) -> None:
+        # Pedido da Joana: nenhum número sobre o carro no radar das
+        # flags; identificação é pelo anel de destaque e pelo cartão.
+        self.assertFalse(hasattr(RadarWidget, "_show_radar_order_badge"))
+        self.assertFalse(hasattr(RadarWidget, "_draw_order_badge"))
 
     def test_yellow_reopens_after_isolated_host_hid_window(self) -> None:
-        widget = FlagsWidget("flags", self._config())
+        # Contrato de produção: o host habilita o widget e marca a
+        # sessão ativa; sem isso ele não pode reabrir (ver teste de
+        # sessão inativa abaixo).
+        config = self._config()
+        config["enabled"] = True
+        widget = FlagsWidget("flags", config)
+        widget.set_session_active(True)
         widget.show()
         widget.widget_visivel = True
         widget.hide()
@@ -219,7 +225,10 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         widget.close()
 
     def test_inactive_session_clears_stale_flag_and_prevents_reopen(self) -> None:
-        widget = FlagsWidget("flags", self._config())
+        config = self._config()
+        config["enabled"] = True
+        widget = FlagsWidget("flags", config)
+        widget.set_session_active(True)
         session = SessionData(
             connected=True,
             session=10,

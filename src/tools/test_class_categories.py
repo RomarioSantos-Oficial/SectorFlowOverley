@@ -31,6 +31,7 @@ _classes = _load("widget_classes", "src/widget/base/classes.py")
 canonical_class = _classes.canonical_class
 class_key_for = _classes.class_key_for
 class_display_name = _classes.class_display_name
+driver_class_text = _classes.driver_class_text
 
 
 class InnovativeTests(unittest.TestCase):
@@ -130,6 +131,247 @@ class CatalogTests(unittest.TestCase):
             config = json.loads((ROOT / relative).read_text(encoding="utf-8"))
             self.assertIn("IC", config["class_colors"], relative)
             self.assertIn("P2E", config["class_colors"], relative)
+
+
+class CamaroVariationsMapTests(unittest.TestCase):
+    """Todos os Camaro sao IC tambem no mapa (relato da Joana).
+
+    Nos prints todos os carros eram Camaro IC e mesmo assim as
+    bolinhas saiam de cores diferentes: com campos diferentes
+    preenchidos por carro, o texto concatenado caia fora das regras
+    ("IC Hendrick...", "Chevrolet ZL1") e virava cor padrao.
+    """
+
+    CAMARO_TEXTS = (
+        "Innovative Chevrolet Camaro ZL1",
+        "Garage 56 Hendrick Motorsport",
+        "Garage56",
+        "IC Hendrick Motorsport",
+        "INV Hendrick Motorsport",
+        "IC Chevrolet",
+        "Chevrolet Camaro",
+        "Chevrolet ZL1",
+        "Camaro ZL1",
+        "ZL1",
+        "NASCAR Cup Series",
+        "UNKNOWN Hendrick Motorsport 2023 #24",
+        "UNKNOWN Hendrick Motorsport 2023 #24:GRG",
+        "WEC 2023, Innovative, Chevrolet Camaro ZL1",
+    )
+
+    def test_every_camaro_variation_is_ic_with_ic_color(self) -> None:
+        for value in self.CAMARO_TEXTS:
+            with self.subTest(value=value):
+                self.assertEqual(
+                    canonical_class(value, {}),
+                    ("IC", "Innovative", "#5A5B5D"),
+                )
+
+    def test_map_marker_same_ic_color_for_every_camaro_state(self) -> None:
+        sys.path.insert(0, str(ROOT))
+        from src.widget.map.map_motion import marker_colors
+
+        for value in self.CAMARO_TEXTS:
+            for state in (
+                {},
+                {"is_player": True},
+            ):
+                with self.subTest(value=value, state=state):
+                    colors = marker_colors(value, {}, **state)
+                    self.assertEqual(colors.fill, "#5A5B5D")
+                    self.assertEqual(colors.outline, "#5A5B5D")
+
+    def test_map_and_standings_classify_same_car_the_same(self) -> None:
+        from types import SimpleNamespace
+
+        cars = [
+            # (classe, equipe, veiculo, arquivo, catalogo, esperado)
+            ("Innovative", "Hendrick Motorsport", "Chevrolet Camaro ZL1", "", "", "IC"),
+            ("Garage 56", "Hendrick Motorsport", "", "", "", "IC"),
+            ("IC", "Hendrick Motorsport", "", "", "", "IC"),
+            ("UNKNOWN", "", "Chevrolet ZL1", "", "", "IC"),
+            ("UNKNOWN", "", "", "hendrickmotorsport202324grg.veh",
+             "WEC 2023, Innovative, Chevrolet Camaro ZL1", "IC"),
+            ("LMP2_ELMS", "United Autosports", "Oreca 07", "", "", "P2E"),
+            ("LMP2", "United Autosports", "Oreca 07", "", "", "LMP2"),
+            ("Hypercar", "Toyota Gazoo Racing", "GR010", "", "", "HYPERCAR"),
+            ("LMGT3", "Manthey", "Porsche 911 GT3 R", "", "", "LMGT3"),
+        ]
+        for cls, team, vehicle, filename, catalog, expected in cars:
+            driver = SimpleNamespace(
+                vehicle_class=cls,
+                team_name=team,
+                vehicle_name=vehicle,
+                vehicle_filename=filename,
+            )
+            with self.subTest(vehicle=vehicle, cls=cls):
+                # Mapa: sem catalogo. Standings: com catalogo.
+                self.assertEqual(
+                    class_key_for(driver_class_text(driver)), expected
+                )
+                self.assertEqual(
+                    class_key_for(driver_class_text(driver, catalog)),
+                    expected,
+                )
+
+
+class AllCategoriesMapTests(unittest.TestCase):
+    """Auditoria de TODAS as categorias na questao do mapa.
+
+    Para cada categoria conhecida: variacoes reais de classe/nome/
+    arquivo classificam certo, a cor da bolinha e a mesma do
+    standings e nao muda com o estado do carro (pit, lider,
+    diferenca de volta, bandeira), exceto as regras da Joana
+    (bolinha amarela do causador, numero azul saindo do box).
+    """
+
+    # sigla -> (nome exibido, cor, textos reais da sessao/catalogo)
+    CATEGORIES = {
+        "HYPERCAR": ("HYPERCAR", "#D81736", (
+            "Hypercar", "HYPERCAR", "LMH", "LMDh", "Hyper Car",
+            "WEC 2025, Hypercar, Ferrari 499P",
+            "Hypercar Toyota GR010 toyotagr010.veh",
+        )),
+        "P2E": ("P2E", "#1B9AAA", (
+            "LMP2_ELMS", "LMP2 ELMS", "ELMS LMP2", "P2E",
+            "ELMS 2025, LMP2_ELMS, Oreca 07",
+        )),
+        "LMP2": ("LMP2", "#1265A8", (
+            "LMP2", "LMP2+", "WEC 2025, LMP2, Oreca 07",
+            "LMP2 Oreca 07 oreca07.veh",
+        )),
+        "LMP3": ("LMP3", "#8548F6", (
+            "LMP3", "ELMS 2025, LMP3, Ligier JS P325",
+            "LMP3 Duqueine D09 P3",
+        )),
+        "GTE": ("GTE", "#F58220", (
+            "GTE", "LMGTE", "GTE Pro", "GTE Am",
+            "WEC 2023, GTE, Porsche 911 RSR-19",
+        )),
+        "LMGT3": ("LMGT3", "#058B12", (
+            "LMGT3", "GT3", "WEC 2025, GT3, BMW M4 LMGT3",
+            "ELMS 2025, GT3, Ferrari 296 LMGT3",
+        )),
+        "LMGT4": ("LMGT4", "#D98200", (
+            "LMGT4", "GT4", "GT4 McLaren 720S G Challenge",
+        )),
+        "IC": ("Innovative", "#5A5B5D", (
+            "Innovative", "Garage 56", "IC", "INV",
+            "UNKNOWN Hendrick Motorsport 2023 #24",
+            "hendrickmotorsport202324grg.veh",
+        )),
+    }
+
+    def test_every_category_variation_classifies_with_standings_color(self):
+        for key, (display, color, texts) in self.CATEGORIES.items():
+            for value in texts:
+                with self.subTest(category=key, value=value):
+                    self.assertEqual(
+                        canonical_class(value, {}), (key, display, color)
+                    )
+
+    def test_marker_color_uniform_in_every_state(self):
+        sys.path.insert(0, str(ROOT))
+        from src.widget.map.map_motion import marker_colors
+
+        states = (
+            {}, {"is_player": True},
+        )
+        for _key, (_display, color, texts) in self.CATEGORIES.items():
+            for value in texts:
+                for state in states:
+                    with self.subTest(value=value, state=state):
+                        marker = marker_colors(value, {}, **state)
+                        self.assertEqual(marker.fill, color)
+                        self.assertEqual(marker.outline, color)
+                        self.assertIsNone(marker.number_color)
+        # Regras da Joana: causador amarelo, numero azul do box.
+        yellow = marker_colors("Hypercar", {}, yellow_causer=True)
+        self.assertEqual(yellow.fill, "#FFD21F")
+        blue = marker_colors("LMGT3", {}, pit_exit_blue=True)
+        self.assertEqual(blue.fill, "#058B12")
+        self.assertEqual(blue.number_color, "#1E88E5")
+
+    def test_elms_and_wec_lmp2_in_same_grid_stay_separate(self):
+        grid = [
+            "ELMS 2025, LMP2_ELMS, Oreca 07",
+            "WEC 2025, LMP2, Oreca 07",
+            "ELMS 2025, GT3, Ferrari 296 LMGT3",
+            "ELMS 2025, LMP3, Ligier JS P325",
+        ]
+        self.assertEqual(
+            [class_key_for(text) for text in grid],
+            ["P2E", "LMP2", "LMGT3", "LMP3"],
+        )
+
+    def test_unknown_and_missing_class_share_default_color(self):
+        for value in ("", "UNKNOWN", "Pace Car", "Categoria Nova"):
+            with self.subTest(value=value):
+                self.assertEqual(canonical_class(value, {})[2], "#1D5C91")
+
+    def test_whole_vehicle_catalog_classifies_by_its_category(self):
+        catalog = json.loads(
+            (ROOT / "data/vehicle_catalog/lmu_vehicles.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        expected = {
+            "Hypercar": "HYPERCAR", "LMP2": "LMP2",
+            "LMP2_ELMS": "P2E", "LMP3": "LMP3", "GTE": "GTE",
+            "GT3": "LMGT3", "Innovative": "IC",
+        }
+        seen = set()
+        for item in catalog.values():
+            model = str(item.get("model", ""))
+            parts = [part.strip() for part in model.split(",")]
+            if len(parts) < 2:
+                continue  # Pace Car: sem categoria, cor padrao
+            raw = parts[1]
+            seen.add(raw)
+            with self.subTest(model=model):
+                self.assertEqual(class_key_for(model), expected[raw])
+        self.assertEqual(seen, set(expected))
+
+    def test_map_and_standings_default_colors_identical(self):
+        def colors(relative):
+            config = json.loads((ROOT / relative).read_text(encoding="utf-8"))
+            return {
+                key: value.casefold()
+                for key, value in config["class_colors"].items()
+            }
+
+        standings = colors("src/config/standings_defaults.json")
+        self.assertEqual(colors("src/config/map_defaults.json"), standings)
+        self.assertEqual(colors("src/config/relative_defaults.json"), standings)
+        for key, (_display, color, _texts) in self.CATEGORIES.items():
+            self.assertEqual(standings[key], color.casefold(), key)
+
+    def test_map_editor_offers_every_category(self):
+        editor = (ROOT / "src/widget/map/map_editor.py").read_text(
+            encoding="utf-8"
+        )
+        for key in self.CATEGORIES:
+            self.assertIn(f'"{key}":', editor, key)
+        defaults = json.loads(
+            (ROOT / "src/config/map_defaults.json").read_text(encoding="utf-8")
+        )
+        for key in self.CATEGORIES:
+            self.assertIn(key, defaults["class_colors"], key)
+            self.assertIn(key, defaults["class_leader_marker_texts"], key)
+            self.assertIn(key, defaults["class_leader_marker_images"], key)
+
+    def test_number_contrast_on_every_category_color(self):
+        sys.path.insert(0, str(ROOT))
+        from src.widget.base.style import contrast_ratio
+
+        for key, (_display, color, _texts) in self.CATEGORIES.items():
+            best = max(
+                contrast_ratio(candidate, color)
+                for candidate in ("#FFFFFF", "#10151D")
+            )
+            with self.subTest(category=key):
+                # Numero grande e negrito: minimo legivel WCAG AA large.
+                self.assertGreaterEqual(best, 3.0)
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@ from .lap_timer_tracker import (
     LapTimerTracker,
     estimated_total_laps_text,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 def format_lap(seconds: float, decimals: int = 3) -> str:
@@ -78,9 +79,10 @@ class LapTimerWidget(QWidget):
             colors["background"] = "#090D12"
         if str(colors.get("panel", "")).upper() == "#151B26E8":
             colors["panel"] = "#12171D"
-        if float(self.config.get("opacity", 0.98)) == 0.98:
-            self.config["opacity"] = 1.0
-        self.setWindowOpacity(max(0.10, min(1.0, float(config.get("opacity", 0.98)))))
+        # Sem mutar a config: forcar 0.98 -> 1.0 fazia o widget divergir
+        # do valor salvo/editado (a migracao de opacidade antiga ja
+        # acontece no overlay_manager).
+        self.setWindowOpacity(max(0.10, min(1.0, float(config.get("opacity", 1.0)))))
         self.update()
 
     def apply_normalized_geometry(self, screen) -> None:
@@ -107,21 +109,21 @@ class LapTimerWidget(QWidget):
         decimals = int(c.get("decimals", 3))
         rows: list[tuple[str, str, str]] = []
         current = self.tracker.current_lap_time()
-        if c.get("show_current", True):
+        if config_bool(c.get("show_current", True), True):
             rows.append(("VOLTA ATUAL", format_lap(current, decimals), "invalid" if d.current_invalid else "current"))
-        if c.get("show_last", True):
+        if config_bool(c.get("show_last", True), True):
             label = "ULTIMA  INV" if d.last_invalid and d.last_lap_s > 0 else "ULTIMA"
             rows.append((label, format_lap(d.last_lap_s, decimals), "invalid" if d.last_invalid else "text"))
-        if c.get("show_best", True):
+        if config_bool(c.get("show_best", True), True):
             rows.append(("MELHOR", format_lap(d.best_lap_s, decimals), "best"))
-        if c.get("show_predicted", True):
+        if config_bool(c.get("show_predicted", True), True):
             rows.append(("PREVISTA", format_lap(d.predicted_lap_s, decimals), "predicted"))
-        if c.get("show_theoretical", False):
+        if config_bool(c.get("show_theoretical", False), False):
             rows.append(("TEORICA", format_lap(d.theoretical_lap_s, decimals), "theoretical"))
-        if c.get("show_laps", True):
+        if config_bool(c.get("show_laps", True), True):
             total = estimated_total_laps_text(d.estimated_total_laps)
             rows.append(("VOLTAS", f"{d.current_lap} / {total}", "text"))
-        if c.get("show_remaining", False):
+        if config_bool(c.get("show_remaining", False), False):
             value = "--" if d.remaining_laps is None else f"~{d.remaining_laps:.1f}"
             rows.append(("RESTANTES", value, "text"))
         return rows
@@ -132,7 +134,7 @@ class LapTimerWidget(QWidget):
         colors = self.config.get("colors", {})
         tokens = resolve_tokens(self.config)
         outer = QRectF(1, 1, self.width() - 2, self.height() - 2)
-        if self.config.get("background_enabled", True):
+        if config_bool(self.config.get("background_enabled", True), True):
             # Moldura da base com piso de opacidade: fundo ligado legível
             # sobre qualquer fundo do jogo. Desligado = respeitado, e o
             # texto se garante pelo contorno (draw_text_legible).
@@ -157,9 +159,9 @@ class LapTimerWidget(QWidget):
 
         position_parts = []
         d = self.data
-        if self.config.get("show_position", True) and d.position:
+        if config_bool(self.config.get("show_position", True), True) and d.position:
             position_parts.append(f"P {d.position}/{d.field_count}")
-        if self.config.get("show_class_position", True) and d.class_position:
+        if config_bool(self.config.get("show_class_position", True), True) and d.class_position:
             position_parts.append(f"C {d.class_position}/{d.class_count}")
         font.setPixelSize(max(8, int(title_h * 0.40)))
         p.setFont(font)
@@ -182,7 +184,7 @@ class LapTimerWidget(QWidget):
         }
         for label, value, role in rows:
             box = QRectF(area.left(), y, area.width(), row_h)
-            if self.config.get("row_backgrounds", True):
+            if config_bool(self.config.get("row_backgrounds", True), True):
                 current_row = role == "current"
                 row_background = colors.get("panel", "#12171D")
                 row_border = colors.get("panel_border", "#26303A")

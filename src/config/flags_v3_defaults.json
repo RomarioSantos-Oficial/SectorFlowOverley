@@ -9,11 +9,11 @@
     "width": 0.28,
     "height": 0.18
   },
-  "scale": 1.0,
-  "internal_scale": 1.0,
+  "scale": 1,
+  "internal_scale": 1,
   "responsive_min_scale": 0.21,
   "responsive_max_scale": 2.2,
-  "opacity": 1.0,
+  "opacity": 1,
   "always_on_top": true,
   "click_through": true,
   "snap_to_edges": true,
@@ -21,13 +21,13 @@
   "show_blue_flag": true,
   "show_startlights": true,
   "auto_hide_when_clear": true,
-  "duracao_minima_visivel": 1.0,
-  "green_flag_duration_seconds": 3.0,
-  "yellow_lookahead_seconds": 10.0,
-  "yellow_lookbehind_seconds": 2.0,
-  "blue_lookahead_seconds": 10.0,
-  "yellow_max_ahead_m": 900.0,
-  "yellow_max_behind_m": 300.0,
+  "duracao_minima_visivel": 1,
+  "green_flag_duration_seconds": 3,
+  "yellow_lookahead_seconds": 10,
+  "yellow_lookbehind_seconds": 2,
+  "blue_lookahead_seconds": 10,
+  "yellow_max_ahead_m": 900,
+  "yellow_max_behind_m": 300,
   "yellow_hazard_speed_kmh": 15.12,
   "simulation_file": "simulacao_flags.json",
   "preview_mode": "yellow",
@@ -40,5 +40,6 @@
     "blue_light": "#81D4FA",
     "green_bg": "#00AA00",
     "green_fg": "#FFFFFF"
-  }
+  },
+  "show_sector_info": true
 }

@@ -203,6 +203,9 @@ class PlayerData:
     # Controle de tracao atuando agora (mTCActive da telemetria do
     # LMU): a fonte expoe direto, sem precisar derivar de slip/pedal.
     tc_active: bool = False
+    # ABS atuando agora (mABSActive, ao lado do mTCActive na mesma
+    # estrutura de telemetria do LMU).
+    abs_active: bool = False
 
     # Sistema híbrido / bateria.
     regen_kw: float = 0.0

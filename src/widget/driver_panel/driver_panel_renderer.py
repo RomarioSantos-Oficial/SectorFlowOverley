@@ -8,7 +8,14 @@ from typing import Any, Sequence
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen
 from src.i18n import tr
-from .graph_logic import graph_plot_rect, tc_highlight_enabled, tc_segment_indexes
+from .graph_logic import (
+    abs_highlight_enabled,
+    active_segment_indexes,
+    graph_plot_rect,
+    highlight_line_width,
+    stable_line_width,
+    tc_highlight_enabled,
+)
 from src.widget.base.style import (
     apply_tabular_numbers,
     contrast_ratio,
@@ -16,6 +23,7 @@ from src.widget.base.style import (
     legible_panel_opacity,
     opaque_enough,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 @dataclass(slots=True)
@@ -98,6 +106,7 @@ class DriverPanelRenderer:
         reference_throttle_history: Sequence[float] = (),
         reference_brake_history: Sequence[float] = (),
         tc_history: Sequence[bool] = (),
+        abs_history: Sequence[bool] = (),
     ) -> None:
         del rpm_history, steering_history, speed_history
         painter.save()
@@ -126,12 +135,14 @@ class DriverPanelRenderer:
             # Amarelo do trecho com TC atuando (mesmo amarelo dos
             # pontos de destaque do grafico).
             "tc_highlight": QColor(color_cfg.get("tc_highlight", "#FFD21F")),
+            # Laranja do trecho com ABS atuando na linha do freio.
+            "abs_highlight": QColor(color_cfg.get("abs_highlight", "#FF8A00")),
         }
 
         scale = max(0.12, min(2.5, min(bounds.width() / 1600.0, bounds.height() / 650.0)))
         radius = max(0.0, min(48.0, float(config.get("border_radius", 0.0))) * scale)
         elements = config.get("elements", {})
-        show = lambda key: bool(elements.get(key, True))
+        show = lambda key: config_bool(elements.get(key, True), True)
         pedal_flags = config.get("pedal_elements", {})
 
         # Faixa superior fica fora da moldura principal, mas encostada nela.
@@ -172,7 +183,7 @@ class DriverPanelRenderer:
             show("speed") and not speed_beside_gear and not speed_below_gear
         )
         pedal_count = (
-            sum(bool(pedal_flags.get(key, True)) for key in ("brake", "throttle", "clutch"))
+            sum(config_bool(pedal_flags.get(key, key != "clutch"), key != "clutch") for key in ("brake", "throttle", "clutch"))
             if show("pedals") else 0
         )
 
@@ -222,7 +233,7 @@ class DriverPanelRenderer:
             }
             self._graph(
                 painter, section_rects["graph"], graph_series, colors,
-                text, muted, config, scale, tc_history,
+                text, muted, config, scale, tc_history, abs_history,
             )
 
         if "pedals" in section_rects:
@@ -275,7 +286,7 @@ class DriverPanelRenderer:
         light_1_at = max(blue_at, min(1.1, float(layout.get("shift_light_1", 0.91))))
         light_2_at = max(light_1_at, min(1.1, float(layout.get("shift_light_2", 0.94))))
         light_3_at = max(light_2_at, min(1.1, float(layout.get("shift_light_3", 0.96))))
-        flash_at = max(light_3_at, min(1.2, float(layout.get("rpm_flash_start", 1.00))))
+        flash_at = max(light_3_at, min(1.2, float(layout.get("rpm_flash_start", 0.99))))
 
         # Apenas o número exibido recebe +25%; barra e luzes usam o RPM real.
         value = format_rpm_readout(data.rpm)
@@ -414,6 +425,7 @@ class DriverPanelRenderer:
         series: dict[str, Sequence[float]], colors: dict[str, QColor],
         text: QColor, muted: QColor, config: dict[str, Any], scale: float,
         tc_history: Sequence[bool] = (),
+        abs_history: Sequence[bool] = (),
     ) -> None:
         color_cfg = config.get("colors", {})
         panel = QColor(color_cfg.get("graph_background", "#000000"))
@@ -425,11 +437,11 @@ class DriverPanelRenderer:
             return
 
         enabled = config.get("pedal_elements", {})
-        glow = bool(config.get("graph_curve_glow", True))
+        glow = config_bool(config.get("graph_curve_glow", True), True)
         drawn: list[tuple[str, Sequence[float], float, bool]] = []
         for name, values in series.items():
             base_name = name.removesuffix("_reference")
-            if not bool(enabled.get(base_name, True)):
+            if not config_bool(enabled.get(base_name, True), True):
                 continue
             if name.endswith("_reference"):
                 width = float(config.get("reference_line_width", 2.0))
@@ -441,12 +453,20 @@ class DriverPanelRenderer:
                 dashed = False
             drawn.append((
                 name, values,
-                max(0.5, min(12.0, width * (1.35 if not dashed else 1.0) * scale)),
+                # Espessura quantizada: sem isso a tremida da escala
+                # entre quadros fazia a linha (e o trecho TC/ABS)
+                # variar de grossura com o antialiasing.
+                stable_line_width(
+                    max(0.5, min(12.0, width * (1.35 if not dashed else 1.0) * scale))
+                ),
                 dashed,
             ))
         # Area util com margem interna: a linha em 0% e em 100% fica
         # inteira dentro do grafico, sem colar/cortar na borda.
-        max_line_width = max((item[2] for item in drawn), default=3.0)
+        # Margem comporta também o trecho destacado, mais grosso.
+        max_line_width = highlight_line_width(
+            max((item[2] for item in drawn), default=3.0)
+        )
         plot_left, plot_top, plot_width, plot_height = graph_plot_rect(
             graph.left(), graph.top(), graph.width(), graph.height(),
             max_line_width,
@@ -455,7 +475,7 @@ class DriverPanelRenderer:
         if plot.width() <= 4 or plot.height() <= 4:
             return
 
-        if bool(config.get("graph_show_grid", False)):
+        if config_bool(config.get("graph_show_grid", False), False):
             grid = QColor(color_cfg.get("grid", "#242424"))
             grid_pen = QPen(grid, max(0.5, 0.65 * scale))
             grid_pen.setStyle(Qt.PenStyle.DotLine)
@@ -474,7 +494,7 @@ class DriverPanelRenderer:
         painter.setPen(QPen(reference, max(0.6, 0.8 * scale)))
         painter.drawLine(QPointF(plot.left(), plot.top()), QPointF(plot.right(), plot.top()))
 
-        if bool(config.get("graph_show_scale_labels", False)):
+        if config_bool(config.get("graph_show_scale_labels", False), False):
             painter.setFont(self._font(config, max(6.5, 8.0 * scale), False))
             painter.setPen(muted)
             for percent in (100, 75, 50, 25, 0):
@@ -489,23 +509,30 @@ class DriverPanelRenderer:
         painter.save()
         painter.setClipRect(graph)
         highlight_tc = tc_highlight_enabled(config)
+        highlight_abs = abs_highlight_enabled(config)
         for name, values, width, dashed in drawn:
-            segments = (
-                tc_segment_indexes(values, tc_history)
-                if highlight_tc and not dashed
-                else []
-            )
+            # TC destaca o acelerador; ABS destaca o freio. Cada um
+            # com sua cor, mais grosso que as outras linhas.
+            if name == "throttle" and highlight_tc and not dashed:
+                segments = active_segment_indexes(values, tc_history)
+                segment_color = colors["tc_highlight"]
+            elif name == "brake" and highlight_abs and not dashed:
+                segments = active_segment_indexes(values, abs_history)
+                segment_color = colors["abs_highlight"]
+            else:
+                segments = []
+                segment_color = colors["tc_highlight"]
             self._draw_curve(
                 painter, plot, values, colors[name], width, dashed,
                 glow and not dashed,
-                tc_segments=segments,
-                tc_color=colors["tc_highlight"],
+                highlight_segments=segments,
+                highlight_color=segment_color,
             )
         painter.restore()
 
         # Dois pequenos pontos amarelos assinalam os extremos recentes do acelerador.
         throttle_values = series.get("throttle", ())
-        if bool(config.get("graph_extrema_markers", True)) and len(throttle_values) >= 2:
+        if config_bool(config.get("graph_extrema_markers", True), True) and len(throttle_values) >= 2:
             normalized: list[tuple[float, float]] = []
             for index, raw in enumerate(throttle_values):
                 if isinstance(raw, (tuple, list)) and len(raw) >= 2:
@@ -546,8 +573,8 @@ class DriverPanelRenderer:
     def _draw_curve(
         painter: QPainter, rect: QRectF, values: Sequence[float],
         color: QColor, width: float, dashed: bool = False, glow: bool = False,
-        tc_segments: Sequence[tuple[int, int]] = (),
-        tc_color: QColor | None = None,
+        highlight_segments: Sequence[tuple[int, int]] = (),
+        highlight_color: QColor | None = None,
     ) -> None:
         if len(values) < 2:
             return
@@ -587,17 +614,18 @@ class DriverPanelRenderer:
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(path)
 
-        # Trechos com o TC atuando: mesma linha, em amarelo, por cima
-        # da cor normal. Ao desativar, os segmentos seguintes voltam
-        # a cor do pedal; o historico guarda onde o TC atuou.
-        if tc_segments and tc_color is not None:
-            tc_pen = QPen(tc_color, width)
+        # Trechos com TC/ABS atuando: mesma linha, na cor do sistema,
+        # MAIS GROSSA que as outras linhas e por cima da cor normal.
+        # Ao desativar, os segmentos seguintes voltam a cor do pedal;
+        # o historico guarda onde o sistema atuou.
+        if highlight_segments and highlight_color is not None:
+            tc_pen = QPen(highlight_color, highlight_line_width(width))
             tc_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             tc_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.setPen(tc_pen)
             run_start: int | None = None
             run_end: int | None = None
-            for start_index, end_index in tc_segments:
+            for start_index, end_index in highlight_segments:
                 if run_start is None:
                     run_start, run_end = start_index, end_index
                 elif start_index == run_end:
@@ -622,7 +650,7 @@ class DriverPanelRenderer:
         config: dict[str, Any], scale: float,
     ) -> None:
         color_cfg = config.get("colors", {})
-        show_labels = bool(config.get("pedal_show_labels", False))
+        show_labels = config_bool(config.get("pedal_show_labels", False), False)
         label_height = max(10.0 * scale, rect.height() * 0.12) if show_labels else 0.0
         panel = QColor(color_cfg.get("pedals_background", "#000000"))
         border = QColor(color_cfg.get("pedals_border", "#000000"))
@@ -634,7 +662,7 @@ class DriverPanelRenderer:
             ("THR", data.throttle, data.max_throttle_seen, "throttle", data.throttle_abrupt),
             ("CLT", data.clutch, data.max_clutch_seen, "clutch", False),
         ]
-        items = [item for item in items if bool(pedal_flags.get(item[3], True))]
+        items = [item for item in items if config_bool(pedal_flags.get(item[3], item[3] != "clutch"), item[3] != "clutch")]
         if not items:
             return
 
@@ -686,7 +714,7 @@ class DriverPanelRenderer:
                 painter.setBrush(colors[key])
                 painter.drawRect(fill)
 
-            if bool(config.get("pedal_show_peaks", False)) and maximum > 0.0:
+            if config_bool(config.get("pedal_show_peaks", False), False) and maximum > 0.0:
                 peak_y = bar.bottom() - bar.height() * max(0.0, min(1.0, maximum))
                 painter.setPen(QPen(text, max(1.0, 1.2 * scale)))
                 painter.drawLine(
@@ -718,11 +746,11 @@ class DriverPanelRenderer:
         )
         gear_scale = max(0.35, min(3.0, float(config.get("gear_font_scale", 1.0))))
         speed_beside = (
-            bool(config.get("elements", {}).get("speed", True))
+            config_bool(config.get("elements", {}).get("speed", True), True)
             and str(config.get("speed_position", "inside")) == "beside_gear"
         )
         speed_below = (
-            bool(config.get("elements", {}).get("speed", True))
+            config_bool(config.get("elements", {}).get("speed", True), True)
             and str(config.get("speed_position", "inside")) == "below_gear"
         )
         inner = rect.adjusted(3.0 * scale, 2.0 * scale, -3.0 * scale, -2.0 * scale)
@@ -783,12 +811,12 @@ class DriverPanelRenderer:
             7.0 * scale,
             min(rect.width() * 0.39, rect.height() * 0.43) * wheel_scale,
         )
-        angle = data.steering * float(config.get("steering_visual_degrees", 540))
+        angle = data.steering * float(config.get("steering_visual_degrees", 180))
         color_cfg = config.get("colors", {})
         style = str(config.get("steering_style", "Circular"))
         wheel_color = QColor(color_cfg.get("wheel", "#292929"))
 
-        if bool(elements.get("steering", True)):
+        if config_bool(elements.get("steering", True), True):
             line_width = steering_ring_line_width(
                 config.get("steering_line_width", 4.0), scale
             )
@@ -864,7 +892,7 @@ class DriverPanelRenderer:
                 painter.restore()
 
             # A bolinha amarela acompanha o contorno do volante e gira com o ângulo.
-            if bool(elements.get("steering_marker", True)):
+            if config_bool(elements.get("steering_marker", True), True):
                 marker_angle = math.radians(angle)
                 marker_center = QPointF(
                     center.x() + radius * math.sin(marker_angle),
@@ -877,9 +905,9 @@ class DriverPanelRenderer:
                 painter.drawEllipse(marker_center, marker_radius, marker_radius)
 
         speed_position = str(config.get("speed_position", "inside"))
-        gear_visible = bool(elements.get("gear", True))
+        gear_visible = config_bool(elements.get("gear", True), True)
         draw_speed_inside = speed_position == "inside" or not gear_visible
-        if bool(elements.get("speed", True)) and draw_speed_inside:
+        if config_bool(elements.get("speed", True), True) and draw_speed_inside:
             unit = str(config.get("speed_unit", "km/h"))
             speed_value = data.speed_kmh * 0.621371 if unit == "mph" else data.speed_kmh
             speed_text = f"{speed_value:.0f}"
@@ -898,7 +926,7 @@ class DriverPanelRenderer:
     @staticmethod
     def _font(config: dict[str, Any], pixels: float, bold: bool = False) -> QFont:
         font_config = config.get("font", {})
-        family = str(font_config.get("family", "Bahnschrift Light"))
+        family = str(font_config.get("family", "Segoe UI"))
         font_scale = max(0.65, min(1.8, float(font_config.get("scale", 1.0))))
         font = QFont(family)
         font.setPixelSize(max(7, int(pixels * font_scale)))

@@ -215,6 +215,8 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "player_category_rows": 8,
     "other_category_rows": 3,
     "position_change_in_class": True,
+    "position_animation_enabled": True,
+    "position_animation_seconds": 3,
     "background_enabled": True,
     "detach_penalty_column": True,
     "driver_name_format": "full",
@@ -386,3 +388,235 @@ def local_poll_interval_seconds(config: Any) -> float:
     except (TypeError, ValueError):
         interval = float(STANDINGS_DEFAULTS["local_poll_interval_seconds"])
     return max(LOCAL_POLL_MIN_SECONDS, min(LOCAL_POLL_MAX_SECONDS, interval))
+
+# ------------------------------------------------------- Grupo 3 (editores)
+
+# Tabelas de cores de fábrica dos editores do grupo 3. Antes cada botão
+# de cor usava "#FFFFFF" como fallback: se a chave faltasse na config, o
+# editor mostrava branco e o seletor abria em branco, divergindo da cor
+# efetiva do widget. Espelham widgets.json -> defaults; o teste de
+# auditoria do grupo 3 falha se divergirem.
+
+DEFAULT_FONT_NAME = "Segoe UI"
+
+
+WEATHER_COLOR_DEFAULTS: dict[str, str] = {
+    "background": "#556270",
+    "panel": "#556270",
+    "track_temp": "#FFAA00",
+    "air_temp": "#FFFFFF",
+    "muted": "#E8E8E8",
+    "forecast_text": "#FFFFFF",
+    "wet_background": "#0C274A",
+    "wet_text": "#00AAFF",
+    "border": "#FFFFFF",
+    "edit_border": "#FFD21F",
+}
+
+TYRES_COLOR_DEFAULTS: dict[str, str] = {
+    "background": "#000000",
+    "border": "#FFFFFF",
+    "text": "#FFFFFF",
+    "muted": "#E8E8E8",
+    "tyre_border": "#FFFFFF",
+    "tyre_cold": "#1565C0",
+    "tyre_optimal": "#2E7D32",
+    "tyre_warm": "#F9A825",
+    "tyre_hot": "#C62828",
+    "brake_cold": "#37474F",
+    "brake_optimal": "#558B2F",
+    "brake_hot": "#EF6C00",
+    "brake_critical": "#D84315",
+    "wear_new": "#FFFFFF",
+    "wear_good": "#CCCCCC",
+    "wear_warning": "#FFD21F",
+    "wear_critical": "#FF3B45",
+    "flat": "#7D2222",
+    "detached": "#6D1B1B",
+    "warning": "#FFD21F",
+    "edit_border": "#FFD21F",
+    "panel": "#1A1A1A",
+    "panel_border": "#FFFFFF",
+    "accent": "#FFD21F",
+    "title": "#FFFFFF",
+}
+
+BATTERY_COLOR_DEFAULTS: dict[str, str] = {
+    "background": "#000000",
+    "panel": "#1A1A1A",
+    "border": "#FFFFFF",
+    "text": "#FFFFFF",
+    "muted": "#E8E8E8",
+    "normal": "#2563EB",
+    "high": "#9333EA",
+    "low": "#DC2626",
+    "regen": "#00FF88",
+    "better": "#00FF88",
+    "worse": "#FF3B45",
+    "mode_boost": "#A855F7",
+    "mode_regen": "#00FF88",
+    "mode_idle": "#E8E8E8",
+    "bar_background": "#1A1A1A",
+    "bar_center": "#FFD21F",
+    "gauge_border": "#FFFFFF",
+    "gauge_terminal": "#E8E8E8",
+    "edit_border": "#FFD21F",
+    "accent": "#FFD21F",
+    "title": "#FFFFFF",
+}
+
+DAMAGE_COLOR_DEFAULTS: dict[str, str] = {
+    "background": "#000000",
+    "border": "#FFFFFF",
+    "outline": "#E8E8E8",
+    "text": "#FFFFFF",
+    "body_ok": "#888888",
+    "body_light": "#FFFF00",
+    "body_heavy": "#FF3B45",
+    "susp_ok": "#44CC00",
+    "susp_light": "#FFFF00",
+    "susp_medium": "#FF6600",
+    "susp_heavy": "#FF00FF",
+    "susp_totaled": "#0000FF",
+    "detached": "#000000",
+    "impact": "#FF3B45",
+    "edit_border": "#FFD21F",
+}
+
+FUEL_TIME_COLOR_DEFAULTS: dict[str, str] = {
+    "background": "#000000",
+    "panel": "#1A1A1A",
+    "panel_border": "#FFFFFF",
+    "border": "#FFFFFF",
+    "accent": "#FFD21F",
+    "title": "#FFFFFF",
+    "text": "#FFFFFF",
+    "muted": "#E8E8E8",
+    "good": "#00FF88",
+    "warning": "#FFD21F",
+    "edit_border": "#FFD21F",
+}
+
+LAP_TIMER_COLOR_DEFAULTS: dict[str, str] = {
+    "background": "#000000",
+    "panel": "#1A1A1A",
+    "panel_border": "#FFFFFF",
+    "border": "#FFFFFF",
+    "accent": "#FFD21F",
+    "title": "#FFFFFF",
+    "text": "#FFFFFF",
+    "current": "#FFFFFF",
+    "best": "#FFD21F",
+    "predicted": "#FFD21F",
+    "theoretical": "#FFD21F",
+    "invalid": "#FF3B45",
+    "muted": "#E8E8E8",
+    "edit_border": "#FFD21F",
+    "current_background": "#B51B69",
+    "current_accent": "#FFD21F",
+}
+
+MAP_COLOR_DEFAULTS: dict[str, str] = {
+    "background": "#000000",
+    "border": "#FFFFFF",
+    "text": "#FFFFFF",
+    "map": "#D6DEE9",
+    "map_outline": "#05070B",
+    "map_background": "#000000",
+    "start_line": "#FFFFFF",
+    "sector_line": "#FFD21F",
+    "vehicle_player": "#FFD21F",
+    "vehicle_player_marker": "#FFD21F",
+    "leader_marker_overall": "#F5C451",
+    "vehicle_yellow": "#FFD21F",
+    "vehicle_blue": "#1E88E5",
+    "vehicle_same_lap": "#2196F3",
+    "vehicle_outline_player": "#FFFFFF",
+    "vehicle_text": "#FFFFFF",
+    "vehicle_text_player": "#FFFFFF",
+    "status_ready": "#00FF88",
+    "status_recording": "#FFD21F",
+    "edit_border": "#FFD21F",
+}
+
+MAP_CLASS_COLOR_DEFAULTS: dict[str, str] = {
+    "HYPERCAR": "#D81736",
+    "LMP2": "#1265A8",
+    "LMP3": "#8548F6",
+    "LMGT3": "#058B12",
+    "LMGT4": "#D98200",
+    "GTE": "#F58220",
+    "INV": "#5a5b5d",
+    "IC": "#5A5B5D",
+    "P2E": "#1B9AAA",
+}
+
+RADAR_COLOR_DEFAULTS: dict[str, str] = {
+    "background": "#000000",
+    "border": "#FFFFFF",
+    "marks": "#58677A80",
+    "player": "#FF4422",
+    "leader": "#88FF00",
+    "same_lap": "#FFFFFF",
+    "laps_ahead": "#FF44CC",
+    "laps_behind": "#00AAFF",
+    "in_pit": "#E8E8E8",
+    "yellow": "#FFFF00",
+    "blue": "#1E88E5",
+    "vehicle_outline": "#050505",
+    "nearby": "#FFD21F",
+    "critical": "#FF3B45",
+    "edit_border": "#FFD21F",
+}
+
+FLAGS_COLOR_DEFAULTS: dict[str, str] = {
+    "yellow_bg": "#FFEA00",
+    "yellow_light": "#FFF59D",
+    "blue_bg": "#1E88E5",
+    "blue_light": "#81D4FA",
+    "green_bg": "#00AA00",
+    "green_fg": "#FFFFFF",
+}
+
+DRIVER_PANEL_COLOR_DEFAULTS: dict[str, str] = {
+    "text": "#FFFFFF",
+    "muted": "#E8E8E8",
+    "background": "#000000",
+    "panel": "#1A1A1A",
+    "grid": "#FFFFFF",
+    "rpm_low": "#258DFF",
+    "rpm_shift": "#FFD21F",
+    "rpm_high": "#FF3B45",
+    "throttle": "#50DF42",
+    "brake": "#FF3B45",
+    "wheel": "#1A1A1A",
+    "steering_marker": "#FFD21F",
+    "border": "#FFFFFF",
+    "edit_border": "#FFD21F",
+    "clutch": "#29A8FF",
+    "speed": "#FFFFFF",
+    "rpm_graph": "#FFD21F",
+    "steering_graph": "#FFD21F",
+    "graph_background": "#000000",
+    "pedals_background": "#000000",
+    "rpm_background": "#000000",
+    "steering_background": "#000000",
+    "graph_border": "#FFFFFF",
+    "pedals_border": "#FFFFFF",
+    "rpm_border": "#FFFFFF",
+    "steering_border": "#FFFFFF",
+    "pedal_track": "#1A1A1A",
+    "personal_best_throttle": "#37B9FF",
+    "personal_best_brake": "#FFB547",
+    "rpm_flash": "#FFD21F",
+    "rpm_value_background": "#1A1A1A",
+    "rpm_value_border": "#FFFFFF",
+    "rpm_green": "#2BD158",
+    "rpm_yellow": "#FFD21F",
+    "rpm_blue": "#258DFF",
+    "gear": "#FFD21F",
+    "graph_reference": "#E8E8E8",
+    "graph_marker": "#FFD21F",
+    "tc_highlight": "#FFD21F",
+    "abs_highlight": "#FF8A00",
+}

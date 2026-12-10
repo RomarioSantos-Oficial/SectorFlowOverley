@@ -12,6 +12,8 @@ from src.widget.base.style import (
     legible_panel_opacity,
     resolve_tokens,
 )
+from src.widget.base.classes import canonical_class
+from src.widget.base.config_defaults import config_bool
 
 
 class RadarWidget(QWidget):
@@ -60,7 +62,20 @@ class RadarWidget(QWidget):
                 if abs(x) <= self._side_range and -self._ahead_range <= y <= self._behind_range:
                     targets.append((driver, x, y, source))
         self.targets = targets
-        if bool(self.config.get("auto_hide_when_clear", True)) and not self.edit_mode:
+        # Amostras de carros que saíram da sessão não ficam para
+        # sempre: sem poda, o dicionário só cresce entre sessões.
+        live_slots = {
+            int(getattr(driver, "slot_id", 0) or 0)
+            for driver in drivers
+            if getattr(driver, "slot_id", None) is not None
+        }
+        if live_slots:
+            self._radar_samples = {
+                slot: sample
+                for slot, sample in self._radar_samples.items()
+                if slot in live_slots
+            }
+        if config_bool(self.config.get("auto_hide_when_clear", True), True) and not self.edit_mode:
             self.setVisible(bool(targets))
         elif not self.isVisible():
             self.show()
@@ -110,8 +125,10 @@ class RadarWidget(QWidget):
             previous_time, previous_x, previous_y = previous
             sample_delta = sample_time-previous_time
             reference_delta = reference_time-sample_time
-            if sample_delta > 0 and reference_delta > 0:
-                factor = reference_delta/sample_delta
+            if 0 < sample_delta <= 1.0 and 0 < reference_delta <= 1.0:
+                # Extrapola no máximo um intervalo de amostra: amostra
+                # velha (pausa/troca de sessão) não joga o carro longe.
+                factor = min(1.0, reference_delta/sample_delta)
                 x += (x-previous_x)*factor
                 y += (y-previous_y)*factor
         self._radar_samples[slot_id] = (
@@ -156,7 +173,7 @@ class RadarWidget(QWidget):
         colors = self.config.get("colors", {})
         tokens = resolve_tokens(self.config)
         area = QRectF(2, 2, self.width()-4, self.height()-4)
-        if bool(self.config.get("show_background", False)):
+        if config_bool(self.config.get("show_background", False), False):
             # Moldura padrao da base, com piso de opacidade: fundo ligado
             # nao lava sobre asfalto claro. Desligado continua desligado
             # e os halos abaixo garantem a leitura.
@@ -174,7 +191,7 @@ class RadarWidget(QWidget):
         meters = max(self._side_range, self._ahead_range, self._behind_range)
         scale = min(area.width(), area.height()) * .46 / meters
 
-        if bool(self.config.get("show_marks", True)):
+        if config_bool(self.config.get("show_marks", True), True):
             p.setBrush(Qt.BrushStyle.NoBrush)
             # Halo escuro sob os circulos: a cor configurada (cinza
             # semitransparente no padrao) nao some sobre fundo claro.
@@ -206,15 +223,56 @@ class RadarWidget(QWidget):
             QRectF(cx-car_w/2-halo, cy-car_h/2-halo, car_w+2*halo, car_h+2*halo),
             4, 4,
         )
+        # Jogador: preenchimento configurado com anel na cor da
+        # própria classe (a mesma do Standings) e triângulo de direção
+        # em contraste, para não confundir com carro da mesma classe.
+        player_driver = next(
+            (
+                d
+                for d in getattr(self.session, "drivers", []) or []
+                if bool(getattr(d, "is_player", False))
+            ),
+            None,
+        )
+        if player_driver is not None and self._use_class_colors():
+            ring_w = max(1.6, outline_w * 1.8)
+            p.setPen(QPen(self._class_color(player_driver), ring_w))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(
+                QRectF(
+                    cx-car_w/2-ring_w,
+                    cy-car_h/2-ring_w,
+                    car_w+2*ring_w,
+                    car_h+2*ring_w,
+                ),
+                4, 4,
+            )
         p.setPen(QPen(QColor(colors.get("vehicle_outline", "#050505")), outline_w))
         p.setBrush(QColor(colors.get("player", "#FFFFFF")))
         p.drawRoundedRect(QRectF(cx-car_w/2, cy-car_h/2, car_w, car_h), 3, 3)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(16, 21, 29, 235))
+        p.drawPolygon(QPolygonF((
+            QPointF(cx-car_w*.28, cy-car_h*.22),
+            QPointF(cx, cy-car_h*.48),
+            QPointF(cx+car_w*.28, cy-car_h*.22),
+        )))
 
         vehicle_width = float(self.config.get("vehicle_width_m", 2.0))
         vehicle_length = float(self.config.get("vehicle_length_m", 5.0))
         overlap_min_x = vehicle_width * .9
-        overlap_max_x = vehicle_width * (float(self.config.get("overlap_nearby_range_multiplier", 5.0)) + .9)
-        overlap_critical_x = vehicle_width * (float(self.config.get("overlap_critical_range_multiplier", 1.0)) + .9)
+        # As distancias do editor (nearby/critical_side_distance_m) nao
+        # eram lidas: o indicador usava multiplicadores internos fora
+        # do editor. Agora valem as distancias configuradas; os
+        # multiplicadores antigos so entram se a chave faltar.
+        if "nearby_side_distance_m" in self.config:
+            overlap_max_x = max(overlap_min_x, float(self.config["nearby_side_distance_m"]))
+        else:
+            overlap_max_x = vehicle_width * (float(self.config.get("overlap_nearby_range_multiplier", 5.0)) + .9)
+        if "critical_side_distance_m" in self.config:
+            overlap_critical_x = max(overlap_min_x, float(self.config["critical_side_distance_m"]))
+        else:
+            overlap_critical_x = vehicle_width * (float(self.config.get("overlap_critical_range_multiplier", 1.0)) + .9)
         nearest_left, nearest_right = -overlap_max_x, overlap_max_x
         for driver, x, y, _source in self.targets:
             px, py = cx + x*scale, cy + y*scale
@@ -224,6 +282,13 @@ class RadarWidget(QWidget):
                 if overlap_min_x < x < nearest_right:
                     nearest_right = x
             color = self._target_color(driver, colors)
+            # Carro lado a lado dentro da distância crítica ganha anel
+            # vermelho próprio, além do indicador lateral: é o carro
+            # que exige reação imediata.
+            critical_side = (
+                abs(y) < vehicle_length * 1.2
+                and overlap_min_x < abs(x) <= overlap_critical_x
+            )
             p.save()
             p.translate(px, py)
             p.rotate(-float(getattr(driver, "relative_orientation_rad", 0.0) or 0.0) * 180.0 / math.pi)
@@ -233,7 +298,26 @@ class RadarWidget(QWidget):
                 QRectF(-car_w/2-halo, -car_h/2-halo, car_w+2*halo, car_h+2*halo),
                 4, 4,
             )
-            p.setPen(QPen(QColor(colors.get("vehicle_outline", "#050505")), outline_w))
+            if critical_side:
+                ring_w = max(1.8, outline_w * 2.0)
+                p.setPen(QPen(QColor(colors.get("critical", "#FF3B45")), ring_w))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(
+                    QRectF(
+                        -car_w/2-halo-ring_w,
+                        -car_h/2-halo-ring_w,
+                        car_w+2*(halo+ring_w),
+                        car_h+2*(halo+ring_w),
+                    ),
+                    5, 5,
+                )
+            # Contorno = estado (líder/pit/amarela/volta), preenchimento
+            # = classe. Sem cores de classe, volta o desenho antigo.
+            state_color = self._state_color(driver, colors)
+            if self._use_class_colors() and state_color is not None:
+                p.setPen(QPen(state_color, max(1.6, outline_w * 1.8)))
+            else:
+                p.setPen(QPen(QColor(colors.get("vehicle_outline", "#050505")), outline_w))
             p.setBrush(color)
             p.drawRoundedRect(QRectF(-car_w/2, -car_h/2, car_w, car_h), 3, 3)
             p.setPen(Qt.PenStyle.NoPen)
@@ -288,20 +372,62 @@ class RadarWidget(QWidget):
                 x_pos = center_x + x*scale - offset
             p.fillRect(QRectF(x_pos, area.top(), width, area.height()), gradient)
 
+    def _use_class_colors(self) -> bool:
+        return config_bool(
+            self.config.get("use_class_colors", True), True
+        )
+
+    def _class_color(self, driver: Any) -> QColor:
+        """Cor da classe do carro, a mesma do Standings/mapa."""
+        label = " ".join(
+            str(getattr(driver, name, "") or "")
+            for name in ("vehicle_class", "vehicle_name")
+        ).strip()
+        _key, _display, color = canonical_class(label, self.config)
+        return QColor(color)
+
     @staticmethod
-    def _target_color(driver: Any, colors: dict) -> QColor:
+    def _state_key(driver: Any) -> str:
         if int(getattr(driver, "position", 0) or 0) == 1:
-            key = "leader"
-        elif bool(getattr(driver, "in_pits", False)) or bool(getattr(driver, "pitting", False)):
-            key = "in_pit"
-        elif bool(getattr(driver, "under_yellow", False)):
-            key = "yellow"
-        elif int(getattr(driver, "laps_behind_leader", 0) or 0) < 0:
-            key = "laps_ahead"
-        elif int(getattr(driver, "laps_behind_leader", 0) or 0) > 0:
-            key = "laps_behind"
-        else:
-            key = "same_lap"
+            return "leader"
+        if bool(getattr(driver, "in_pits", False)) or bool(
+            getattr(driver, "pitting", False)
+        ):
+            return "in_pit"
+        if bool(getattr(driver, "under_yellow", False)) or int(
+            getattr(driver, "flag", 0) or 0
+        ) in {1, 2}:
+            return "yellow"
+        if int(getattr(driver, "flag", 0) or 0) == 6:
+            return "blue"
+        if int(getattr(driver, "laps_behind_leader", 0) or 0) < 0:
+            return "laps_ahead"
+        if int(getattr(driver, "laps_behind_leader", 0) or 0) > 0:
+            return "laps_behind"
+        return "same_lap"
+
+    def _state_color(self, driver: Any, colors: dict) -> QColor | None:
+        """Cor do anel de estado; mesma volta não ganha anel."""
+        key = self._state_key(driver)
+        if key == "same_lap":
+            return None
+        defaults = {
+            "leader": "#F5C451",
+            "in_pit": "#9AA5B1",
+            "yellow": "#FFD21F",
+            "blue": "#1E88E5",
+            "laps_ahead": "#FF44CC",
+            "laps_behind": "#00AAFF",
+        }
+        return QColor(colors.get(key, defaults[key]))
+
+    def _target_color(self, driver: Any, colors: dict) -> QColor:
+        # Preenchimento na cor da classe (alinhado ao Standings); o
+        # estado vai no anel. Desligado no editor, o preenchimento
+        # volta a ser a cor de estado de antes.
+        if self._use_class_colors():
+            return self._class_color(driver)
+        key = self._state_key(driver)
         return QColor(colors.get(key, "#23A8FF"))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:

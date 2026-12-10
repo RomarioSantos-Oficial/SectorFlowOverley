@@ -39,6 +39,7 @@ class FastPlayerFrame:
     vehicle_filename: str = ""
     current_lap_invalidated: bool = False
     tc_active: bool = False
+    abs_active: bool = False
 
 
 class FastTelemetryWorker:
@@ -191,6 +192,7 @@ class FastTelemetryWorker:
                         vehicle_filename=decode_text(getattr(player_score, "mVehFilename", b"")) if player_score is not None else "",
                         current_lap_invalidated=bool(getattr(raw, "mLapInvalidated", False)),
                         tc_active=bool(getattr(raw, "mTCActive", False)),
+                        abs_active=bool(getattr(raw, "mABSActive", False)),
                     )
             except (AttributeError, IndexError, OSError, ValueError, BufferError):
                 self._publish_empty()

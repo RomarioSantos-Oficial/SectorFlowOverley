@@ -352,6 +352,23 @@ class StandingsEditor(QDialog):
         lap_highlight.valueChanged.connect(
             lambda value: self._set("lap_highlight_seconds", value)
         )
+        position_animation = QCheckBox()
+        position_animation.setChecked(
+            self._checked("position_animation_enabled", True)
+        )
+        position_animation.toggled.connect(
+            lambda value: self._set("position_animation_enabled", value)
+        )
+        position_animation_seconds = QDoubleSpinBox()
+        position_animation_seconds.setRange(0.5, 10.0)
+        position_animation_seconds.setSingleStep(0.5)
+        position_animation_seconds.setSuffix(" s")
+        position_animation_seconds.setValue(
+            float(self._value("position_animation_seconds"))
+        )
+        position_animation_seconds.valueChanged.connect(
+            lambda value: self._set("position_animation_seconds", value)
+        )
         pit_status_laps = QSpinBox()
         pit_status_laps.setRange(0, 10)
         pit_status_laps.setSuffix(" voltas")
@@ -422,6 +439,13 @@ class StandingsEditor(QDialog):
         form.addRow("Escala interna:", scale)
         form.addRow("Tamanho do desenho do pneu:", tyre_scale)
         form.addRow("Destaque de nova melhor volta:", lap_highlight)
+        form.addRow(
+            "Animação de troca de posição:", position_animation
+        )
+        form.addRow(
+            "Duração da animação de posição:",
+            position_animation_seconds,
+        )
         form.addRow("Manter tempo do pit por:", pit_status_laps)
         form.addRow("Ajustar fundo ao conteúdo:", auto_fit)
         form.addRow("Opacidade geral do widget:", opacity)

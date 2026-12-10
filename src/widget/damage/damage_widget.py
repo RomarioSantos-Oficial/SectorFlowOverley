@@ -15,6 +15,7 @@ from src.widget.base.style import (
     opaque_enough,
     resolve_tokens,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 class DamageWidget(QWidget):
@@ -47,7 +48,7 @@ class DamageWidget(QWidget):
 
     def update_config(self, config: dict[str, Any]) -> None:
         self.config = config
-        self.setWindowOpacity(max(0.1, min(1.0, float(config.get("opacity", 1.0)))))
+        self.setWindowOpacity(max(0.1, min(1.0, float(config.get("opacity", 0.96)))))
         self.update()
 
     def apply_normalized_geometry(self, screen) -> None:
@@ -136,7 +137,7 @@ class DamageWidget(QWidget):
             is_front = i < 2
             chassis_x = body.left()+side_w+gap*.5 if is_left else body.right()-side_w-gap*.5
             chassis_y = body.top()+row_h+gap*.5 if is_front else body.bottom()-row_h-gap*.5
-            if bool(self.config.get("show_suspension_links", True)):
+            if config_bool(self.config.get("show_suspension_links", False), False):
                 p.setPen(QPen(QColor(0, 0, 0, 170), max(2.0, area.width() * .02)))
                 p.drawLine(wheel_center, QPointF(chassis_x, chassis_y))
                 p.setPen(QPen(color.lighter(135), max(1.0, area.width()*.012)))
@@ -152,7 +153,7 @@ class DamageWidget(QWidget):
             - float(getattr(self.player, "last_impact_time_s", 0.0) or 0.0)
         )
         if (
-            bool(self.config.get("show_last_impact", True))
+            config_bool(self.config.get("show_last_impact", True), True)
             and 0.0 <= impact_age <= float(self.config.get("impact_duration_s", 5.0))
             and any(abs(float(v)) > .001 for v in impact)
         ):
@@ -165,7 +166,7 @@ class DamageWidget(QWidget):
             p.setPen(QPen(QColor(c.get("impact", "#FF8A00")), 3))
             p.drawLine(center, point)
 
-        if bool(self.config.get("show_integrity", True)):
+        if config_bool(self.config.get("show_integrity", True), True):
             damage = float(getattr(self.player, "vehicle_damage", 0.0) or 0.0)
             damage = damage * 100.0 if damage <= 1.0 else damage
             if damage <= 0 and raw:

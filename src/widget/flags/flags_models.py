@@ -21,6 +21,8 @@ class FlagCar:
     speed_kmh: float = 0.0
     is_blue_context: bool = False
     radar_order: int = 0
+    # Setor atual do carro (1-3) quando a fonte informa; 0 = desconhecido.
+    sector: int = 0
 
 
 @dataclass(slots=True)
@@ -33,6 +35,9 @@ class FlagAlert:
     tempo_gap: float = 0.0
     cars: list[FlagCar] = field(default_factory=list)
     player_is_hazard: bool = False
+    # Setor do carro identificado e setores sob amarela (fonte: LMU).
+    sector: int = 0
+    yellow_sectors: tuple[int, ...] = ()
 
 
 @dataclass(slots=True)

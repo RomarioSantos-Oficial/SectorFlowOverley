@@ -34,6 +34,7 @@ from .delta_models import (
     announcement_kind,
     fastest_text_color,
     gain_loss_enabled,
+    header_font_sizes,
     SECTOR_BETTER,
     SECTOR_SESSION_BEST,
     SECTOR_WORSE,
@@ -432,8 +433,10 @@ class DeltaRenderer:
             0.0, float(config.get("header_cell_gap", 3.0) or 0.0)
         ) * scale
 
-        label_size = max(7.0, float(config.get("header_label_size", 10.0)) * scale)
-        value_size = max(7.0, float(config.get("header_value_size", 19.0)) * scale)
+        # Valores maiores que os rótulos, tudo em negrito (_font).
+        label_base, value_base = header_font_sizes(config)
+        label_size = max(7.0, label_base * scale)
+        value_size = max(7.0, value_base * scale)
         vertical_padding = max(1.0, 3.0 * scale)
 
         x = rect.left()
@@ -1200,6 +1203,7 @@ class DeltaRenderer:
         # Todas as fontes do Delta usam peso em negrito, inclusive
         # textos auxiliares e fallbacks que antes solicitavam fonte normal.
         font.setBold(True)
+        font.setWeight(QFont.Weight.Bold)
         # Números estáveis (delta, tempos, setores) sem tremer de largura.
         return apply_tabular_numbers(font)
 

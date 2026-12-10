@@ -41,6 +41,7 @@ from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.base.style import apply_editor_style
 
 from src.i18n import tr
+from src.widget.base.config_defaults import WEATHER_COLOR_DEFAULTS
 
 
 class WeatherEditor(QDialog):
@@ -120,17 +121,17 @@ class WeatherEditor(QDialog):
             ),
             (
                 "show_wet_status",
-                "Aviso de pista molhada:",
+                "Aviso de pista molhada (geral):",
                 True,
             ),
             (
                 "show_rain_indicator",
-                "Indicador de chuva:",
+                "Indicador de chuva (dentro do aviso):",
                 True,
             ),
             (
                 "show_wet_indicator",
-                "Indicador de pista molhada:",
+                "Indicador de pista molhada (dentro do aviso):",
                 True,
             ),
             (
@@ -523,7 +524,7 @@ class WeatherEditor(QDialog):
             str(
                 self.config.get(
                     "font_name",
-                    "Arial",
+                    "Segoe UI",
                 )
             )
         )
@@ -595,7 +596,6 @@ class WeatherEditor(QDialog):
 
         labels = {
             "background": "Fundo principal do clima",
-            "panel": "Fundo das temperaturas (legado)",
             "track_temp": "Temperatura da pista",
             "air_temp": "Temperatura do ar",
             "muted": "Texto dos minutos",
@@ -615,7 +615,7 @@ class WeatherEditor(QDialog):
                 )
                 .get(
                     key,
-                    "#FFFFFF",
+                    WEATHER_COLOR_DEFAULTS.get(key, "#FFFFFF"),
                 )
             )
             button.clicked.connect(
@@ -661,7 +661,7 @@ class WeatherEditor(QDialog):
             )
             .get(
                 key,
-                "#FFFFFF",
+                WEATHER_COLOR_DEFAULTS.get(key, "#FFFFFF"),
             )
         )
         selected = QColorDialog.getColor(

@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
 from src.i18n import tr
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import LAP_TIMER_COLOR_DEFAULTS, config_bool
+from src.widget.base.config_defaults import config_bool
 
 
 class LapTimerEditor(QDialog):
@@ -44,7 +46,7 @@ class LapTimerEditor(QDialog):
         )
         for key, label in choices:
             check = QCheckBox()
-            check.setChecked(bool(self.config.get(key, key not in {"show_theoretical", "show_remaining"})))
+            check.setChecked(config_bool(self.config.get(key, key not in {"show_theoretical", "show_remaining"}), key not in {"show_theoretical", "show_remaining"}))
             check.toggled.connect(lambda value, name=key: self._set(name, value))
             form.addRow(label + ":", check)
         information_page.addWidget(fields)
@@ -54,7 +56,7 @@ class LapTimerEditor(QDialog):
         visual = QGroupBox("Tipografia, dimensões e cores")
         vf = QFormLayout(visual)
         family = QFontComboBox()
-        configured_font = QFont(str(self.config.get("font_name", "Bahnschrift Condensed")))
+        configured_font = QFont(str(self.config.get("font_name", "Segoe UI")))
         configured_font.setPointSize(10)
         family.setCurrentFont(configured_font)
         family.currentFontChanged.connect(lambda font: self._set("font_name", font.family()))
@@ -80,11 +82,11 @@ class LapTimerEditor(QDialog):
             spin.valueChanged.connect(lambda value, name=key: self._set(name, value))
             vf.addRow(label + ":", spin)
         background = QCheckBox()
-        background.setChecked(bool(self.config.get("background_enabled", True)))
+        background.setChecked(config_bool(self.config.get("background_enabled", True), True))
         background.toggled.connect(lambda value: self._set("background_enabled", value))
         vf.addRow("Fundo principal:", background)
         panels = QCheckBox()
-        panels.setChecked(bool(self.config.get("row_backgrounds", True)))
+        panels.setChecked(config_bool(self.config.get("row_backgrounds", True), True))
         panels.toggled.connect(lambda value: self._set("row_backgrounds", value))
         vf.addRow("Fundo das linhas:", panels)
         for key, label in (
@@ -95,7 +97,7 @@ class LapTimerEditor(QDialog):
             ("predicted", "Cor da previsão"), ("theoretical", "Cor da volta teórica"),
             ("invalid", "Cor da volta inválida"),
         ):
-            default_color = "#B51B69" if key == "current_background" else "#FFFFFF"
+            default_color = LAP_TIMER_COLOR_DEFAULTS.get(key, "#FFFFFF")
             button = QPushButton(str(self.config.get("colors", {}).get(key, default_color)))
             button.clicked.connect(lambda _=False, name=key, target=button: self._pick_color(name, target))
             vf.addRow(label + ":", button)
@@ -118,7 +120,7 @@ class LapTimerEditor(QDialog):
         self.config_changed.emit(deepcopy(self.config))
 
     def _pick_color(self, key: str, button: QPushButton) -> None:
-        default_color = "#B51B69" if key == "current_background" else "#FFFFFF"
+        default_color = LAP_TIMER_COLOR_DEFAULTS.get(key, "#FFFFFF")
         current = QColor(str(self.config.get("colors", {}).get(key, default_color)))
         color = QColorDialog.getColor(current, self, tr("Escolher cor"),
             QColorDialog.ColorDialogOption.ShowAlphaChannel)

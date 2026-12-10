@@ -155,6 +155,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
         self.config["class_leader_marker_texts"] = {"HYPERCAR": "🥇"}
         self.widget.update_config(self.config)
         text, image, color = self.widget._leader_marker_style(driver, "class")
+        # Texto individual por classe e respeitado como escolhido.
         self.assertEqual(text, "🥇")
         self.assertEqual(image, "")
         self.assertEqual(color.name(), "#123456")
@@ -166,7 +167,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
         }
         self.widget.update_config(self.config)
         text, image, color = self.widget._leader_marker_style(driver, "class")
-        self.assertEqual(text, "🥇")
+        self.assertEqual(text, "")
         self.assertEqual(image, "/classes/hypercar.png")
 
     def test_overall_leader_has_distinct_default_emblem(self) -> None:
@@ -344,10 +345,10 @@ class MapOverlayFeaturesTest(unittest.TestCase):
                     self.assertEqual(config[key], value, key)
             self.assertEqual(normalize_map_fps(config.get("map_fps")), 30)
             self.assertEqual(config["class_colors"]["IC"], "#5A5B5D")
-            self.assertEqual(config["colors"]["vehicle_player"], "#FF54B8")
-            self.assertEqual(config["colors"]["vehicle_player_marker"], "#FF54B8")
+            self.assertEqual(config["colors"]["vehicle_player"], "#FFD21F")
+            self.assertEqual(config["colors"]["vehicle_player_marker"], "#FFD21F")
             self.assertEqual(config["colors"]["leader_marker_overall"], "#F5C451")
-            self.assertEqual(config["colors"]["vehicle_player_marker"], "#FF54B8")
+            self.assertEqual(config["colors"]["vehicle_player_marker"], "#FFD21F")
 
 
 if __name__ == "__main__":

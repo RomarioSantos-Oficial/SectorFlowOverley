@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .map_models import MapPoint, TrackMapData
+from src.widget.base.config_defaults import config_bool
 
 
 class TrackMapBuilder:
@@ -444,7 +445,7 @@ class TrackMapBuilder:
                 float(
                     self.config.get(
                         "minimum_mapping_coverage",
-                        0.82,
+                        0.95,
                     )
                 ),
             ),
@@ -507,12 +508,10 @@ class TrackMapBuilder:
             coverage=coverage,
         )
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "save_map_cache",
                 True,
-            )
-        ):
+            ), True):
             self._save_cache(data)
 
         return data
@@ -602,12 +601,10 @@ class TrackMapBuilder:
         self,
         key: str,
     ) -> TrackMapData | None:
-        if not bool(
-            self.config.get(
+        if not config_bool(self.config.get(
                 "load_map_cache",
                 True,
-            )
-        ):
+            ), True):
             return None
 
         path = self.cache_dir / f"{key}.json"

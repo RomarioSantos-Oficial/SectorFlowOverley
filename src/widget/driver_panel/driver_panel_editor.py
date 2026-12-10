@@ -27,6 +27,8 @@ from PySide6.QtWidgets import (
 
 from src.i18n import tr
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import DRIVER_PANEL_COLOR_DEFAULTS, config_bool
+from src.widget.base.config_defaults import config_bool
 
 
 class DriverPanelEditor(QDialog):
@@ -107,7 +109,7 @@ class DriverPanelEditor(QDialog):
             ("pedals", "Barras dos pedais"),
         ):
             check = QCheckBox()
-            check.setChecked(bool(elements.get(key, True)))
+            check.setChecked(config_bool(elements.get(key, True), True))
             check.toggled.connect(
                 lambda value, k=key: self._set_nested("elements", k, value)
             )
@@ -119,13 +121,13 @@ class DriverPanelEditor(QDialog):
         group = QGroupBox("Barras individuais dos pedais")
         form = QFormLayout(group)
         pedal_elements = self.config.setdefault("pedal_elements", {})
-        for key, label in (
-            ("throttle", "Mostrar acelerador"),
-            ("brake", "Mostrar freio"),
-            ("clutch", "Mostrar embreagem"),
+        for key, label, default in (
+            ("throttle", "Mostrar acelerador", True),
+            ("brake", "Mostrar freio", True),
+            ("clutch", "Mostrar embreagem", False),
         ):
             check = QCheckBox()
-            check.setChecked(bool(pedal_elements.get(key, True)))
+            check.setChecked(config_bool(pedal_elements.get(key, default), default))
             check.toggled.connect(
                 lambda value, k=key: self._set_nested("pedal_elements", k, value)
             )
@@ -145,7 +147,7 @@ class DriverPanelEditor(QDialog):
         gap.setRange(0.0, 40.0)
         gap.setSingleStep(1.0)
         gap.setSuffix(" px")
-        gap.setValue(float(self.config.get("pedal_bar_gap", 9.0)))
+        gap.setValue(float(self.config.get("pedal_bar_gap", 10.0)))
         gap.valueChanged.connect(
             lambda value: self._set_root("pedal_bar_gap", value)
         )
@@ -166,7 +168,7 @@ class DriverPanelEditor(QDialog):
             ("pedal_show_peaks", "Mostrar marcador do pico máximo"),
         ):
             check = QCheckBox()
-            check.setChecked(bool(self.config.get(key, True)))
+            check.setChecked(config_bool(self.config.get(key, False), False))
             check.toggled.connect(lambda value, k=key: self._set_root(k, value))
             form.addRow(label + ":", check)
 
@@ -225,10 +227,19 @@ class DriverPanelEditor(QDialog):
         interval = QComboBox()
         interval.addItems(("5 s", "10 s", "15 s", "20 s", "30 s", "45 s", "60 s", "90 s", "120 s", "180 s", "300 s", "600 s", "Volta", "Sessão"))
         interval.setCurrentText(
-            "Volta" if bool(self.config.get("compare_personal_best", False))
+            "Volta" if config_bool(self.config.get("compare_personal_best", False), False)
             else str(self.config.get("graph_interval", "10 s"))
         )
-        interval.currentTextChanged.connect(lambda value: self._set_root("graph_interval", value))
+        def set_interval(value: str) -> None:
+            self._set_root("graph_interval", value)
+            # "Volta" e a comparacao com a melhor volta sao a mesma
+            # coisa: sem sincronizar, escolher "Volta" nao ligava a
+            # comparacao e trocar o intervalo com ela ligada era
+            # ignorado pelo grafico.
+            self._set_root("compare_personal_best", value == "Volta")
+            compare_best.setChecked(value == "Volta")
+
+        interval.currentTextChanged.connect(set_interval)
         form.addRow("Intervalo exibido:", interval)
 
         graph_width = QSpinBox()
@@ -315,24 +326,27 @@ class DriverPanelEditor(QDialog):
         marker_scale.valueChanged.connect(lambda value: self._set_root("graph_marker_scale", value))
         form.addRow("Tamanho dos pontos de destaque:", marker_scale)
 
-        for key, label in (
-            ("graph_show_grid", "Mostrar grade do gráfico"),
-            ("graph_show_scale_labels", "Mostrar escala numérica"),
-            ("graph_extrema_markers", "Destacar pontos mínimo e máximo do acelerador"),
-            ("graph_curve_glow", "Realce suave das linhas"),
-            ("graph_tc_highlight", "Destacar em amarelo o trecho com controle de tração (TC) atuando"),
+        for key, label, default in (
+            ("graph_show_grid", "Mostrar grade do gráfico", False),
+            ("graph_show_scale_labels", "Mostrar escala numérica", False),
+            ("graph_extrema_markers", "Destacar pontos mínimo e máximo do acelerador", True),
+            ("graph_curve_glow", "Realce suave das linhas", True),
+            ("graph_tc_highlight", "Destacar em amarelo o trecho com controle de tração (TC) atuando", True),
+            ("graph_abs_highlight", "Destacar em laranja o trecho do freio com ABS atuando", True),
         ):
             check = QCheckBox()
-            check.setChecked(bool(self.config.get(key, True)))
+            check.setChecked(config_bool(self.config.get(key, default), default))
             check.toggled.connect(lambda value, k=key: self._set_root(k, value))
             form.addRow(label + ":", check)
 
         compare_best = QCheckBox("Comparar com minha melhor volta salva")
-        compare_best.setChecked(bool(self.config.get("compare_personal_best", False)))
+        compare_best.setChecked(config_bool(self.config.get("compare_personal_best", False), False))
         def set_compare_best(enabled: bool) -> None:
             self._set_root("compare_personal_best", enabled)
             if enabled:
                 interval.setCurrentText("Volta")
+            elif interval.currentText() == "Volta":
+                interval.setCurrentText("10 s")
 
         compare_best.toggled.connect(set_compare_best)
         scope = QComboBox()
@@ -355,16 +369,15 @@ class DriverPanelEditor(QDialog):
         form = QFormLayout(group)
         layout = self.config.setdefault("layout", {})
 
-        segments = QSpinBox()
-        segments.setRange(12, 12)
-        segments.setValue(12)
-        segments.setEnabled(False)
-        form.addRow("Blocos da faixa (12):", segments)
+        form.addRow(QLabel("Blocos da faixa: 12"))
 
         def add_threshold(key: str, label: str, default: float, minimum: float = 0.50) -> None:
             spin = QDoubleSpinBox()
-            spin.setRange(minimum, 1.20)
-            spin.setSingleStep(0.1)
+            # Faixa em %: antes era 0-1.20 mas o valor entrava x100,
+            # o Qt clampava em 1.2 e o primeiro ajuste gravava ~0.012,
+            # destruindo o limiar salvo.
+            spin.setRange(minimum * 100.0, 120.0)
+            spin.setSingleStep(0.5)
             spin.setDecimals(1)
             spin.setSuffix("%")
             spin.setValue(float(layout.get(key, default)) * 100.0)
@@ -540,7 +553,7 @@ class DriverPanelEditor(QDialog):
         font.setEditable(True)
         font.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         font.setCurrentText(
-            str(font_cfg.get("family", "Bahnschrift Light"))
+            str(font_cfg.get("family", "Segoe UI"))
         )
         font.currentTextChanged.connect(
             lambda v:
@@ -569,7 +582,7 @@ class DriverPanelEditor(QDialog):
             float(
                 self.config.get(
                     "background_opacity",
-                    0.88,
+                    1.0,
                 )
             )
         )
@@ -602,15 +615,11 @@ class DriverPanelEditor(QDialog):
             ("text", "Texto"),
             ("muted", "Texto secundário"),
             ("background", "Fundo"),
-            ("panel", "Painéis internos (padrão)"),
             ("graph_background", "Fundo do gráfico"),
             ("graph_border", "Borda do gráfico"),
             ("pedals_background", "Fundo das barras dos pedais"),
             ("pedals_border", "Borda das barras dos pedais"),
-            ("rpm_background", "Fundo da área de RPM"),
             ("rpm_border", "Borda da área de RPM"),
-            ("steering_background", "Fundo da área do volante"),
-            ("steering_border", "Borda da área do volante"),
             ("pedal_track", "Fundo interno das barras"),
             ("personal_best_throttle", "Melhor volta — acelerador"),
             ("personal_best_brake", "Melhor volta — freio"),
@@ -622,6 +631,8 @@ class DriverPanelEditor(QDialog):
             ("gear", "Marcha"),
             ("graph_reference", "Linha superior do gráfico"),
             ("graph_marker", "Pontos de destaque do gráfico"),
+            ("tc_highlight", "Trecho com TC atuando (acelerador)"),
+            ("abs_highlight", "Trecho com ABS atuando (freio)"),
             ("rpm_flash", "RPM em alerta (roxo)"),
             ("rpm_value_background", "Fundo da caixa de RPM"),
             ("rpm_value_border", "Borda da caixa de RPM"),
@@ -629,7 +640,6 @@ class DriverPanelEditor(QDialog):
             ("brake", "Freio"),
             ("clutch", "Embreagem"),
             ("speed", "Velocidade"),
-            ("rpm_graph", "RPM no gráfico"),
             ("steering_graph", "Volante no gráfico"),
             ("wheel", "Volante"),
             ("steering_marker", "Bolinha indicadora do volante"),
@@ -639,7 +649,7 @@ class DriverPanelEditor(QDialog):
                 self.config.setdefault(
                     "colors",
                     {},
-                ).get(key, "#FFFFFF")
+                ).get(key, DRIVER_PANEL_COLOR_DEFAULTS.get(key, "#FFFFFF"))
             )
             button.clicked.connect(
                 lambda checked=False, k=key:
@@ -713,7 +723,7 @@ class DriverPanelEditor(QDialog):
             self.config.setdefault(
                 "colors",
                 {},
-            ).get(key, "#FFFFFF")
+            ).get(key, DRIVER_PANEL_COLOR_DEFAULTS.get(key, "#FFFFFF"))
         )
 
         color = QColorDialog.getColor(

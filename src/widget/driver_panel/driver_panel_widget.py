@@ -12,6 +12,8 @@ from PySide6.QtWidgets import QWidget
 from src.laps.archive import LapArchiveStore, local_owner_key
 
 from .driver_panel_renderer import DriverPanelRenderer, DriverPanelViewData
+from .graph_logic import HighlightDebouncer
+from src.widget.base.config_defaults import config_bool
 
 
 class DriverPanelWidget(QWidget):
@@ -38,9 +40,9 @@ class DriverPanelWidget(QWidget):
         self._personal_best_trace: list[dict[str, float]] = []
         self._next_personal_best_check = 0.0
         self._current_lap_marker: int | None = None
-        # (distancia, acelerador, freio, tc_ativo) da volta atual
-        self._current_lap_samples: list[tuple[float, float, float, bool]] = []
-        self._current_lap_graph: list[tuple[float, float, float, bool]] = []
+        # (distancia, acelerador, freio, tc_ativo, abs_ativo) da volta atual
+        self._current_lap_samples: list[tuple[float, float, float, bool, bool]] = []
+        self._current_lap_graph: list[tuple[float, float, float, bool, bool]] = []
         self._current_lap_capture_started = False
 
         history_size = max(
@@ -57,10 +59,15 @@ class DriverPanelWidget(QWidget):
         # TC atuando em cada amostra do historico (mesmo tamanho/ordem
         # das series de pedal): o trecho amarelo fica onde aconteceu.
         self.tc_history: deque[bool] = deque(maxlen=history_size)
+        self.abs_history: deque[bool] = deque(maxlen=history_size)
+        # Debounce na captura: o estado gravado nunca e reescrito,
+        # entao segmento antigo nao pisca/muda em redesenhos.
+        self._tc_debouncer = HighlightDebouncer()
+        self._abs_debouncer = HighlightDebouncer()
         self._history_interval_s = 1.0 / 30.0
         self._next_history_sample_at = 0.0
         self._visible_history_cache: tuple[list, ...] = (
-            [], [], [], [], [], [], []
+            [], [], [], [], [], [], [], []
         )
         self._active_graph_interval = str(
             config.get("graph_interval", "10 s")
@@ -102,7 +109,7 @@ class DriverPanelWidget(QWidget):
             float(self.config.get("opacity", 0.96))
         )
 
-        interval = "Volta" if bool(self.config.get("compare_personal_best", False)) else str(self.config.get("graph_interval", "10 s"))
+        interval = "Volta" if config_bool(self.config.get("compare_personal_best", False), False) else str(self.config.get("graph_interval", "10 s"))
         seconds = {"5 s": 5, "10 s": 10, "15 s": 15, "20 s": 20, "30 s": 30, "45 s": 45, "60 s": 60, "90 s": 90, "120 s": 120, "180 s": 180, "300 s": 300, "600 s": 600, "Volta": 180, "Sessão": 3600}.get(interval, 10)
         history_rate = min(
             120,
@@ -126,6 +133,7 @@ class DriverPanelWidget(QWidget):
             self.speed_history = deque(self.speed_history, maxlen=history_size)
             self.history_times = deque(self.history_times, maxlen=history_size)
             self.tc_history = deque(self.tc_history, maxlen=history_size)
+            self.abs_history = deque(self.abs_history, maxlen=history_size)
 
         if interval != self._active_graph_interval:
             self.clear_graph()
@@ -182,6 +190,7 @@ class DriverPanelWidget(QWidget):
         )
         clutch = max(0.0, min(1.0, float(getattr(player_data, "clutch", 0.0))))
         tc_active = bool(getattr(player_data, "tc_active", False))
+        abs_active = bool(getattr(player_data, "abs_active", False))
         self._graph_throttle_samples.append(throttle)
         self._graph_brake_samples.append(brake)
         self._graph_clutch_samples.append(clutch)
@@ -215,7 +224,8 @@ class DriverPanelWidget(QWidget):
             self.steering_history.append((self._smoothed_steering + 1.0) * 0.5)
             self.speed_history.append(min(1.0, speed_kmh / 350.0))
             self.history_times.append(now)
-            self.tc_history.append(tc_active)
+            self.tc_history.append(self._tc_debouncer.feed(tc_active))
+            self.abs_history.append(self._abs_debouncer.feed(abs_active))
             self._visible_history_cache = self._visible_history(now)
 
         self.view_data = DriverPanelViewData(
@@ -238,7 +248,7 @@ class DriverPanelWidget(QWidget):
         )
         self._previous_throttle = throttle
         self._previous_brake = brake
-        self._update_personal_best_trace(player_data, throttle, brake, now, tc_active)
+        self._update_personal_best_trace(player_data, throttle, brake, now, self._tc_debouncer.state, self._abs_debouncer.state)
 
         self.update()
 
@@ -274,9 +284,10 @@ class DriverPanelWidget(QWidget):
         brake: float,
         now: float,
         tc_active: bool = False,
+        abs_active: bool = False,
     ) -> None:
         if (
-            not bool(self.config.get("compare_personal_best", False))
+            not config_bool(self.config.get("compare_personal_best", False), False)
         ):
             return
         track = str(getattr(frame, "track_name", "") or "")
@@ -316,7 +327,7 @@ class DriverPanelWidget(QWidget):
             self._current_lap_samples.clear()
             self._current_lap_capture_started = False
             return
-        self._current_lap_samples.append((ratio, throttle, brake, tc_active))
+        self._current_lap_samples.append((ratio, throttle, brake, tc_active, abs_active))
 
     def _comparison_graph(self) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
         if len(self._current_lap_samples) > 600:
@@ -346,6 +357,9 @@ class DriverPanelWidget(QWidget):
         self.speed_history.clear()
         self.history_times.clear()
         self.tc_history.clear()
+        self.abs_history.clear()
+        self._tc_debouncer.reset()
+        self._abs_debouncer.reset()
         self._max_rpm_seen = 0.0
         self._max_throttle_seen = 0.0
         self._max_brake_seen = 0.0
@@ -354,7 +368,7 @@ class DriverPanelWidget(QWidget):
         self._graph_brake_samples.clear()
         self._graph_clutch_samples.clear()
         self._next_history_sample_at = 0.0
-        self._visible_history_cache = ([], [], [], [], [], [], [])
+        self._visible_history_cache = ([], [], [], [], [], [], [], [])
         self.update()
 
     def set_edit_mode(self, enabled: bool) -> None:
@@ -374,12 +388,12 @@ class DriverPanelWidget(QWidget):
         del event
 
         painter = QPainter(self)
-        throttle, brake, clutch, rpm, steering, speed, tc_flags = (
+        throttle, brake, clutch, rpm, steering, speed, tc_flags, abs_flags = (
             self._visible_history_cache
         )
         reference_throttle: list[tuple[float, float]] = []
         reference_brake: list[tuple[float, float]] = []
-        compare_best = bool(self.config.get("compare_personal_best", False))
+        compare_best = config_bool(self.config.get("compare_personal_best", False), False)
         if compare_best:
             reference_throttle, reference_brake = self._comparison_graph()
             if self._current_lap_capture_started:
@@ -388,6 +402,10 @@ class DriverPanelWidget(QWidget):
                 brake = [(sample[0], sample[2]) for sample in current]
                 tc_flags = [
                     bool(sample[3]) if len(sample) > 3 else False
+                    for sample in current
+                ]
+                abs_flags = [
+                    bool(sample[4]) if len(sample) > 4 else False
                     for sample in current
                 ]
         self.renderer.draw(
@@ -405,6 +423,7 @@ class DriverPanelWidget(QWidget):
             reference_throttle,
             reference_brake,
             tc_flags,
+            abs_flags,
         )
 
         if self.edit_mode:
@@ -423,10 +442,11 @@ class DriverPanelWidget(QWidget):
             list(self.clutch_history),
         ]
         tc_flags = list(self.tc_history)
+        abs_flags = list(self.abs_history)
         if not times:
-            return tuple(series + [[], [], [], []])
+            return tuple(series + [[], [], [], [], []])
 
-        interval = "Volta" if bool(self.config.get("compare_personal_best", False)) else str(self.config.get("graph_interval", "10 s"))
+        interval = "Volta" if config_bool(self.config.get("compare_personal_best", False), False) else str(self.config.get("graph_interval", "10 s"))
         seconds = {"5 s": 5.0, "10 s": 10.0, "15 s": 15.0, "20 s": 20.0, "30 s": 30.0, "45 s": 45.0, "60 s": 60.0, "90 s": 90.0, "120 s": 120.0, "180 s": 180.0, "300 s": 300.0, "600 s": 600.0}.get(interval)
         points = max(2, min(6000, int(self.config.get("graph_history_points", 240))))
         if seconds is not None:
@@ -451,7 +471,11 @@ class DriverPanelWidget(QWidget):
                 tc_flags[index] if index < len(tc_flags) else False
                 for index in indexes
             ]
-            return tuple(timed + [[], [], [], visible_tc])
+            visible_abs = [
+                abs_flags[index] if index < len(abs_flags) else False
+                for index in indexes
+            ]
+            return tuple(timed + [[], [], [], visible_tc, visible_abs])
 
         # Volta/sessão não possuem duração fixa antecipadamente; nesses modos
         # apenas reduzimos a resolução sem alterar a ordem das amostras.
@@ -466,7 +490,11 @@ class DriverPanelWidget(QWidget):
                 tc_flags[index] if index < len(tc_flags) else False
                 for index in indexes
             ]
-        return tuple(series + [[], [], [], tc_flags])
+            abs_flags = [
+                abs_flags[index] if index < len(abs_flags) else False
+                for index in indexes
+            ]
+        return tuple(series + [[], [], [], tc_flags, abs_flags])
 
     def _draw_resize_handle(self, painter: QPainter) -> None:
         size = max(10, int(min(self.width(), self.height()) * 0.055))

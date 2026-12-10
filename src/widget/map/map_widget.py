@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import math
 import time
 from bisect import bisect_right
@@ -46,7 +45,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.widget.base.classes import canonical_class
+from src.widget.base.classes import canonical_class, driver_class_text
+from src.widget.base.yellow import is_yellow_causer
 from src.widget.base.style import (
     apply_tabular_numbers,
     contrast_ratio,
@@ -65,11 +65,15 @@ from .map_motion import (
     is_teleport,
     kept_point_indices,
     leader_marker_kind,
+    PitExitTracker,
+    marker_colors,
+    pit_exit_blue_number,
     nearest_index_by_distance,
     normalize_map_fps,
     normalized_leader_text,
     static_layer_key,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 PROJECT_ROOT = Path(
@@ -103,14 +107,14 @@ def map_leader_roles(
     config: dict[str, Any],
 ) -> tuple[str, ...]:
     if (
-        bool(config.get("show_overall_leader_marker", True))
+        config_bool(config.get("show_overall_leader_marker", True), True)
         and int(getattr(driver, "position", 0) or 0) == 1
     ):
         # O líder geral já é, necessariamente, o destaque máximo. Não
         # desenhe uma segunda coroa de categoria sobre a mesma bolinha.
         return ("overall",)
     if (
-        bool(config.get("show_class_leader_markers", True))
+        config_bool(config.get("show_class_leader_markers", True), True)
         and int(getattr(driver, "position_in_class", 0) or 0) == 1
     ):
         return ("class",)
@@ -191,6 +195,7 @@ class TrackMapWidget(QWidget):
         self._track_distance_cache_key: int | None = None
         self._track_distances_cache: list[float] = []
         self._pit_states: dict[tuple[str, str], bool] = {}
+        self._pit_exit_tracker = PitExitTracker()
         # Camada estatica (fundo + cabecalho + tracado) em pixmap: so e
         # redesenhada quando a chave de map_motion muda; por quadro vai
         # um blit + os marcadores. Brushes/pens/fontes em cache para nao
@@ -437,12 +442,10 @@ class TrackMapWidget(QWidget):
             ),
         )
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "lock_aspect_ratio",
                 True,
-            )
-        ):
+            ), True):
             height = width
         else:
             height = max(
@@ -488,6 +491,13 @@ class TrackMapWidget(QWidget):
         session: Any,
     ) -> None:
         self.session = session
+        for driver in list(getattr(session, "drivers", []) or []):
+            self._pit_exit_tracker.update(
+                self._driver_motion_key(driver),
+                bool(getattr(driver, "in_pits", False))
+                or bool(getattr(driver, "in_garage", False)),
+                int(getattr(driver, "laps", 0) or 0),
+            )
         self.map_data = self.builder.update(
             session
         )
@@ -563,9 +573,13 @@ class TrackMapWidget(QWidget):
             self._player_driver,
         )
         # Ordem de desenho: carros comuns, lider de classe, lider
-        # geral e por ultimo (por cima) o piloto.
+        # geral, carros sob bandeira e por ultimo (por cima) o piloto.
+        # Quem está sob amarela/azul precisa ser identificável no mapa
+        # escolhido, não escondido atrás do pelotão.
         def _draw_priority(driver: Any) -> tuple[int, bool]:
-            if int(getattr(driver, "position", 999) or 999) == 1:
+            if self._flag_ring_color(driver, {}) is not None:
+                leader = 3
+            elif int(getattr(driver, "position", 999) or 999) == 1:
                 leader = 2
             elif int(
                 getattr(driver, "position_in_class", 999) or 999
@@ -628,9 +642,7 @@ class TrackMapWidget(QWidget):
                 ):
                     self._motion_start_positions[key] = target
         self._pit_states = pit_states
-        smoothing_enabled = bool(
-            self.config.get("smooth_vehicle_motion", True)
-        )
+        smoothing_enabled = config_bool(self.config.get("smooth_vehicle_motion", True), True)
         if not smoothing_enabled or interval <= 0.0 or interval > 0.30:
             self._motion_start_positions = dict(targets)
             self._motion_duration = 0.0
@@ -711,7 +723,7 @@ class TrackMapWidget(QWidget):
 
     def _animate_motion(self) -> None:
         if (
-            not bool(self.config.get("smooth_vehicle_motion", True))
+            not config_bool(self.config.get("smooth_vehicle_motion", True), True)
             or self._motion_duration <= 0.0
             or time.monotonic() >= self._motion_start_time + self._motion_duration
         ):
@@ -730,6 +742,7 @@ class TrackMapWidget(QWidget):
         self._motion_duration = 0.0
         self._last_motion_snapshot_time = None
         self._pit_states = {}
+        self._pit_exit_tracker.reset()
         self._deferred_timer.stop()
         self._repaint_gate.invalidate()
         self._refresh_render_drivers()
@@ -910,12 +923,10 @@ class TrackMapWidget(QWidget):
             12.0 * s,
         )
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_background",
                 True,
-            )
-        ):
+            ), True):
             # Moldura padrao da base (tokens do tema, raio uniforme) com
             # piso de opacidade sobre o fundo claro do jogo.
             tokens = resolve_tokens(self.config)
@@ -945,12 +956,10 @@ class TrackMapWidget(QWidget):
                 24.0,
                 42.0 * s,
             )
-            if bool(
-                self.config.get(
+            if config_bool(self.config.get(
                     "show_header",
                     True,
-                )
-            )
+                ), True)
             else 0.0
         )
 
@@ -1205,12 +1214,10 @@ class TrackMapWidget(QWidget):
         s = self._responsive_scale
 
         if (
-            bool(
-                self.config.get(
+            config_bool(self.config.get(
                     "show_map_background",
                     True,
-                )
-            )
+                ), True)
             and circular
         ):
             fill = QColor(
@@ -1291,12 +1298,10 @@ class TrackMapWidget(QWidget):
         )
         painter.drawPath(path)
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_start_line",
                 True,
-            )
-        ):
+            ), True):
             self._draw_cross_line(
                 painter,
                 data.points,
@@ -1322,12 +1327,10 @@ class TrackMapWidget(QWidget):
                 * s,
             )
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_sector_lines",
                 True,
-            )
-        ):
+            ), True):
             for sector_point in data.sector_points:
                 index = self._nearest_point_index(
                     data.points,
@@ -1428,9 +1431,7 @@ class TrackMapWidget(QWidget):
             world_x, world_z, distance = (
                 self._interpolated_driver_position(driver)
             )
-            if data is not None and data.complete and bool(
-                self.config.get("use_track_distance_positions", True)
-            ):
+            if data is not None and data.complete and config_bool(self.config.get("use_track_distance_positions", True), True):
                 track_position = self._track_position_at_distance(
                     data.points,
                     distance,
@@ -1619,12 +1620,10 @@ class TrackMapWidget(QWidget):
         )
         painter.drawEllipse(circle)
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_start_line",
                 True,
-            )
-        ):
+            ), True):
             center_y = circle.center().y()
             painter.setPen(
                 QPen(
@@ -1735,14 +1734,24 @@ class TrackMapWidget(QWidget):
             is_player,
             float(self.config.get("player_marker_scale", 1.10)),
         )
-        fill = self._vehicle_color(
-            driver,
-            player,
+        # Regra unica de cor (marker_colors): preenchimento E contorno
+        # sao sempre a cor da categoria, igual para todos os carros da
+        # mesma categoria. Diferenca de volta, bandeira e pit nao
+        # recolorem a bolinha: viram indicadores separados e discretos.
+        marker = marker_colors(
+            self._driver_class_name(driver),
+            self.config,
+            is_player=is_player,
+            yellow_causer=is_yellow_causer(driver, self.session),
+            pit_exit_blue=pit_exit_blue_number(
+                self.config,
+                self._pit_exit_tracker,
+                self._driver_motion_key(driver),
+                int(getattr(driver, "laps", 0) or 0),
+            ),
         )
-        outline_color = colors.get(
-            "vehicle_outline",
-            "#0A0A0A",
-        )
+        fill = QColor(marker.fill)
+        outline_color = marker.outline
         outline_width = max(
             0.0,
             float(
@@ -1753,14 +1762,9 @@ class TrackMapWidget(QWidget):
             )
             * s,
         )
-
         if is_player:
             # A espessura do anel do jogador é independente do contorno
             # dos demais carros e pode ser personalizada no editor.
-            outline_color = colors.get(
-                "vehicle_player_marker",
-                "#FF54B8",
-            )
             outline_width = max(
                 0.5,
                 float(
@@ -1771,9 +1775,6 @@ class TrackMapWidget(QWidget):
                 )
                 * s,
             )
-        else:
-            # Os carros adversários preservam o contorno de sua categoria.
-            outline_color = fill
 
         rect = QRectF(
             point.x() - size / 2.0,
@@ -1798,7 +1799,7 @@ class TrackMapWidget(QWidget):
         painter.drawEllipse(rect.adjusted(-halo, -halo, halo, halo))
         painter.setPen(
             self._pen(QColor(outline_color), outline_width)
-            if outline_width > 0 and not is_player
+            if outline_width > 0
             else Qt.PenStyle.NoPen
         )
         if player_image is not None:
@@ -1821,7 +1822,7 @@ class TrackMapWidget(QWidget):
         # do jogador nunca seja encoberto por um marcador personalizado.
         if is_player:
             marker_color = QColor(
-                colors.get("vehicle_player_marker", "#FF54B8")
+                colors.get("vehicle_player_marker", "#FFD21F")
             )
             ring_rect = rect.adjusted(
                 -outline_width / 2.0,
@@ -1884,25 +1885,19 @@ class TrackMapWidget(QWidget):
 
         painter.restore()
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_vehicle_standings",
                 True,
-            )
-        ):
+            ), True):
             if (
-                bool(
-                    self.config.get(
+                config_bool(self.config.get(
                         "enable_multi_class_styling",
                         True,
-                    )
-                )
-                and bool(
-                    self.config.get(
+                    ), True)
+                and config_bool(self.config.get(
                         "show_position_in_class",
                         True,
-                    )
-                )
+                    ), True)
             ):
                 position = int(
                     getattr(
@@ -1954,7 +1949,7 @@ class TrackMapWidget(QWidget):
                 )
             )
             fill_name = fill.name()
-            number_color = max(
+            number_color = marker.number_color or max(
                 (configured, "#FFFFFF", "#10151D"),
                 key=lambda candidate: contrast_ratio(candidate, fill_name),
             )
@@ -2008,18 +2003,9 @@ class TrackMapWidget(QWidget):
 
     @staticmethod
     def _driver_class_name(driver: Any) -> str:
-        vehicle_class = str(
-            getattr(driver, "vehicle_class", "UNKNOWN") or "UNKNOWN"
-        )
-        team_name = str(getattr(driver, "team_name", "") or "")
-        vehicle_name = str(getattr(driver, "vehicle_name", "") or "")
-        vehicle_filename = str(
-            getattr(driver, "vehicle_filename", "") or ""
-        )
-        return (
-            f"{vehicle_class} {team_name} "
-            f"{vehicle_name} {vehicle_filename}"
-        ).strip()
+        # Mesmo texto de classificacao do standings (driver_class_text):
+        # todo Camaro e IC e todo LMP2 do ELMS e P2E tambem no mapa.
+        return driver_class_text(driver)
 
     def _leader_marker_style(
         self,
@@ -2049,7 +2035,7 @@ class TrackMapWidget(QWidget):
             self.config.get("class_leader_marker_image", "") or ""
         )
 
-        if not bool(self.config.get("same_class_leader_marker", True)):
+        if not config_bool(self.config.get("same_class_leader_marker", True), True):
             text_overrides = self.config.get(
                 "class_leader_marker_texts",
                 {},
@@ -2202,169 +2188,60 @@ class TrackMapWidget(QWidget):
                 chevron.closeSubpath()
                 painter.drawPath(chevron)
 
+    @staticmethod
+    def _flag_ring_color(driver: Any, colors: dict) -> QColor | None:
+        """Cor do anel de bandeira do carro, ou None sem bandeira.
+
+        Amarela: mUnderYellow ou mFlag 1/2 (mesma leitura do widget
+        de Flags). Azul: mFlag 6. Carro no pit/garagem não ganha anel.
+        """
+        if bool(getattr(driver, "in_pits", False)) or bool(
+            getattr(driver, "in_garage", False)
+        ):
+            return None
+        flag = int(getattr(driver, "flag", 0) or 0)
+        if bool(getattr(driver, "under_yellow", False)) or flag in {1, 2}:
+            return QColor(colors.get("vehicle_yellow", "#FFD21F"))
+        if flag == 6:
+            return QColor(colors.get("vehicle_blue", "#1E88E5"))
+        return None
+
     def _vehicle_color(
         self,
         driver: Any,
         player: Any | None,
     ) -> QColor:
-        colors = self.config.get(
-            "colors",
-            {},
-        )
-        in_pit = (
-            bool(
-                getattr(
-                    driver,
-                    "in_pits",
-                    False,
-                )
-            )
-            or bool(
-                getattr(
-                    driver,
-                    "in_garage",
-                    False,
-                )
-            )
-        )
+        """Preenchimento do marcador: sempre a cor da categoria.
 
-        # A cor de preenchimento continua representando a categoria
-        # (ou o estado do carro). O jogador recebe destaque separado
-        # pelo anel em _draw_vehicle(), sem substituir a cor LMP2/LMGT3.
-        if (
-            (
-                bool(
-                    getattr(
-                        driver,
-                        "under_yellow",
-                        False,
-                    )
-                )
-                or int(
-                    getattr(
-                        driver,
-                        "flag",
-                        0,
-                    )
-                    or 0
-                )
-                == 2
-            )
-            and not in_pit
-        ):
-            return QColor(
-                colors.get(
-                    "vehicle_yellow",
-                    "#FFC400",
-                )
-            )
-
-        if in_pit:
-            return QColor(
-                colors.get(
-                    "vehicle_in_pit",
-                    "#616A75",
-                )
-            )
-
-        if bool(
-            self.config.get(
-                "enable_multi_class_styling",
-                True,
-            )
-        ):
-            return self._class_color(self._driver_class_name(driver))
-
-        if int(
-            getattr(
-                driver,
-                "position",
-                0,
-            )
-            or 0
-        ) == 1:
-            return QColor(
-                colors.get(
-                    "vehicle_leader",
-                    "#E040FB",
-                )
-            )
-
-        if player is not None:
-            lap_difference = int(
-                getattr(driver, "laps", 0)
-                or 0
-            ) - int(
-                getattr(player, "laps", 0)
-                or 0
-            )
-
-            if lap_difference > 0:
-                return QColor(
-                    colors.get(
-                        "vehicle_laps_ahead",
-                        "#8B4DFF",
-                    )
-                )
-            if lap_difference < 0:
-                return QColor(
-                    colors.get(
-                        "vehicle_laps_behind",
-                        "#455A64",
-                    )
-                )
-
+        Pit, lider, diferenca de volta e bandeira nao recolorem a
+        bolinha nem desenham pontinhos ao lado dela; carros da
+        mesma categoria tem sempre a
+        mesma cor, igual ao standings.
+        """
         return QColor(
-            colors.get(
-                "vehicle_same_lap",
-                "#2196F3",
-            )
+            marker_colors(
+                self._driver_class_name(driver),
+                self.config,
+            ).fill
         )
 
     def _class_color(
         self,
         class_name: str,
     ) -> QColor:
+        """Cor da categoria, identica a do standings (canonical_class).
+
+        Categoria desconhecida usa a cor padrao unica do catalogo,
+        nao um matiz sorteado por nome: mesma categoria, mesma cor.
+        """
         cache_key = class_name.strip().casefold()
         cached = self._class_color_cache.get(cache_key)
         if cached is not None:
             return QColor(cached)
-        user_colors = self.config.get(
-            "class_colors",
-            {},
-        )
-
-        category, _display, default_color = canonical_class(
+        _category, _display, default_color = canonical_class(
             class_name, self.config
         )
-
-        if category in user_colors:
-            color = QColor(
-                user_colors[category]
-            )
-            self._class_color_cache[cache_key] = color
-            return QColor(color)
-
-        if category in {"IC", "P2E", "HYPERCAR", "LMP2", "LMP3", "GTE", "LMGT3", "LMGT4"}:
-            color = QColor(default_color)
-            self._class_color_cache[cache_key] = color
-            return QColor(color)
-
-        digest = hashlib.sha1(
-            class_name.encode(
-                "utf-8",
-                errors="ignore",
-            )
-        ).digest()
-        hue = int.from_bytes(
-            digest[:2],
-            "little",
-        ) % 360
-        color = QColor.fromHsl(
-            hue,
-            185,
-            128,
-        )
+        color = QColor(default_color)
         self._class_color_cache[cache_key] = color
         return QColor(color)
 
@@ -2373,12 +2250,10 @@ class TrackMapWidget(QWidget):
         drivers: list[Any],
         player: Any | None,
     ) -> list[Any]:
-        same_class_only = bool(
-            self.config.get(
+        same_class_only = config_bool(self.config.get(
                 "show_only_same_class",
                 False,
-            )
-        )
+            ), False)
         maximum_lap_difference = max(
             0,
             int(
@@ -2464,12 +2339,10 @@ class TrackMapWidget(QWidget):
         )
         center_x = (min_x + max_x) / 2.0
         center_y = (min_y + max_y) / 2.0
-        flip_vertical = bool(
-            self.config.get(
+        flip_vertical = config_bool(self.config.get(
                 "flip_vertical",
                 True,
-            )
-        )
+            ), True)
 
         def project(
             world_x: float,
@@ -2664,12 +2537,10 @@ class TrackMapWidget(QWidget):
                 ),
             )
 
-            if bool(
-                self.config.get(
+            if config_bool(self.config.get(
                     "lock_aspect_ratio",
                     True,
-                )
-            ):
+                ), True):
                 self.resize(
                     size,
                     size,

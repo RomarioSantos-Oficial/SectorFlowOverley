@@ -25,6 +25,7 @@ from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import tr
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
+from src.widget.url.url_server_widget import _safe_int
 
 AVAILABLE = tuple(
     definition.widget_id for definition in WIDGET_DEFINITIONS
@@ -70,12 +71,12 @@ class UrlEditor(QDialog):
         form.addRow("Endereço de escuta:", host)
         port = QSpinBox()
         port.setRange(1024, 65535)
-        port.setValue(int(self.config.get("port", 8765)))
+        port.setValue(_safe_int(self.config.get("port", 8765), 8765))
         port.valueChanged.connect(lambda value: self._set("port", value))
         form.addRow("Porta:", port)
         fps = QSpinBox()
         fps.setRange(1, 30)
-        fps.setValue(int(self.config.get("fps", 10)))
+        fps.setValue(_safe_int(self.config.get("fps", 10), 10))
         fps.valueChanged.connect(lambda value: self._set("fps", value))
         form.addRow("Atualizações por segundo:", fps)
         connection_page.addWidget(connection)
@@ -189,7 +190,7 @@ class UrlEditor(QDialog):
         return sorted(hosts)
 
     def _base_urls(self) -> list[str]:
-        port = int(self.config.get("port", 8765))
+        port = _safe_int(self.config.get("port", 8765), 8765)
         bases = [f"http://{host}:{port}" for host in self._network_hosts()]
         mdns_url = f"http://sectorflow.local:{port}"
         if mdns_url not in bases:

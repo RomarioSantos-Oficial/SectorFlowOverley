@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import config_bool
 
 
 class FuelTimeEditor(QDialog):
@@ -48,7 +49,7 @@ class FuelTimeEditor(QDialog):
         display = QGroupBox("Informações visíveis")
         display_form = QFormLayout(display)
         energy = QCheckBox()
-        energy.setChecked(bool(self.config.get("show_energy", True)))
+        energy.setChecked(config_bool(self.config.get("show_energy", True), True))
         energy.toggled.connect(lambda value: self._set("show_energy", value))
         display_form.addRow("Mostrar Energia e Fuel Ratio:", energy)
         display_page.addWidget(display)

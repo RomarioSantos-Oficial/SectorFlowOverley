@@ -5,6 +5,12 @@ import time
 from typing import Any
 
 from .flags_models import FlagAlert, FlagCar, FlagsSnapshot
+from src.widget.base.config_defaults import config_bool
+from src.widget.base.yellow import (
+    SLOW_CAUSER_KMH,
+    is_yellow_causer,
+    yellow_marked,
+)
 
 
 class FlagsLogic:
@@ -41,12 +47,12 @@ class FlagsLogic:
         snapshot = FlagsSnapshot(
             yellow=(
                 self.get_yellow_flag_car_info(session)
-                if bool(self.config.get("show_yellow_flag", True))
+                if config_bool(self.config.get("show_yellow_flag", True), True)
                 else FlagAlert()
             ),
             blue=(
                 self.get_blue_flag_car_info(session)
-                if bool(self.config.get("show_blue_flag", True))
+                if config_bool(self.config.get("show_blue_flag", True), True)
                 else FlagAlert()
             ),
             green_active=self._update_green(session, now),
@@ -102,10 +108,21 @@ class FlagsLogic:
             if not self._in_paddock(row)
         )
 
-        # Só existe alerta amarelo quando o próprio LMU informa uma
-        # bandeira local ou Full Course Yellow. Um carro lento sozinho
-        # não deve criar uma bandeira.
-        if not (full_course_yellow or any_sector_yellow or driver_local_yellow):
+        # Alerta quando o LMU informa bandeira local/FCY OU quando ha
+        # causador pela regra central do standings (carro muito lento
+        # fora do pit/garagem): era esse fallback que o Flags nao
+        # tinha e por isso perdia amarelas que o standings pegava.
+        any_causer = any(
+            is_yellow_causer(row, session)
+            for row in self._drivers(session)
+            if not self._bool(row, "is_player")
+        )
+        if not (
+            full_course_yellow
+            or any_sector_yellow
+            or driver_local_yellow
+            or any_causer
+        ):
             return FlagAlert()
 
         # Durante FCY todos os carros reduzem a velocidade. Tentar apontar
@@ -115,11 +132,25 @@ class FlagsLogic:
             1.0,
             float(self.config.get("yellow_hazard_speed_kmh", 15.12)),
         )
-        # O sinal local confirma a amarela; a velocidade relativa ajuda a
-        # localizar carros envolvidos mesmo sem uma marca individual.
-        candidate_speed_limit = max(
-            hazard_speed,
-            min(120.0, player_speed * 0.70),
+        # Carro sem marca individual só entra como perigo se estiver
+        # praticamente parado (limite estrito da referência): uma
+        # amarela de setor em outro ponto da pista não transforma todo
+        # carro lento à frente em causador. Quando o próprio jogador
+        # está sob amarela local, a zona é a dele e o limite relativo
+        # ajuda a localizar os envolvidos mesmo sem marca individual.
+        player_flagged_local_yellow = self._int(player, "flag") in {1, 2}
+        candidate_speed_limit = (
+            max(
+                hazard_speed,
+                min(120.0, player_speed * 0.70),
+            )
+            if player_flagged_local_yellow
+            else hazard_speed
+        )
+        yellow_sectors = tuple(
+            index + 1
+            for index, value in enumerate(sector_flags)
+            if int(value or 0) == 1
         )
         player_sector = self._int(player, "current_sector")
         player_sector_is_yellow = (
@@ -131,22 +162,8 @@ class FlagsLogic:
             hazard_speed,
             min(45.0, player_speed * 0.30),
         )
-        player_flagged_local_yellow = self._int(player, "flag") in {1, 2}
-        player_causing_local_yellow = (
-            not full_course_yellow
-            and (
-                player_flagged_local_yellow
-                or (
-                    any_sector_yellow
-                    and player_speed < player_hazard_speed_limit
-                    and (
-                        player_sector_is_yellow
-                        or player_sector_unknown
-                    )
-                )
-            )
-        )
         candidates: list[FlagCar] = []
+        marked_candidates = 0
 
         for row in self._drivers(session):
             if self._bool(row, "is_player") or self._in_paddock(row):
@@ -155,19 +172,27 @@ class FlagsLogic:
                 continue
             row_speed = max(0.0, self._float(row, "speed_kmh"))
             row_marked_yellow = self._driver_has_local_yellow(row)
+            row_is_causer = is_yellow_causer(row, session)
             if full_course_yellow and not row_marked_yellow:
                 continue
-            if not full_course_yellow and not row_marked_yellow and row_speed >= candidate_speed_limit:
+            if (
+                not full_course_yellow
+                and not row_marked_yellow
+                and not row_is_causer
+                and row_speed >= candidate_speed_limit
+            ):
                 continue
 
             distance = self._signed_track_gap(session, player, row)
-            # Mesmo uma indicação individual precisa estar dentro da janela
-            # do radar amarelo; fora dela, mantém a regra atual e não polui o HUD.
-            if distance >= 0.0:
-                if distance > ahead_limit:
+            # Carro apenas marcado (zona) precisa estar dentro da
+            # janela do radar; o causador entra sempre, como no
+            # standings, mesmo fora da janela configurada.
+            if not row_is_causer:
+                if distance >= 0.0:
+                    if distance > ahead_limit:
+                        continue
+                elif abs(distance) > behind_limit:
                     continue
-            elif abs(distance) > behind_limit:
-                continue
 
             closing_speed_ms = (player_speed - row_speed) / 3.6
             tempo_gap = (
@@ -178,6 +203,8 @@ class FlagsLogic:
             radar_x, radar_y, radar_orientation = self._flag_radar_pose(
                 player, row, distance
             )
+            if row_marked_yellow:
+                marked_candidates += 1
             candidates.append(
                 self._to_flag_car(
                     row,
@@ -191,6 +218,51 @@ class FlagsLogic:
                 )
             )
 
+        # Só os envolvidos aparecem no radar: carro marcado como sob
+        # amarela apenas está na zona (todos reduzem), não é o causador.
+        # Envolvido é quem está em ritmo de perigo (parado ou muito mais
+        # lento que o jogador). Em FCY, só quem está praticamente parado;
+        # sem nenhum, o alerta FCY abre sem apontar ninguém. Fora de FCY,
+        # se nenhum estiver em ritmo de perigo, mostra só o marcado mais
+        # próximo (o carro do cartão), nunca todos os da zona.
+        if full_course_yellow:
+            candidates = [
+                car for car in candidates if car.speed_kmh < hazard_speed
+            ]
+        else:
+            involved_limit = max(
+                hazard_speed,
+                min(120.0, player_speed * 0.70),
+            )
+            involved = [
+                car
+                for car in candidates
+                if car.speed_kmh < involved_limit
+                or car.speed_kmh < SLOW_CAUSER_KMH
+            ]
+            if involved:
+                candidates = involved
+            elif candidates:
+                candidates = [min(candidates, key=lambda car: abs(car.distance))]
+            marked_candidates = len(candidates)
+
+        # Jogador lento/parado sob amarela de setor só é o perigo se
+        # nenhum outro carro estiver marcado individualmente: parado
+        # atrás do acidente (ou em fila) não é ser o causador.
+        # Estar sob amarela local (mFlag/mUnderYellow) só diz que o
+        # jogador está na zona; causador é inferência de velocidade:
+        # praticamente parado no setor amarelo e sem outro carro
+        # marcado como perigo na janela.
+        player_causing_local_yellow = (
+            not full_course_yellow
+            and marked_candidates == 0
+            and any_sector_yellow
+            and player_speed < player_hazard_speed_limit
+            and (
+                player_sector_is_yellow
+                or player_sector_unknown
+            )
+        )
         candidates.sort(key=lambda car: abs(car.distance))
         first_order = 2 if player_causing_local_yellow else 1
         for order, car in enumerate(candidates, start=first_order):
@@ -204,6 +276,7 @@ class FlagsLogic:
                 distance=0.0,
                 tempo_gap=0.0,
                 cars=candidates,
+                yellow_sectors=yellow_sectors,
             )
         if player_causing_local_yellow:
             player_category = str(
@@ -221,6 +294,8 @@ class FlagsLogic:
                 tempo_gap=0.0,
                 cars=candidates,
                 player_is_hazard=True,
+                sector=player_sector,
+                yellow_sectors=yellow_sectors,
             )
         if not candidates:
             # Igual à versão de referência/TinyPedal: uma amarela em
@@ -237,6 +312,8 @@ class FlagsLogic:
             distance=target.distance,
             tempo_gap=target.tempo_gap,
             cars=candidates,
+            sector=target.sector,
+            yellow_sectors=yellow_sectors,
         )
 
     def get_blue_flag_car_info(self, session: Any) -> FlagAlert:
@@ -256,6 +333,7 @@ class FlagsLogic:
             float(self.config.get("blue_lookahead_seconds", 10.0)),
         )
         candidates: list[FlagCar] = []
+        rows_by_slot: dict[int, Any] = {}
         for row in self._drivers(session):
             if self._bool(row, "is_player") or self._in_paddock(row):
                 continue
@@ -276,6 +354,7 @@ class FlagsLogic:
             radar_x, radar_y, radar_orientation = self._flag_radar_pose(
                 player, row, distance
             )
+            rows_by_slot[self._int(row, "slot_id")] = row
             candidates.append(
                 self._to_flag_car(
                     row,
@@ -289,7 +368,43 @@ class FlagsLogic:
                 )
             )
 
-        candidates.sort(key=lambda car: abs(car.distance))
+        # Janela da bandeira azul: aparecem TODOS os carros dentro da
+        # janela (aproximando atrás, tempo de chegada até o limite
+        # configurado), cada um na sua posição — dois ou mais, se
+        # houver. Fora da janela, nenhum entra no radar. Quem tem
+        # vantagem de volta é quem está dando volta no jogador: se
+        # houver algum assim, só esses contam; sem vantagem
+        # identificável na fonte, valem os que chegam atrás dentro da
+        # janela. À frente, só quem acabou de passar com vantagem de
+        # volta (ou, sem ninguém atrás, quem está à frente na janela).
+        if candidates:
+            player_laps = self._int(player, "laps")
+            player_behind = self._int(player, "laps_behind_leader")
+
+            def _lap_advantage(car: FlagCar) -> bool:
+                row = rows_by_slot.get(car.slot_id)
+                if row is None:
+                    return False
+                if self._int(row, "laps") > player_laps:
+                    return True
+                return (
+                    player_behind > 0
+                    and self._int(row, "laps_behind_leader") < player_behind
+                )
+
+            behind = [car for car in candidates if car.distance < 0.0]
+            ahead = [car for car in candidates if car.distance >= 0.0]
+            behind_lapping = [car for car in behind if _lap_advantage(car)]
+            ahead_lapping = [car for car in ahead if _lap_advantage(car)]
+            if behind_lapping:
+                candidates = behind_lapping + ahead_lapping
+            elif behind:
+                candidates = behind
+            else:
+                candidates = ahead_lapping or ahead
+            candidates.sort(key=lambda car: car.tempo_gap)
+        for order, car in enumerate(candidates, start=1):
+            car.radar_order = order
         if not candidates:
             # A bandeira oficial continua valida mesmo quando nao e possivel
             # identificar com seguranca qual dos carros atras a provocou.
@@ -312,6 +427,7 @@ class FlagsLogic:
             distance=target.distance,
             tempo_gap=target.tempo_gap,
             cars=candidates,
+            sector=target.sector,
         )
 
     def preview(self, mode: str = "yellow") -> FlagsSnapshot:
@@ -322,6 +438,8 @@ class FlagsLogic:
             position=1,
             distance=184.0,
             tempo_gap=3.2,
+            sector=2,
+            yellow_sectors=(2,),
             cars=[
                 FlagCar(
                     slot_id=11,
@@ -333,6 +451,8 @@ class FlagsLogic:
                     raw_pos_x=-1.7,
                     raw_pos_y=-80.0,
                     speed_kmh=12.0,
+                    radar_order=1,
+                    sector=2,
                 )
             ],
         )
@@ -353,6 +473,8 @@ class FlagsLogic:
                     raw_pos_y=92.0,
                     speed_kmh=285.0,
                     is_blue_context=True,
+                    radar_order=1,
+                    sector=3,
                 )
             ],
         )
@@ -416,7 +538,7 @@ class FlagsLogic:
         return self._relative_lateral(player, row), -track_distance, orientation
 
     def _update_green(self, session: Any, now: float) -> bool:
-        if not bool(self.config.get("show_startlights", True)):
+        if not config_bool(self.config.get("show_startlights", True), True):
             return False
         phase = self._int(session, "game_phase")
         duration = max(
@@ -477,6 +599,7 @@ class FlagsLogic:
             ),
             speed_kmh=self._float(row, "speed_kmh"),
             is_blue_context=is_blue,
+            sector=self._int(row, "current_sector"),
         )
 
     @staticmethod
@@ -488,7 +611,8 @@ class FlagsLogic:
         )
 
     def _driver_has_local_yellow(self, row: Any) -> bool:
-        return self._bool(row, "under_yellow") or self._int(row, "flag") in {1, 2}
+        # Mesma regra central do standings/mapa (base/yellow.py).
+        return yellow_marked(row)
 
     @staticmethod
     def _drivers(session: Any) -> list[Any]:

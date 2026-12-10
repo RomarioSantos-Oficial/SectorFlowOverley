@@ -22,6 +22,7 @@ from src.ui.config_io import (
 from src.ui.performance import budget_scaled_interval
 
 from .driver_panel_widget import DriverPanelWidget
+from src.widget.base.config_defaults import config_bool
 
 
 class DriverPanelProcessController:
@@ -120,7 +121,7 @@ class _DriverPanelHost:
 
         self._apply_config(force_geometry=True)
         self._apply_performance_profile()
-        if bool(self.config.get("enabled", False)):
+        if config_bool(self.config.get("enabled", False), False):
             self.fast_telemetry.start()
 
     def _read_config(self) -> dict[str, Any] | None:
@@ -155,7 +156,7 @@ class _DriverPanelHost:
             geometry_changed = geometry_affecting_changed(self.config, config)
             self.config = config
             self._apply_config(force_geometry=geometry_changed)
-            if bool(self.config.get("enabled", False)):
+            if config_bool(self.config.get("enabled", False), False):
                 self.fast_telemetry.start()
             else:
                 self.fast_telemetry.close()
@@ -172,9 +173,7 @@ class _DriverPanelHost:
         self.timer.start(max(8, round(interval_s * 1000.0)))
 
     def _apply_config(self, *, force_geometry: bool) -> None:
-        self.fast_telemetry.capture_lap_context = bool(
-            self.config.get("compare_personal_best", False)
-        )
+        self.fast_telemetry.capture_lap_context = config_bool(self.config.get("compare_personal_best", False), False)
         self.widget.update_config(deepcopy(self.config))
         screens = QGuiApplication.screens()
         if screens:
@@ -192,11 +191,11 @@ class _DriverPanelHost:
     def _apply_window_flags(self) -> None:
         visible = self.widget.isVisible()
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
-        if bool(self.config.get("always_on_top", True)):
+        if config_bool(self.config.get("always_on_top", True), True):
             flags |= Qt.WindowType.WindowStaysOnTopHint
         self.widget.setWindowFlags(flags)
         self.widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        click_through = bool(self.config.get("click_through", True)) and not bool(
+        click_through = config_bool(self.config.get("click_through", True), True) and not bool(
             self.edit_mode.value
         )
         self._set_click_through(click_through)
@@ -250,7 +249,7 @@ class _DriverPanelHost:
             self.widget.set_edit_mode(editing)
             self._apply_window_flags()
 
-        enabled = bool(self.config.get("enabled", False))
+        enabled = config_bool(self.config.get("enabled", False), False)
         driving = bool(self.session_active.value)
         should_show = enabled and (driving or editing)
         if should_show and not self.widget.isVisible():

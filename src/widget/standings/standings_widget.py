@@ -45,6 +45,11 @@ from .standings_layout import (
     resize_scale as _layout_resize_scale,
 )
 from .standings_logic import StandingsLogic, canonical_class, format_driver_name
+from .position_animation import (
+    MAX_BLEND,
+    PositionChangeTracker,
+    blend_hex,
+)
 from .standings_models import (
     CategoryBlock,
     DriverMetadata,
@@ -61,6 +66,7 @@ from src.widget.base.style import (
     BADGE_RADIUS,
     SPACING_SM,
     apply_tabular_numbers,
+    contrast_ratio,
     draw_class_stripe,
     draw_panel,
     resolve_tokens,
@@ -154,6 +160,9 @@ class StandingsWidget(QWidget):
         self._static_icon_pixmaps: dict[tuple[str, int, int], QPixmap] = {}
         self.view = StandingsView()
         self.session: Any | None = None
+        # Animação de troca de posição no bloco da posição (pura/testada
+        # em position_animation.py; aqui só observa e desenha).
+        self._position_animation = PositionChangeTracker()
         self.edit_mode = False
         self._column_content_scale = 1.0
         self._layout_width_scale = 1.0
@@ -209,6 +218,13 @@ class StandingsWidget(QWidget):
         # Tokens genéricos da base visual (moldura/destaque); as cores
         # semânticas continuam lidas direto de config["colors"].
         self._tokens = resolve_tokens(self.config)
+        self._position_animation.duration_seconds = max(
+            0.5,
+            min(
+                10.0,
+                float(self._value("position_animation_seconds") or 3.0),
+            ),
+        )
         self.logic.update_config(self.config)
         # Fonte única: o pipeline compartilhado é alimentado pela
         # config do Standings. O Relative não sobrescreve o serviço
@@ -228,6 +244,9 @@ class StandingsWidget(QWidget):
             self._fit_width_to_columns()
 
     def update_config(self, config: dict[str, Any]) -> None:
+        # Troca de perfil/editor: a próxima leitura só semeia as
+        # posições, sem animar trocas que aconteceram fora da tela.
+        self._position_animation.reset()
         if "column_width_reference_total" not in config:
             config["column_width_reference_total"] = self.column_width_total()
         self.config = config
@@ -437,6 +456,7 @@ class StandingsWidget(QWidget):
 
     def reset_session_state(self) -> None:
         self.session = None
+        self._position_animation.reset()
         self.logic.reset()
         if self._owns_online_client:
             self.online_client.reset()
@@ -462,6 +482,15 @@ class StandingsWidget(QWidget):
 
     def _tick(self) -> None:
         self._rebuild()
+        # Durante a animação de posição, repinta entre reconstruções
+        # para a transição ser suave; fora dela, volta ao ritmo normal
+        # para não competir com o jogo pela CPU.
+        animating = self._position_animation.any_active(time.monotonic())
+        interval = 40 if animating else 120
+        if self.timer.interval() != interval:
+            self.timer.setInterval(interval)
+        if animating:
+            self.update()
 
     def _rebuild(self, force: bool = False) -> None:
         now = time.monotonic()
@@ -496,6 +525,7 @@ class StandingsWidget(QWidget):
         if view.categories:
             self._last_categories = copy.deepcopy(view.categories)
             self._last_categories_at = now
+            self._observe_position_animation(view, now)
         elif (
             self._last_categories
             and now - self._last_categories_at <= hold_seconds
@@ -534,6 +564,34 @@ class StandingsWidget(QWidget):
             self._fit_width_to_columns()
         self._fit_height_to_content()
         self.update()
+
+    @staticmethod
+    def _position_identity(row: StandingRow) -> str:
+        if int(row.slot_id or 0) > 0:
+            return f"slot:{int(row.slot_id)}"
+        return f"name:{normalize_identity(row.driver_name)}"
+
+    def _observe_position_animation(
+        self, view: StandingsView, now: float
+    ) -> None:
+        if self.preview_mode or not self._bool(
+            "position_animation_enabled", True
+        ):
+            return
+        session_number = getattr(self.session, "session", "")
+        session_key = (
+            f"{view.track_name}|{session_number}|{view.session_type}"
+        )
+        entries = [
+            (
+                self._position_identity(row),
+                row.class_key or category.class_key,
+                int(row.class_position or 0),
+            )
+            for category in view.categories
+            for row in category.rows
+        ]
+        self._position_animation.observe(session_key, entries, now)
 
     @staticmethod
     def _adaptive_render_interval(base_interval: float, driver_count: int) -> float:
@@ -1544,14 +1602,50 @@ class StandingsWidget(QWidget):
         colors = self.config.get("colors", {})
         row_color = self._row_class_color(row, category)
         if key == "position":
-            painter.fillRect(rect, row_color)
+            fill = row_color
+            text_color = QColor(colors.get("text", "#FFFFFF"))
+            tracker = getattr(self, "_position_animation", None)
+            if tracker is not None and config_bool(
+                self.config.get("position_animation_enabled", True), True
+            ):
+                direction, intensity = tracker.highlight(
+                    self._position_identity(row),
+                    time.monotonic(),
+                )
+                if direction != 0 and intensity > 0.0:
+                    target = colors.get(
+                        "position_gain" if direction > 0 else "position_loss",
+                        "#00FF88" if direction > 0 else "#FF3B45",
+                    )
+                    fill = QColor(
+                        blend_hex(
+                            row_color.name(),
+                            str(target),
+                            intensity * MAX_BLEND,
+                        )
+                    )
+                    # Número sempre legível sobre a cor animada (o verde
+                    # de ganho pede texto escuro; o vermelho, claro).
+                    text_color = QColor(
+                        max(
+                            (
+                                str(colors.get("text", "#FFFFFF")),
+                                "#FFFFFF",
+                                "#10151D",
+                            ),
+                            key=lambda candidate: contrast_ratio(
+                                candidate, fill.name()
+                            ),
+                        )
+                    )
+            painter.fillRect(rect, fill)
             self._text(
                 painter,
                 rect,
                 f"{row.class_position}",
                 0.76,
                 True,
-                QColor(colors.get("text", "#FFFFFF")),
+                text_color,
             )
         elif key == "change":
             value = row.position_change

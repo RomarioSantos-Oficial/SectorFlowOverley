@@ -20,6 +20,7 @@ from .tyres_models import (
     TyreWheelViewData,
     TyresViewData,
 )
+from src.widget.base.config_defaults import config_bool
 
 
 WHEEL_NAMES = ("FL", "FR", "RL", "RR")
@@ -348,18 +349,14 @@ class TyresLogic:
         source = str(
             self.config.get("temperature_source", "lmu_weighted")
         ).lower()
-        if self._lmp3_vehicle and bool(
-            self.config.get("lmp3_temperature_mode", True)
-        ):
+        if self._lmp3_vehicle and config_bool(self.config.get("lmp3_temperature_mode", True), True):
             # O LMP3 publica uma superfície bem mais fria que a temperatura
             # principal exibida pelo jogo. A média da camada interna acompanha
             # melhor o estado térmico do pneu sem aplicar um offset fixo.
             source = str(
                 self.config.get("lmp3_temperature_source", "inner_average")
             ).lower()
-        elif self._gte_vehicle and bool(
-            self.config.get("gte_profile_mode", True)
-        ):
+        elif self._gte_vehicle and config_bool(self.config.get("gte_profile_mode", True), True):
             # No GTE, o valor principal do painel do LMU acompanha o ponto mais
             # quente das três amostras da superfície. A posição desse ponto
             # muda entre borda e centro conforme o pneu aquece ou esfria.
@@ -368,9 +365,7 @@ class TyresLogic:
                     "gte_profile_source", "surface_peak"
                 )
             ).lower()
-        elif self._gt3_vehicle and bool(
-            self.config.get("gt3_temperature_mode", True)
-        ):
+        elif self._gt3_vehicle and config_bool(self.config.get("gt3_temperature_mode", True), True):
             # No LMGT3, a leitura principal do painel acompanha diretamente a
             # média das três amostras da camada interna. A superfície oscila
             # muito mais e pode ficar mais de 20 °C abaixo do painel do jogo.
@@ -379,9 +374,7 @@ class TyresLogic:
                     "gt3_temperature_source", "inner_average"
                 )
             ).lower()
-        elif self._lmp2_vehicle and bool(
-            self.config.get("lmp2_temperature_mode", True)
-        ):
+        elif self._lmp2_vehicle and config_bool(self.config.get("lmp2_temperature_mode", True), True):
             # O perfil LMP2 é fixo e independente da velocidade.
             source = str(
                 self.config.get(
@@ -390,7 +383,7 @@ class TyresLogic:
             ).lower()
         elif (
             self._hyper_vehicle
-            and bool(self.config.get("hyper_temperature_mode", True))
+            and config_bool(self.config.get("hyper_temperature_mode", True), True)
         ):
             # O perfil da categoria deve prevalecer sobre a escolha global.
             # Antes, uma fonte global de superfície impedia esta regra.
@@ -405,9 +398,7 @@ class TyresLogic:
             health is not None
             and health.stale
             and source in _INNER_TEMPERATURE_SOURCES
-            and bool(
-                self.config.get("temperature_stale_fallback_enabled", True)
-            )
+            and config_bool(self.config.get("temperature_stale_fallback_enabled", True), True)
         ):
             source = (
                 "surface_average"
@@ -667,8 +658,8 @@ class TyresLogic:
             )
         return (
             float(self.config.get("optimal_cold_delta_c", 15.0)),
-            float(self.config.get("optimal_hot_delta_c", 10.0)),
-            float(self.config.get("optimal_critical_delta_c", 22.0)),
+            float(self.config.get("optimal_hot_delta_c", 15.0)),
+            float(self.config.get("optimal_critical_delta_c", 30.0)),
         )
 
     def brake_color(
@@ -777,12 +768,10 @@ class TyresLogic:
         )
         prefix = (
             "W "
-            if bool(
-                self.config.get(
+            if config_bool(self.config.get(
                     "show_value_prefixes",
                     False,
-                )
-            )
+                ), False)
             else ""
         )
         return f"{prefix}{value:.0f}%"
@@ -848,56 +837,46 @@ class TyresLogic:
     ) -> str:
         parts: list[str] = []
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_tire_load",
                 False,
-            )
-        ):
+            ), False):
             parts.append(
                 f"LOAD "
                 f"{wheel.tire_load_n / 1000.0:.1f}kN"
             )
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_grip_fraction",
                 False,
-            )
-        ):
+            ), False):
             parts.append(
                 f"SLIP "
                 f"{wheel.grip_fraction * 100:.0f}%"
             )
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_camber",
                 False,
-            )
-        ):
+            ), False):
             parts.append(
                 f"CAM "
                 f"{math.degrees(wheel.camber_rad):.1f}°"
             )
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_toe",
                 False,
-            )
-        ):
+            ), False):
             parts.append(
                 f"TOE "
                 f"{math.degrees(wheel.toe_rad):.2f}°"
             )
 
-        if bool(
-            self.config.get(
+        if config_bool(self.config.get(
                 "show_deflection",
                 False,
-            )
-        ):
+            ), False):
             parts.append(
                 f"DEF "
                 f"{wheel.vertical_tire_deflection_m * 1000.0:.1f}mm"
