@@ -27,7 +27,11 @@ from src.widget.base.style import resolve_tokens
 def index_html(
     widget_ids: Iterable[str],
     config: Mapping[str, Any] | None = None,
+    texts: Mapping[str, str] | None = None,
 ) -> str:
+    # Textos já traduzidos pelo chamador (esta página é pura, sem Qt);
+    # sem eles, vale o português-fonte.
+    texts = texts or {}
     tokens = resolve_tokens(config)
     rows = "".join(
         f'<li><a href="/widget/{html.escape(key, quote=True)}">'
@@ -35,12 +39,17 @@ def index_html(
         for key in sorted(widget_ids)
     )
     if not rows:
-        rows = '<li class="hint">Nenhum widget foi publicado ainda.</li>'
+        empty = html.escape(
+            texts.get("empty", "Nenhum widget foi publicado ainda.")
+        )
+        rows = f'<li class="hint">{empty}</li>'
     radius = int(round(tokens.border_radius))
     return (
         '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>SectorFlow · Compartilhamento</title>'
+        '<title>SectorFlow · '
+        + html.escape(texts.get("sharing", "Compartilhamento"))
+        + '</title>'
         f'<style>body{{font:16px "{tokens.font_family}",Arial,sans-serif;'
         f'background:{tokens.background};color:{tokens.text};'
         'max-width:720px;margin:0 auto;padding:24px;box-sizing:border-box}'
@@ -55,7 +64,15 @@ def index_html(
         f'li a:hover,li a:focus{{border:2px solid {tokens.accent};'
         'padding:13px 15px}'
         f'.hint{{color:{tokens.muted};line-height:1.5}}</style>'
-        '<h1>SectorFlow</h1><h2>Widgets compartilhados</h2>'
-        '<p class="hint">Abra um dos links abaixo neste dispositivo ou use-o '
-        'como fonte de navegador no OBS.</p><ul>' + rows + '</ul></html>'
+        '<h1>SectorFlow</h1><h2>'
+        + html.escape(texts.get("shared", "Widgets compartilhados"))
+        + '</h2><p class="hint">'
+        + html.escape(
+            texts.get(
+                "hint",
+                "Abra um dos links abaixo neste dispositivo ou use-o "
+                "como fonte de navegador no OBS.",
+            )
+        )
+        + '</p><ul>' + rows + '</ul></html>'
     )

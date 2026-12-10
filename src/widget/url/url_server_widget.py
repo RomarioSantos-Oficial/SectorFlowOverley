@@ -225,10 +225,31 @@ class UrlServerWidget(QWidget):
     def closeEvent(self, event) -> None: self.stop_server(); event.accept()
 
     def _index_html(self) -> str:
-        return index_html(self.sources, self.config)
+        from src.i18n import tr
+
+        return index_html(
+            self.sources,
+            self.config,
+            {
+                "empty": tr("Nenhum widget foi publicado ainda."),
+                "sharing": tr("Compartilhamento"),
+                "shared": tr("Widgets compartilhados"),
+                "hint": tr(
+                    "Abra um dos links abaixo neste dispositivo ou use-o "
+                    "como fonte de navegador no OBS."
+                ),
+            },
+        )
 
     def _widget_html(self, widget_id: str) -> str:
-        if widget_id not in self.sources: return '<!doctype html><meta charset="utf-8"><body>Widget não publicado</body>'
+        if widget_id not in self.sources:
+            from src.i18n import tr
+
+            return (
+                '<!doctype html><meta charset="utf-8"><body>'
+                + html.escape(tr("Widget não publicado"))
+                + '</body>'
+            )
         safe=html.escape(widget_id, quote=True); fps=max(1,min(30,_safe_int(self.config.get("fps",10), 10))); delay=round(1000/fps)
         return f'''<!doctype html><html><head><meta charset="utf-8"><style>html,body{{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}}img{{display:block;width:100%;height:100%;object-fit:contain}}</style></head><body><img id="w"><script>const i=document.getElementById('w');function tick(){{i.src='/frame/{safe}.png?t='+Date.now()}}tick();setInterval(tick,{delay});</script></body></html>'''
 

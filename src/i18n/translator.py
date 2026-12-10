@@ -7,8 +7,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Signal
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QComboBox, QGroupBox, QLabel, QLineEdit,
-    QMenu, QTabWidget, QWidget,
+    QAbstractButton, QApplication, QComboBox, QFontComboBox, QGroupBox,
+    QLabel, QLineEdit, QMenu, QPlainTextEdit, QTabWidget, QTextEdit, QWidget,
 )
 
 LANGUAGES = {
@@ -101,6 +101,13 @@ def _build_reverse_catalog() -> dict[str, str]:
 
 
 _reverse_catalog = _build_reverse_catalog()
+_known_sources = set(_reverse_catalog.values())
+for _language in LANGUAGES:
+    _known_sources.update(_load_catalog(_language))
+
+# Combos com muitos itens são seletores de fonte (nomes próprios, sem
+# tradução); traduzir item a item só custaria tempo a cada troca de idioma.
+_FONT_COMBO_MIN_ITEMS = 80
 
 
 def _source_text(text: str) -> str:
@@ -143,18 +150,30 @@ class RuntimeTranslator(QObject):
         return False
 
     @staticmethod
-    def _translated(obj: QObject, key: str, current: str) -> str:
+    def _resolve_source(stored, current: str) -> str:
+        if stored is None:
+            return _source_text(current)
+        # Versões anteriores podiam registrar coreano/italiano como texto
+        # original se o aplicativo já iniciasse nesse idioma.
+        source = _source_text(str(stored))
+        current_source = _source_text(current)
+        # Texto dinâmico trocado pelo código (ex.: status LMU, botão de
+        # atualização): se o texto atual é outra chave conhecida e não é a
+        # tradução da fonte guardada, a fonte nova é a que vale.
+        if (
+            current_source != source
+            and current_source in _known_sources
+            and current != tr(source)
+        ):
+            return current_source
+        return source
+
+    @classmethod
+    def _translated(cls, obj: QObject, key: str, current: str) -> str:
         prop = f"_sf_i18n_{key}"
-        source = obj.property(prop)
-        if source is None:
-            source = _source_text(current)
-            obj.setProperty(prop, source)
-        else:
-            # Versões anteriores podiam registrar coreano/italiano como texto
-            # original se o aplicativo já iniciasse nesse idioma.
-            source = _source_text(str(source))
-            obj.setProperty(prop, source)
-        return tr(str(source))
+        source = cls._resolve_source(obj.property(prop), current)
+        obj.setProperty(prop, source)
+        return tr(source)
 
     def translate_tree(self, root) -> None:
         objects = [root]
@@ -169,17 +188,21 @@ class RuntimeTranslator(QObject):
                 obj.setTitle(self._translated(obj, "group_title", obj.title()))
             if isinstance(obj, QWidget) and obj.toolTip():
                 obj.setToolTip(self._translated(obj, "tip", obj.toolTip()))
-            if isinstance(obj, QLineEdit) and obj.placeholderText():
+            if isinstance(obj, (QLineEdit, QPlainTextEdit, QTextEdit)) and obj.placeholderText():
                 obj.setPlaceholderText(self._translated(obj, "placeholder", obj.placeholderText()))
-            if isinstance(obj, QComboBox):
+            if (
+                isinstance(obj, QComboBox)
+                and not isinstance(obj, QFontComboBox)
+                and obj.count() <= _FONT_COMBO_MIN_ITEMS
+                and not obj.property("_sf_i18n_skip")
+            ):
                 for index in range(obj.count()):
                     key = f"_sf_i18n_item_{index}"
-                    source = obj.property(key)
-                    if source is None:
-                        source = _source_text(obj.itemText(index)); obj.setProperty(key, source)
-                    else:
-                        source = _source_text(str(source)); obj.setProperty(key, source)
-                    obj.setItemText(index, tr(str(source)))
+                    source = self._resolve_source(
+                        obj.property(key), obj.itemText(index)
+                    )
+                    obj.setProperty(key, source)
+                    obj.setItemText(index, tr(source))
             if isinstance(obj, QTabWidget):
                 for index in range(obj.count()):
                     page = obj.widget(index); key = "_sf_i18n_tab"

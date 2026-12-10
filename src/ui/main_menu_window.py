@@ -359,6 +359,8 @@ class MainMenuWindow(QMainWindow):
         layout = FlowLayout(box, spacing=8)
         layout.addWidget(QLabel("Perfil:"))
         self.profile_combo = QComboBox()
+        # Nomes de perfil do usuário não são traduzidos item a item.
+        self.profile_combo.setProperty("_sf_i18n_skip", True)
         self._reload_profiles()
         self.profile_combo.currentIndexChanged.connect(self._switch_profile)
         layout.addWidget(self.profile_combo)
@@ -406,6 +408,8 @@ class MainMenuWindow(QMainWindow):
         layout.addWidget(self.fps_combo)
         layout.addWidget(QLabel("Idioma:"))
         self.language_combo = QComboBox()
+        # Nomes de idioma ficam sempre no próprio idioma.
+        self.language_combo.setProperty("_sf_i18n_skip", True)
         for code, label in LANGUAGES.items():
             self.language_combo.addItem(label, code)
         current = self.language_combo.findData(app_language())
