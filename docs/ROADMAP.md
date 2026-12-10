@@ -158,3 +158,12 @@ teste em sessão real antes de virar padrão.
   para montar o layout sem o LMU.
 - Boas-vindas na primeira abertura, sem bloquear o uso.
 - Pendente: conferência visual/interativa no Windows.
+
+## Fase E — Performance medida (concluída)
+
+- Diagnóstico no rodapé do menu: Hz da telemetria, quadros contados e
+  widget mais pesado (`src/ui/performance.py`).
+- Orçamento de FPS configurável (30/60/120) aplicado aos intervalos de
+  atualização; modo leve reduz à metade a frequência dos widgets caros
+  (standings, mapa, relative, delta).
+- Testes puros em `src/tools/test_performance.py`.

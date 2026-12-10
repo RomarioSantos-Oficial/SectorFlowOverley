@@ -316,6 +316,17 @@ class MainMenuWindow(QMainWindow):
         self.performance_combo.setToolTip("Reduz a frequência de leitura e atualização dos overlays.")
         self.performance_combo.currentIndexChanged.connect(self._set_performance_profile)
         layout.addWidget(self.performance_combo)
+        layout.addWidget(QLabel("FPS:"))
+        self.fps_combo = QComboBox()
+        for fps in (30, 60, 120):
+            self.fps_combo.addItem(str(fps), fps)
+        current_fps = self.fps_combo.findData(
+            int(self.overlay_manager.config_data.get("fps_budget", 60) or 60)
+        )
+        self.fps_combo.setCurrentIndex(max(0, current_fps))
+        self.fps_combo.setToolTip("Orçamento máximo de atualizações por segundo.")
+        self.fps_combo.currentIndexChanged.connect(self._set_fps_budget)
+        layout.addWidget(self.fps_combo)
         layout.addWidget(QLabel("Idioma:"))
         self.language_combo = QComboBox()
         for code, label in LANGUAGES.items():
@@ -355,6 +366,12 @@ class MainMenuWindow(QMainWindow):
         layout.addWidget(self.demo_button)
         layout.addStretch()
         return box
+
+    def _set_fps_budget(self, index: int) -> None:
+        self.overlay_manager.config_data["fps_budget"] = int(
+            self.fps_combo.itemData(index) or 60
+        )
+        self.overlay_manager.save_config()
 
     def _set_performance_profile(self, index: int) -> None:
         selected = str(self.performance_combo.itemData(index) or "standard")
@@ -583,7 +600,20 @@ class MainMenuWindow(QMainWindow):
         layout.addWidget(self.discord_button)
         layout.addWidget(self.releases_button)
         layout.addStretch()
+        self.diagnostics_label = QLabel("")
+        self.diagnostics_label.setObjectName("diagnosticsLabel")
+        layout.addWidget(self.diagnostics_label)
         layout.addWidget(QLabel("F12 alterna o modo de edição"))
+        from PySide6.QtCore import QTimer
+
+        diag_timer = QTimer(self)
+        diag_timer.setInterval(1000)
+        diag_timer.timeout.connect(
+            lambda: self.diagnostics_label.setText(
+                self.overlay_manager.diagnostics.summary()
+            )
+        )
+        diag_timer.start()
         return box
 
     def _check_update_async(self) -> None:

@@ -35,6 +35,7 @@ from src.ui.theme import (
     get_theme,
     resolve_theme_id,
 )
+from src.ui.performance import Diagnostics, effective_interval
 
 
 class OverlayManager(QObject):
@@ -101,6 +102,7 @@ class OverlayManager(QObject):
         self.session_active = False
         self.edit_mode = False
         self._last_widget_update: dict[str, float] = {}
+        self.diagnostics = Diagnostics()
         self._shared_standings_enrichment: LocalStandingsEnrichment | None = None
         self._shared_online_client: LMUOnlineIdentityClient | None = None
         self._split_session_key: tuple[str, str] | None = None
@@ -816,6 +818,7 @@ class OverlayManager(QObject):
         )
 
     def update_session_data(self, session: Any) -> None:
+        self.diagnostics.record_session()
         self._update_split_server_lifecycle(session)
         standings = self.widgets.get("standings")
         if standings is not None and hasattr(
@@ -1130,7 +1133,15 @@ class OverlayManager(QObject):
         self.session_active_changed.emit(self.session_active)
 
     def _update_due(self, widget_id: str, now: float) -> bool:
-        interval = self.UPDATE_INTERVALS.get(widget_id, 0.05)
+        interval = effective_interval(
+            self.UPDATE_INTERVALS.get(widget_id, 0.05),
+            self.config_data.get("fps_budget", 60),
+            low_consumption=(
+                str(self.config_data.get("performance_profile", "standard"))
+                == "low"
+            ),
+            widget_id=widget_id,
+        )
         previous = self._last_widget_update.get(widget_id)
         tolerance = min(0.005, interval * 0.10)
         if (
