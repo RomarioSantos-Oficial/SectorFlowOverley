@@ -168,19 +168,19 @@ class FlagsLogicUnitTests(unittest.TestCase):
         self.assertEqual(alert.cars[0].driver, "CAR")
         self.assertEqual(alert.cars[0].distance, 80.0)
 
-    def test_blue_radar_includes_faster_car_within_ten_second_window(self) -> None:
+    def test_blue_radar_includes_faster_car_within_three_second_window(self) -> None:
         session = self._session()
         session.drivers[0].flag = 6
         session.drivers[0].speed_kmh = 150.0
         session.drivers[1].speed_kmh = 250.0
-        session.drivers[1].lap_distance_m = 750.0
+        session.drivers[1].lap_distance_m = 920.0
 
         alert = FlagsLogic({}).get_blue_flag_car_info(session)
 
         self.assertTrue(alert.active)
         self.assertEqual(len(alert.cars), 1)
-        self.assertEqual(alert.cars[0].distance, -250.0)
-        self.assertAlmostEqual(alert.cars[0].tempo_gap, 9.0)
+        self.assertEqual(alert.cars[0].distance, -80.0)
+        self.assertAlmostEqual(alert.cars[0].tempo_gap, 2.9)
 
     def test_blue_radar_excludes_slower_car_far_behind(self) -> None:
         session = self._session()
@@ -195,7 +195,7 @@ class FlagsLogicUnitTests(unittest.TestCase):
         self.assertEqual(alert.driver, "BANDEIRA AZUL")
         self.assertEqual(alert.cars, [])
 
-    def test_blue_radar_excludes_faster_car_outside_ten_second_window(self) -> None:
+    def test_blue_radar_excludes_faster_car_outside_three_second_window(self) -> None:
         session = self._session()
         session.drivers[0].flag = 6
         session.drivers[0].speed_kmh = 150.0
@@ -295,7 +295,7 @@ class FlagsLogicUnitTests(unittest.TestCase):
         # Causador: atrás, aproximando e com volta de vantagem.
         causer = DriverData(
             slot_id=2, driver_name="Fast Causer", vehicle_class="HYPER",
-            position=1, speed_kmh=280.0, lap_distance_m=880.0, laps=11,
+            position=1, speed_kmh=280.0, lap_distance_m=920.0, laps=11,
         )
         # Outros carros próximos aproximando, sem vantagem de volta.
         others = [
@@ -335,11 +335,11 @@ class FlagsLogicUnitTests(unittest.TestCase):
 
         alert = FlagsLogic({}).get_blue_flag_car_info(session)
 
-        # Dois atrás dentro da janela aparecem; o da frente, fora do
-        # critério de chegada, não entra.
-        self.assertEqual(len(alert.cars), 2)
+        # Janela da azul e 3 s: o de tras a 2,2 s aparece; o de
+        # tras a 7,2 s e o da frente nao entram.
+        self.assertEqual(len(alert.cars), 1)
         self.assertEqual(
-            sorted(car.distance for car in alert.cars), [-200.0, -60.0]
+            sorted(car.distance for car in alert.cars), [-60.0]
         )
 
     def test_yellow_shows_only_involved_not_every_car_in_zone(self) -> None:
@@ -412,7 +412,7 @@ class FlagsLogicUnitTests(unittest.TestCase):
             ),
             DriverData(
                 slot_id=3, driver_name="Second Lapping", vehicle_class="HYPER",
-                position=2, speed_kmh=275.0, lap_distance_m=820.0, laps=11,
+                position=2, speed_kmh=290.0, lap_distance_m=890.0, laps=11,
             ),
             # Com vantagem de volta, mas fora da janela de tempo.
             DriverData(
@@ -428,7 +428,7 @@ class FlagsLogicUnitTests(unittest.TestCase):
             [car.driver for car in alert.cars], ["LAPPING", "LAPPING"]
         )
         self.assertEqual(
-            sorted(car.distance for car in alert.cars), [-180.0, -100.0]
+            sorted(car.distance for car in alert.cars), [-110.0, -100.0]
         )
 
 
@@ -618,13 +618,15 @@ class YellowCentralRuleTests(unittest.TestCase):
         self.assertTrue(alert.active)
         self.assertEqual([c.driver for c in alert.cars], ["CAR"])
 
-    def test_causer_outside_radar_window_is_caught(self) -> None:
+    def test_causer_outside_yellow_window_is_not_shown(self) -> None:
+        # Janela da Joana: causador fora de -2 s a +10 s nao abre
+        # o alerta nem aparece no radar.
         session, _hazard = self._session_with(
             driver_name="Far Stopped", speed_kmh=5.0, lap_distance_m=4500.0
         )
         alert = FlagsLogic({}).get_yellow_flag_car_info(session)
-        self.assertTrue(alert.active)
-        self.assertEqual([c.driver for c in alert.cars], ["STOPPED"])
+        self.assertFalse(alert.active)
+        self.assertEqual(alert.cars, [])
 
     def test_zone_car_fast_is_not_causer(self) -> None:
         session, hazard = self._session_with(
@@ -701,3 +703,109 @@ class YellowCentralRuleTests(unittest.TestCase):
                 (under, flag, speed, pits, pitting, garage, phase, finish),
             )
 
+
+
+class FlagWindowsJoanaTests(unittest.TestCase):
+    """Janelas definidas pela Joana: azul 3 s, amarela -2 s a +10 s."""
+
+    def _blue(self, distance_m, config=None, official=True):
+        session = FlagsLogicUnitTests._session()
+        player = session.drivers[0]
+        player.flag = 6 if official else 0
+        player.speed_kmh = 150.0
+        player.laps = 10
+        # Fechamento de 30 m/s: distancia/30 = segundos de chegada.
+        car = DriverData(
+            slot_id=2, driver_name="Lapping Car", vehicle_class="HYPER",
+            position=1, speed_kmh=258.0,
+            lap_distance_m=1000.0 - distance_m, laps=11,
+        )
+        session.drivers = [player, car]
+        return FlagsLogic(config or {}).get_blue_flag_car_info(session)
+
+    def test_blue_at_3s_enters_at_3_1s_does_not(self) -> None:
+        self.assertEqual(len(self._blue(90.0).cars), 1)
+        alert = self._blue(93.0)
+        self.assertTrue(alert.active)
+        self.assertEqual(alert.cars, [])
+
+    def test_blue_only_with_official_flag_from_game(self) -> None:
+        # Carro dando volta a 2 s, sem azul oficial: nada aparece.
+        alert = self._blue(60.0, official=False)
+        self.assertFalse(alert.active)
+        self.assertEqual(alert.cars, [])
+        # Com o sinal oficial do jogo, aparece na posicao dele.
+        alert = self._blue(60.0, official=True)
+        self.assertTrue(alert.active)
+        self.assertEqual(len(alert.cars), 1)
+        self.assertEqual(alert.cars[0].distance, -60.0)
+
+    def test_blue_old_factory_10s_migrates_to_3s(self) -> None:
+        # Carro a 5 s: config antiga com o padrao anterior (10 s)
+        # nao vale mais; valor escolhido no editor e respeitado.
+        for config in (
+            {"blue_lookahead_seconds": 10},
+            {"blue_lookahead_seconds": "10"},
+            {"blue_lookahead_seconds": 10.0},
+            {},
+        ):
+            self.assertEqual(self._blue(150.0, config).cars, [], config)
+        self.assertEqual(
+            len(self._blue(150.0, {"blue_lookahead_seconds": 5}).cars), 1
+        )
+
+    def _yellow(self, lap_distance_m, **session_kw):
+        session = FlagsLogicUnitTests._session(**session_kw)
+        player = session.drivers[0]
+        player.speed_kmh = 180.0  # 50 m/s: 500 m = 10 s, 100 m = 2 s
+        causer = DriverData(
+            slot_id=2, driver_name="Stopped Car", vehicle_class="LMGT3",
+            position=3, speed_kmh=5.0, lap_distance_m=lap_distance_m,
+        )
+        session.drivers = [player, causer]
+        return session, causer
+
+    def test_yellow_window_boundaries(self) -> None:
+        # +10 s entra (sem marca oficial), +10,1 s nao.
+        session, _ = self._yellow(1500.0)
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertEqual([c.slot_id for c in alert.cars], [2])
+        session, _ = self._yellow(1505.0, sector_flags=(1, 0, 0))
+        session.drivers[0].flag = 1
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertTrue(alert.active)
+        self.assertEqual(alert.cars, [])
+        self.assertEqual(alert.driver, "BANDEIRA AMARELA")
+        # -2 s entra, -2,1 s nao.
+        session, _ = self._yellow(900.0)
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertEqual([c.slot_id for c in alert.cars], [2])
+        session, _ = self._yellow(895.0)
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertFalse(alert.active)
+        self.assertEqual(alert.cars, [])
+
+    def test_yellow_map_ball_uses_same_window(self) -> None:
+        from src.widget.base.yellow import yellow_causer_in_window
+
+        for lap_distance, expected in (
+            (1500.0, True), (1505.0, False),
+            (900.0, True), (895.0, False),
+        ):
+            session, causer = self._yellow(lap_distance)
+            self.assertEqual(
+                yellow_causer_in_window(
+                    causer, session, session.drivers[0]
+                ),
+                expected,
+                lap_distance,
+            )
+
+    def test_fcy_causer_outside_window_not_pointed(self) -> None:
+        session, causer = self._yellow(1600.0, game_phase=6)
+        causer.under_yellow = True
+        causer.speed_kmh = 0.0
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertTrue(alert.active)
+        self.assertEqual(alert.driver, "FULL COURSE YELLOW")
+        self.assertEqual(alert.cars, [])

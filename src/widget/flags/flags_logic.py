@@ -9,8 +9,17 @@ from src.widget.base.config_defaults import config_bool
 from src.widget.base.yellow import (
     SLOW_CAUSER_KMH,
     is_yellow_causer,
+    signed_time_gap_s,
+    yellow_causer_in_window,
     yellow_marked,
 )
+
+# Janela da bandeira azul definida pela Joana: os carros dando
+# volta aparecem quando estao a 3 s do jogador.
+BLUE_WINDOW_DEFAULT_S = 3.0
+# Padrao de fabrica anterior: config salva com esse valor nao foi
+# escolha dela, entao migra para o padrao novo.
+_BLUE_WINDOW_OLD_FACTORY_S = 10.0
 
 
 class FlagsLogic:
@@ -103,8 +112,11 @@ class FlagsLogic:
         # causador pela regra central do standings (carro muito lento
         # fora do pit/garagem): era esse fallback que o Flags nao
         # tinha e por isso perdia amarelas que o standings pegava.
+        # Janela da amarela (regra da Joana): causador so conta
+        # entre 2 s atras e 10 s a frente do jogador. Causador
+        # fora da janela nao abre o alerta nem e apontado.
         any_causer = any(
-            is_yellow_causer(row, session)
+            yellow_causer_in_window(row, session, player)
             for row in self._drivers(session)
             if not self._bool(row, "is_player")
         )
@@ -122,8 +134,9 @@ class FlagsLogic:
         # nao). Carro apenas marcado esta na ZONA (todos reduzem) e
         # nao entra, nem como "mais proximo" quando nao ha causador:
         # apontar um carro da zona como envolvido era o vazamento.
-        # O causador entra mesmo fora da janela do radar, como no
-        # standings. Em FCY todos reduzem, entao so entra quem esta
+        # E so dentro da janela da Joana: de 2 s atras a 10 s a
+        # frente do jogador. Em FCY todos reduzem, entao so entra
+        # quem esta
         # marcado E praticamente parado (limite do editor, nunca
         # acima do limite da regra central).
         hazard_speed = self._config_float(
@@ -159,6 +172,11 @@ class FlagsLogic:
                 if row_speed >= fcy_hazard_limit:
                     continue
             elif not is_yellow_causer(row, session):
+                continue
+            # Janela -2 s a +10 s em relacao ao jogador: causador
+            # fora dela nao aparece no radar (nem no mapa).
+            gap_s = signed_time_gap_s(session, player, row)
+            if not -2.0 <= gap_s <= 10.0:
                 continue
 
             distance = self._signed_track_gap(session, player, row)
@@ -269,6 +287,27 @@ class FlagsLogic:
             yellow_sectors=yellow_sectors,
         )
 
+    def _blue_window_seconds(self) -> float:
+        """Janela da azul: padrao 3 s (regra da Joana).
+
+        Config antiga salva com o padrao de fabrica anterior
+        (10 s) migra para 3 s: nao foi escolha dela. Outro valor
+        ajustado no editor e respeitado, com os limites do editor
+        (1-20 s) para janela gigante nao mostrar carro fora da
+        regra.
+        """
+        raw = self.config.get(
+            "blue_lookahead_seconds", BLUE_WINDOW_DEFAULT_S
+        )
+        try:
+            if float(raw) == _BLUE_WINDOW_OLD_FACTORY_S:
+                return BLUE_WINDOW_DEFAULT_S
+        except (TypeError, ValueError):
+            pass
+        return self._config_float(
+            "blue_lookahead_seconds", BLUE_WINDOW_DEFAULT_S, 1.0, 20.0
+        )
+
     def get_blue_flag_car_info(self, session: Any) -> FlagAlert:
         player = self._player_row(session)
         if player is None or self._in_paddock(player):
@@ -281,11 +320,7 @@ class FlagsLogic:
             return FlagAlert()
 
         player_speed = max(0.0, self._float(player, "speed_kmh"))
-        # Janela com os limites do editor (1-20 s): config antiga com
-        # janela gigante nao pode mostrar carros fora da regra.
-        blue_window_s = self._config_float(
-            "blue_lookahead_seconds", 10.0, 1.0, 20.0
-        )
+        blue_window_s = self._blue_window_seconds()
         candidates: list[FlagCar] = []
         rows_by_slot: dict[int, Any] = {}
         for row in self._drivers(session):

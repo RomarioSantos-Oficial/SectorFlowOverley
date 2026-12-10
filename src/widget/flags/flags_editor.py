@@ -226,7 +226,7 @@ class FlagsEditor(QDialog):
                 1.0,
                 20.0,
                 1.0,
-                10.0,
+                3.0,
                 " s",
             ),
             (
@@ -260,6 +260,10 @@ class FlagsEditor(QDialog):
                 saved_value = float(self.config.get(key, default))
             except (TypeError, ValueError):
                 saved_value = default
+            # Janela azul salva no padrao de fabrica anterior
+            # (10 s) migra para o padrao novo da Joana (3 s).
+            if key == "blue_lookahead_seconds" and saved_value == 10.0:
+                saved_value = 3.0
             spin.setValue(saved_value)
             spin.valueChanged.connect(
                 lambda value, current=key:
