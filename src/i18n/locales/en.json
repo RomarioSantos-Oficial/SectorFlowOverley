@@ -910,5 +910,18 @@
   "Widget não publicado": "Widget not published",
   "LMGT4:": "LMGT4:",
   "LMGT4 — imagem:": "LMGT4 — image:",
-  "LMGT4 — símbolo:": "LMGT4 — symbol:"
+  "LMGT4 — símbolo:": "LMGT4 — symbol:",
+  "1. Ative o Compartilhamento de rede no menu (ou no botão acima). Desativado, o link não abre no celular nem no OBS.": "1. Turn on Network sharing in the menu (or with the button above). While off, the link will not open on your phone or in OBS.",
+  "2. Se o Windows perguntar, permita o SectorFlow no firewall. Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.": "2. If Windows asks, allow SectorFlow through the firewall. Without permission the port stays blocked and the phone times out.",
+  "3. Use o link/QR code desta tela: ele usa o IP atual do PC. Link antigo salvo pode apontar para um IP que o roteador já trocou.": "3. Use the link/QR code on this screen: it uses the PC's current IP. An old saved link may point to an IP the router already changed.",
+  "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis do celular desligados durante o teste.": "4. Phone and PC on the same Wi-Fi or wired network, with mobile data off on the phone during the test.",
+  "5. Se ainda não abrir, veja no roteador se o isolamento de clientes (AP isolation) está desligado.": "5. If it still does not open, check that client isolation (AP isolation) is off on the router.",
+  "Aponte a câmera do celular para o QR code para abrir o painel sem digitar o link.": "Point your phone camera at the QR code to open the panel without typing the link.",
+  "Ativar compartilhamento": "Turn sharing on",
+  "Atualizar IP": "Refresh IP",
+  "Desativar compartilhamento": "Turn sharing off",
+  "Se o link não abrir no celular ou no OBS": "If the link does not open on your phone or in OBS",
+  "Testar neste PC": "Test on this PC",
+  "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● SERVER OFF — the link below will NOT open on your phone or in OBS until sharing is turned on.",
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVER ON — the link below already opens on your phone and in OBS."
 }

@@ -901,5 +901,18 @@
   "Widget não publicado": "게시되지 않은 위젯",
   "LMGT4:": "LMGT4:",
   "LMGT4 — imagem:": "LMGT4 — 이미지:",
-  "LMGT4 — símbolo:": "LMGT4 — 기호:"
+  "LMGT4 — símbolo:": "LMGT4 — 기호:",
+  "1. Ative o Compartilhamento de rede no menu (ou no botão acima). Desativado, o link não abre no celular nem no OBS.": "1. 메뉴에서 네트워크 공유를 켜세요(또는 위 버튼). 꺼져 있으면 링크가 휴대폰이나 OBS에서 열리지 않습니다.",
+  "2. Se o Windows perguntar, permita o SectorFlow no firewall. Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.": "2. Windows가 물으면 방화벽에서 SectorFlow를 허용하세요. 허용하지 않으면 포트가 막혀 휴대폰에서 시간 초과가 됩니다.",
+  "3. Use o link/QR code desta tela: ele usa o IP atual do PC. Link antigo salvo pode apontar para um IP que o roteador já trocou.": "3. 이 화면의 링크/QR 코드를 사용하세요: PC의 현재 IP를 사용합니다. 오래된 저장 링크는 라우터가 이미 바꾼 IP를 가리킬 수 있습니다.",
+  "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis do celular desligados durante o teste.": "4. 휴대폰과 PC가 같은 Wi-Fi 또는 유선 네트워크에 있고, 테스트 중 휴대폰 모바일 데이터는 끄세요.",
+  "5. Se ainda não abrir, veja no roteador se o isolamento de clientes (AP isolation) está desligado.": "5. 그래도 열리지 않으면 라우터의 클라이언트 격리(AP isolation)가 꺼져 있는지 확인하세요.",
+  "Aponte a câmera do celular para o QR code para abrir o painel sem digitar o link.": "휴대폰 카메라를 QR 코드에 비추면 링크를 입력하지 않고 패널이 열립니다.",
+  "Ativar compartilhamento": "공유 켜기",
+  "Atualizar IP": "IP 새로고침",
+  "Desativar compartilhamento": "공유 끄기",
+  "Se o link não abrir no celular ou no OBS": "휴대폰이나 OBS에서 링크가 열리지 않으면",
+  "Testar neste PC": "이 PC에서 테스트",
+  "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● 서버 꺼짐 — 공유를 켜기 전까지 아래 링크는 휴대폰이나 OBS에서 열리지 않습니다.",
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● 서버 켜짐 — 아래 링크가 휴대폰과 OBS에서 이미 열립니다."
 }

@@ -903,5 +903,18 @@
   "Widget não publicado": "Widget no publicado",
   "LMGT4:": "LMGT4:",
   "LMGT4 — imagem:": "LMGT4 — imagen:",
-  "LMGT4 — símbolo:": "LMGT4 — símbolo:"
+  "LMGT4 — símbolo:": "LMGT4 — símbolo:",
+  "1. Ative o Compartilhamento de rede no menu (ou no botão acima). Desativado, o link não abre no celular nem no OBS.": "1. Activa Compartir en red en el menú (o con el botón de arriba). Desactivado, el enlace no se abre en el celular ni en OBS.",
+  "2. Se o Windows perguntar, permita o SectorFlow no firewall. Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.": "2. Si Windows pregunta, permite SectorFlow en el firewall. Sin permiso, el puerto queda bloqueado y el celular agota el tiempo.",
+  "3. Use o link/QR code desta tela: ele usa o IP atual do PC. Link antigo salvo pode apontar para um IP que o roteador já trocou.": "3. Usa el enlace/código QR de esta pantalla: usa la IP actual de la PC. Un enlace antiguo guardado puede apuntar a una IP que el router ya cambió.",
+  "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis do celular desligados durante o teste.": "4. Celular y PC en la misma red Wi-Fi o por cable, con los datos móviles del celular apagados durante la prueba.",
+  "5. Se ainda não abrir, veja no roteador se o isolamento de clientes (AP isolation) está desligado.": "5. Si aún no se abre, revisa que el aislamiento de clientes (AP isolation) esté apagado en el router.",
+  "Aponte a câmera do celular para o QR code para abrir o painel sem digitar o link.": "Apunta la cámara del celular al código QR para abrir el panel sin escribir el enlace.",
+  "Ativar compartilhamento": "Activar uso compartido",
+  "Atualizar IP": "Actualizar IP",
+  "Desativar compartilhamento": "Desactivar uso compartido",
+  "Se o link não abrir no celular ou no OBS": "Si el enlace no se abre en el celular o en OBS",
+  "Testar neste PC": "Probar en esta PC",
+  "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● SERVIDOR APAGADO — el enlace de abajo NO se abrirá en el celular ni en OBS hasta activar el uso compartido.",
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVIDOR ENCENDIDO — el enlace de abajo ya se abre en el celular y en OBS."
 }

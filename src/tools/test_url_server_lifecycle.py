@@ -49,6 +49,10 @@ class UrlServerLifecycleTests(unittest.TestCase):
             self.assertIsNotNone(widget._server)
             with urlopen(f"http://127.0.0.1:{port}/", timeout=1.0) as response:
                 self.assertEqual(response.status, 200)
+            # Ativar sobe o servidor de verdade: /health responde ja.
+            with urlopen(f"http://127.0.0.1:{port}/health", timeout=1.0) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"ok")
 
             widget.update_config({**enabled, "enabled": False})
             self.assertIsNone(widget._server)

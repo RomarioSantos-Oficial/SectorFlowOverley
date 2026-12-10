@@ -901,5 +901,18 @@
   "Widget não publicado": "组件未发布",
   "LMGT4:": "LMGT4:",
   "LMGT4 — imagem:": "LMGT4 — 图片:",
-  "LMGT4 — símbolo:": "LMGT4 — 符号:"
+  "LMGT4 — símbolo:": "LMGT4 — 符号:",
+  "1. Ative o Compartilhamento de rede no menu (ou no botão acima). Desativado, o link não abre no celular nem no OBS.": "1. 在菜单中开启网络共享（或使用上方按钮）。关闭时，链接无法在手机或 OBS 中打开。",
+  "2. Se o Windows perguntar, permita o SectorFlow no firewall. Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.": "2. 如果 Windows 询问，请在防火墙中允许 SectorFlow。未允许时端口被阻止，手机会超时。",
+  "3. Use o link/QR code desta tela: ele usa o IP atual do PC. Link antigo salvo pode apontar para um IP que o roteador já trocou.": "3. 使用本屏幕的链接/二维码：它使用电脑当前 IP。旧的已保存链接可能指向路由器已更改的 IP。",
+  "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis do celular desligados durante o teste.": "4. 手机和电脑在同一 Wi-Fi 或有线网络，测试时关闭手机移动数据。",
+  "5. Se ainda não abrir, veja no roteador se o isolamento de clientes (AP isolation) está desligado.": "5. 如果仍打不开，请检查路由器上的客户端隔离（AP isolation）是否已关闭。",
+  "Aponte a câmera do celular para o QR code para abrir o painel sem digitar o link.": "用手机摄像头对准二维码，无需输入链接即可打开面板。",
+  "Ativar compartilhamento": "开启共享",
+  "Atualizar IP": "刷新 IP",
+  "Desativar compartilhamento": "关闭共享",
+  "Se o link não abrir no celular ou no OBS": "如果链接无法在手机或 OBS 中打开",
+  "Testar neste PC": "在本机测试",
+  "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● 服务器已关闭 — 在开启共享之前，下面的链接无法在手机或 OBS 中打开。",
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● 服务器已开启 — 下面的链接已可在手机和 OBS 中打开。"
 }

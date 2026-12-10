@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from copy import deepcopy
-import socket
 from typing import Any
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -25,6 +25,13 @@ from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import tr
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
+from src.widget.url.network_share import (
+    DIAGNOSTIC_STEPS,
+    dashboard_url,
+    detect_network_hosts,
+    qr_matrix,
+    sharing_enabled,
+)
 from src.widget.url.url_server_widget import _safe_int
 
 AVAILABLE = tuple(
@@ -48,6 +55,10 @@ class UrlEditor(QDialog):
         self.url_rows: dict[str, tuple[QLineEdit, QPushButton]] = {}
         self.dashboard_line: QLineEdit | None = None
         self.dashboard_copy: QPushButton | None = None
+        self.status_label: QLabel | None = None
+        self.toggle_button: QPushButton | None = None
+        self.qr_label: QLabel | None = None
+        self.qr_caption: QLabel | None = None
         self.setWindowTitle("Compartilhamento de widgets na rede")
         self.resize(860, 720)
         root = QVBoxLayout(self)
@@ -62,6 +73,20 @@ class UrlEditor(QDialog):
         )
         intro.setWordWrap(True)
         connection_page.addWidget(intro)
+        # Estado impossivel de confundir: foi o que faltou no teste da
+        # Joana (link aberto no celular com o compartilhamento
+        # DESATIVADO no menu -> tempo esgotado sem explicacao).
+        self.status_label = QLabel()
+        self.status_label.setWordWrap(True)
+        self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.toggle_button = QPushButton()
+        self.toggle_button.clicked.connect(self._toggle_sharing)
+        status_row = QWidget()
+        status_layout = QHBoxLayout(status_row)
+        status_layout.setContentsMargins(0, 0, 0, 0)
+        status_layout.addWidget(self.status_label, 1)
+        status_layout.addWidget(self.toggle_button)
+        connection_page.addWidget(status_row)
         connection = QGroupBox("Servidor de compartilhamento")
         form = QFormLayout(connection)
         host = QLineEdit(str(self.config.get("bind_host", "0.0.0.0")))
@@ -93,14 +118,35 @@ class UrlEditor(QDialog):
         dashboard_layout.addWidget(self.dashboard_line, 1)
         dashboard_layout.addWidget(self.dashboard_copy)
         links_form.addRow("Painel compartilhado:", dashboard_row)
-        connection_page.addWidget(links)
-        hint = QLabel(
-            "Se o link não abrir, confira se os dispositivos estão na mesma rede, "
-            "se o firewall do Windows permitiu o SectorFlow e se a rede não está "
-            "com isolamento de clientes ativado."
+        test_button = QPushButton("Testar neste PC")
+        test_button.clicked.connect(self._test_dashboard)
+        refresh_button = QPushButton("Atualizar IP")
+        refresh_button.clicked.connect(self._refresh_links)
+        buttons_row = QWidget()
+        buttons_layout = QHBoxLayout(buttons_row)
+        buttons_layout.setContentsMargins(0, 0, 0, 0)
+        buttons_layout.addWidget(test_button)
+        buttons_layout.addWidget(refresh_button)
+        buttons_layout.addStretch(1)
+        links_form.addRow("", buttons_row)
+        self.qr_label = QLabel()
+        self.qr_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.qr_caption = QLabel(
+            "Aponte a câmera do celular para o QR code para abrir o "
+            "painel sem digitar o link."
         )
-        hint.setWordWrap(True)
-        connection_page.addWidget(hint)
+        self.qr_caption.setWordWrap(True)
+        self.qr_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        links_form.addRow(self.qr_label)
+        links_form.addRow(self.qr_caption)
+        connection_page.addWidget(links)
+        diagnostic = QGroupBox("Se o link não abrir no celular ou no OBS")
+        diagnostic_layout = QVBoxLayout(diagnostic)
+        for step in DIAGNOSTIC_STEPS:
+            label = QLabel(step)
+            label.setWordWrap(True)
+            diagnostic_layout.addWidget(label)
+        connection_page.addWidget(diagnostic)
         connection_page.addStretch(1)
 
         widgets_page = add_editor_tab(tabs, "Widgets compartilhados")
@@ -157,52 +203,86 @@ class UrlEditor(QDialog):
             selected.append(key)
         self._set("published_widgets", selected)
 
-    def _network_hosts(self) -> list[str]:
-        hosts: list[str] = []
+    def _toggle_sharing(self) -> None:
+        # Ativar aqui mesmo sobe o servidor pelo mesmo caminho do menu
+        # (config_changed -> update_widget_config -> UrlServerWidget).
+        self._set("enabled", not sharing_enabled(self.config))
 
-        def add(address: str) -> None:
-            if address and not address.startswith("127.") and address not in hosts:
-                hosts.append(address)
-
-        # O connect UDP não envia dados; ele apenas pede ao sistema o endereço
-        # escolhido para a rota de saída ativa. Isso evita priorizar Hyper-V,
-        # VPN ou adaptadores virtuais sobre o Wi-Fi/Ethernet em uso.
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-                probe.connect(("8.8.8.8", 80))
-                add(str(probe.getsockname()[0]))
-        except OSError:
-            pass
-        try:
-            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-                address = str(info[4][0])
-                add(address)
-        except OSError:
-            pass
-        try:
-            addresses = socket.gethostbyname_ex(socket.gethostname())[2]
-            for address in addresses:
-                add(address)
-        except OSError:
-            pass
-        if not hosts:
-            hosts.append("127.0.0.1")
-        return sorted(hosts)
+    def _test_dashboard(self) -> None:
+        if self.dashboard_line is not None and self.dashboard_line.text():
+            QDesktopServices.openUrl(QUrl(self.dashboard_line.text()))
 
     def _base_urls(self) -> list[str]:
+        # IP detectado na hora, nunca um IP velho salvo: se o roteador
+        # trocou o IP do PC, o link e o QR acompanham ao abrir/atualizar.
         port = _safe_int(self.config.get("port", 8765), 8765)
-        bases = [f"http://{host}:{port}" for host in self._network_hosts()]
+        bases = [f"http://{host}:{port}" for host in detect_network_hosts()]
         mdns_url = f"http://sectorflow.local:{port}"
         if mdns_url not in bases:
             bases.append(mdns_url)
         return bases
 
+    def _refresh_status(self) -> None:
+        enabled = sharing_enabled(self.config)
+        if self.status_label is not None:
+            if enabled:
+                self.status_label.setText(
+                    "● SERVIDOR LIGADO — o link abaixo já abre no "
+                    "celular e no OBS."
+                )
+                self.status_label.setStyleSheet(
+                    "font-weight:700; padding:8px; border-radius:6px; "
+                    "background:#14532d; color:#ffffff;"
+                )
+            else:
+                self.status_label.setText(
+                    "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir "
+                    "no celular nem no OBS até ativar o compartilhamento."
+                )
+                self.status_label.setStyleSheet(
+                    "font-weight:700; padding:8px; border-radius:6px; "
+                    "background:#7f1d1d; color:#ffffff;"
+                )
+        if self.toggle_button is not None:
+            self.toggle_button.setText(
+                "Desativar compartilhamento" if enabled
+                else "Ativar compartilhamento"
+            )
+
+    def _refresh_qr(self, url: str) -> None:
+        if self.qr_label is None:
+            return
+        try:
+            matrix = qr_matrix(url)
+        except ValueError:
+            self.qr_label.clear()
+            return
+        quiet = 2
+        scale = 6
+        size = (len(matrix) + 2 * quiet) * scale
+        image = QImage(size, size, QImage.Format.Format_RGB32)
+        image.fill(QColor("#ffffff"))
+        painter = QPainter(image)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#000000"))
+        for y, row in enumerate(matrix):
+            for x, dark in enumerate(row):
+                if dark:
+                    painter.drawRect(
+                        (x + quiet) * scale, (y + quiet) * scale, scale, scale
+                    )
+        painter.end()
+        self.qr_label.setPixmap(QPixmap.fromImage(image))
+
     def _refresh_links(self) -> None:
+        self._refresh_status()
         bases = self._base_urls()
         primary = bases[0]
+        url = dashboard_url(self.config, [primary.split("//", 1)[1].rsplit(":", 1)[0]])
         if self.dashboard_line is not None:
-            self.dashboard_line.setText(primary + "/")
+            self.dashboard_line.setText(url)
             self.dashboard_line.setToolTip("Links alternativos: " + ", ".join(bases[1:]))
+        self._refresh_qr(url)
         selected = set(self.config.get("published_widgets", []))
         for key, (line, button) in self.url_rows.items():
             line.setText(f"{primary}/widget/{key}")

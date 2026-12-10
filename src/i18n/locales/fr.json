@@ -903,5 +903,18 @@
   "Widget não publicado": "Widget non publié",
   "LMGT4:": "LMGT4:",
   "LMGT4 — imagem:": "LMGT4 — image:",
-  "LMGT4 — símbolo:": "LMGT4 — symbole:"
+  "LMGT4 — símbolo:": "LMGT4 — symbole:",
+  "1. Ative o Compartilhamento de rede no menu (ou no botão acima). Desativado, o link não abre no celular nem no OBS.": "1. Activez le partage réseau dans le menu (ou avec le bouton ci-dessus). Désactivé, le lien ne s'ouvre ni sur le téléphone ni dans OBS.",
+  "2. Se o Windows perguntar, permita o SectorFlow no firewall. Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.": "2. Si Windows le demande, autorisez SectorFlow dans le pare-feu. Sans autorisation, le port reste bloqué et le téléphone expire.",
+  "3. Use o link/QR code desta tela: ele usa o IP atual do PC. Link antigo salvo pode apontar para um IP que o roteador já trocou.": "3. Utilisez le lien/QR code de cet écran : il utilise l'IP actuelle du PC. Un ancien lien enregistré peut pointer vers une IP déjà changée par le routeur.",
+  "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis do celular desligados durante o teste.": "4. Téléphone et PC sur le même réseau Wi-Fi ou filaire, données mobiles du téléphone désactivées pendant le test.",
+  "5. Se ainda não abrir, veja no roteador se o isolamento de clientes (AP isolation) está desligado.": "5. Si cela ne s'ouvre toujours pas, vérifiez que l'isolation des clients (AP isolation) est désactivée sur le routeur.",
+  "Aponte a câmera do celular para o QR code para abrir o painel sem digitar o link.": "Pointez l'appareil photo du téléphone sur le QR code pour ouvrir le panneau sans saisir le lien.",
+  "Ativar compartilhamento": "Activer le partage",
+  "Atualizar IP": "Actualiser l'IP",
+  "Desativar compartilhamento": "Désactiver le partage",
+  "Se o link não abrir no celular ou no OBS": "Si le lien ne s'ouvre pas sur le téléphone ou dans OBS",
+  "Testar neste PC": "Tester sur ce PC",
+  "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● SERVEUR DÉSACTIVÉ — le lien ci-dessous ne s'ouvrira PAS sur le téléphone ni dans OBS tant que le partage n'est pas activé.",
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVEUR ACTIVÉ — le lien ci-dessous s'ouvre déjà sur le téléphone et dans OBS."
 }

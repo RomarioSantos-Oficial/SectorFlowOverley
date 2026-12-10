@@ -901,5 +901,18 @@
   "Widget não publicado": "Widget nicht veröffentlicht",
   "LMGT4:": "LMGT4:",
   "LMGT4 — imagem:": "LMGT4 — Bild:",
-  "LMGT4 — símbolo:": "LMGT4 — Symbol:"
+  "LMGT4 — símbolo:": "LMGT4 — Symbol:",
+  "1. Ative o Compartilhamento de rede no menu (ou no botão acima). Desativado, o link não abre no celular nem no OBS.": "1. Aktivieren Sie die Netzwerkfreigabe im Menü (oder mit der Schaltfläche oben). Deaktiviert öffnet sich der Link weder auf dem Handy noch in OBS.",
+  "2. Se o Windows perguntar, permita o SectorFlow no firewall. Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.": "2. Erlauben Sie SectorFlow in der Windows-Firewall, wenn gefragt. Ohne Erlaubnis bleibt der Port blockiert und das Handy läuft in einen Timeout.",
+  "3. Use o link/QR code desta tela: ele usa o IP atual do PC. Link antigo salvo pode apontar para um IP que o roteador já trocou.": "3. Verwenden Sie Link/QR-Code auf diesem Bildschirm: Er nutzt die aktuelle IP des PCs. Ein alter gespeicherter Link kann auf eine bereits geänderte IP zeigen.",
+  "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis do celular desligados durante o teste.": "4. Handy und PC im selben WLAN oder Kabelnetz, mobile Daten am Handy während des Tests aus.",
+  "5. Se ainda não abrir, veja no roteador se o isolamento de clientes (AP isolation) está desligado.": "5. Öffnet es sich immer noch nicht, prüfen Sie, ob die Client-Isolation (AP-Isolation) im Router aus ist.",
+  "Aponte a câmera do celular para o QR code para abrir o painel sem digitar o link.": "Richten Sie die Handykamera auf den QR-Code, um das Panel ohne Tippen zu öffnen.",
+  "Ativar compartilhamento": "Freigabe aktivieren",
+  "Atualizar IP": "IP aktualisieren",
+  "Desativar compartilhamento": "Freigabe deaktivieren",
+  "Se o link não abrir no celular ou no OBS": "Wenn sich der Link auf Handy oder in OBS nicht öffnet",
+  "Testar neste PC": "Auf diesem PC testen",
+  "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● SERVER AUS — der Link unten öffnet sich NICHT auf dem Handy oder in OBS, bis die Freigabe aktiviert ist.",
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERVER AN — der Link unten öffnet sich bereits auf dem Handy und in OBS."
 }

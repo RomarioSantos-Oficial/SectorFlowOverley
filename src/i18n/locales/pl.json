@@ -901,5 +901,18 @@
   "Widget não publicado": "Widżet nieopublikowany",
   "LMGT4:": "LMGT4:",
   "LMGT4 — imagem:": "LMGT4 — obraz:",
-  "LMGT4 — símbolo:": "LMGT4 — symbol:"
+  "LMGT4 — símbolo:": "LMGT4 — symbol:",
+  "1. Ative o Compartilhamento de rede no menu (ou no botão acima). Desativado, o link não abre no celular nem no OBS.": "1. Włącz Udostępnianie sieciowe w menu (lub przyciskiem powyżej). Wyłączone — link nie otworzy się na telefonie ani w OBS.",
+  "2. Se o Windows perguntar, permita o SectorFlow no firewall. Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.": "2. Jeśli Windows zapyta, zezwól SectorFlow w zaporze. Bez zezwolenia port jest zablokowany i telefon zgłasza przekroczenie czasu.",
+  "3. Use o link/QR code desta tela: ele usa o IP atual do PC. Link antigo salvo pode apontar para um IP que o roteador já trocou.": "3. Użyj linku/kodu QR z tego ekranu: używa bieżącego IP komputera. Stary zapisany link może wskazywać IP już zmienione przez router.",
+  "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis do celular desligados durante o teste.": "4. Telefon i PC w tej samej sieci Wi-Fi lub przewodowej, dane mobilne telefonu wyłączone podczas testu.",
+  "5. Se ainda não abrir, veja no roteador se o isolamento de clientes (AP isolation) está desligado.": "5. Jeśli nadal się nie otwiera, sprawdź, czy izolacja klientów (AP isolation) jest wyłączona w routerze.",
+  "Aponte a câmera do celular para o QR code para abrir o painel sem digitar o link.": "Skieruj aparat telefonu na kod QR, aby otworzyć panel bez wpisywania linku.",
+  "Ativar compartilhamento": "Włącz udostępnianie",
+  "Atualizar IP": "Odśwież IP",
+  "Desativar compartilhamento": "Wyłącz udostępnianie",
+  "Se o link não abrir no celular ou no OBS": "Jeśli link nie otwiera się na telefonie lub w OBS",
+  "Testar neste PC": "Testuj na tym PC",
+  "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir no celular nem no OBS até ativar o compartilhamento.": "● SERWER WYŁĄCZONY — link poniżej NIE otworzy się na telefonie ani w OBS, dopóki udostępnianie nie zostanie włączone.",
+  "● SERVIDOR LIGADO — o link abaixo já abre no celular e no OBS.": "● SERWER WŁĄCZONY — link poniżej otwiera się już na telefonie i w OBS."
 }
