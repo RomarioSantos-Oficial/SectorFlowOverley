@@ -40,6 +40,12 @@ from PySide6.QtWidgets import (
 from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.base.style import apply_editor_style
 
+from .map_motion import (
+    MAP_FPS_OPTIONS,
+    normalize_map_fps,
+    normalized_leader_text,
+)
+
 
 class MapEditor(QDialog):
     config_changed = Signal(dict)
@@ -241,6 +247,24 @@ class MapEditor(QDialog):
         form.addRow(
             "Diferença máxima de voltas:",
             lap_difference,
+        )
+
+        map_fps = QComboBox()
+        for fps in MAP_FPS_OPTIONS:
+            map_fps.addItem(f"{fps} FPS", fps)
+        map_fps.setCurrentIndex(
+            MAP_FPS_OPTIONS.index(
+                normalize_map_fps(self.config.get("map_fps"))
+            )
+        )
+        map_fps.currentIndexChanged.connect(
+            lambda _index, combo=map_fps: self._set(
+                "map_fps", int(combo.currentData())
+            )
+        )
+        form.addRow(
+            "Atualização do mapa:",
+            map_fps,
         )
 
         self.content_layout.addWidget(
@@ -778,9 +802,13 @@ class MapEditor(QDialog):
             )
 
         leader_icon = QLineEdit(
-            str(self.config.get("leader_marker_text", "👑"))
+            normalized_leader_text(
+                self.config.get("leader_marker_text", "")
+            )
         )
-        leader_icon.setPlaceholderText("Ex.: 👑, 🏆 ou 🥇")
+        leader_icon.setPlaceholderText(
+            "Padrão: coroa vetorial (deixe vazio)"
+        )
         leader_icon.editingFinished.connect(
             lambda: self._set(
                 "leader_marker_text",
@@ -837,9 +865,13 @@ class MapEditor(QDialog):
         marker_form.addRow(same_marker)
 
         shared_text = QLineEdit(
-            str(self.config.get("class_leader_marker_text", "🏆"))
+            normalized_leader_text(
+                self.config.get("class_leader_marker_text", "")
+            )
         )
-        shared_text.setPlaceholderText("Ex.: 🏆, 🥇 ou 🏁")
+        shared_text.setPlaceholderText(
+            "Padrão: chevron vetorial (deixe vazio)"
+        )
         shared_text.editingFinished.connect(
             lambda: self._set(
                 "class_leader_marker_text",
@@ -862,8 +894,12 @@ class MapEditor(QDialog):
             {},
         )
         for category, label in class_labels.items():
-            text_edit = QLineEdit(str(marker_texts.get(category, "") or ""))
-            text_edit.setPlaceholderText("Herdar emblema padrão")
+            text_edit = QLineEdit(
+                normalized_leader_text(marker_texts.get(category, ""))
+            )
+            text_edit.setPlaceholderText(
+                "Herdar emblema padrão (vetorial)"
+            )
             text_edit.editingFinished.connect(
                 lambda current=category, edit=text_edit:
                 self._set_class_marker_text(current, edit.text())

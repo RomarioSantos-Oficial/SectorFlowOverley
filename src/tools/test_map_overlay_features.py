@@ -14,6 +14,7 @@ from PySide6.QtGui import QImage, QColor, QPainter
 from PySide6.QtWidgets import QApplication
 
 from src.widget.map.map_editor import MapEditor
+from src.widget.map.map_motion import normalize_map_fps, normalized_leader_text
 from src.widget.map.map_widget import (
     TrackMapWidget,
     map_leader_roles,
@@ -146,7 +147,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             position_in_class=1,
         )
         text, image, color = self.widget._leader_marker_style(driver, "class")
-        self.assertEqual(text, "🏆")
+        self.assertEqual(text, "")  # padrao vetorial
         self.assertEqual(image, "")
         self.assertEqual(color.name(), "#123456")
 
@@ -175,7 +176,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             position_in_class=1,
         )
         text, image, color = self.widget._leader_marker_style(driver, "overall")
-        self.assertEqual(text, "👑")
+        self.assertEqual(text, "")  # padrao vetorial
         self.assertEqual(image, "")
         self.assertEqual(color.name(), "#f5c451")
 
@@ -307,12 +308,10 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             "smooth_vehicle_motion": True,
             "player_marker_scale": 1.10,
             "leader_marker_size": 14.0,
-            "leader_marker_text": "♛",
+            "leader_marker_text": "",
             "leader_marker_image": "",
             "player_marker_image": "",
-            "leader_marker_text": "👑",
-            "leader_marker_image": "",
-            "class_leader_marker_text": "🏆",
+            "class_leader_marker_text": "",
             "class_leader_marker_image": "",
             "same_class_leader_marker": True,
             "class_leader_marker_texts": {
@@ -327,9 +326,23 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             "use_track_distance_positions": True,
             "vehicle_number_font_size": 10.0,
         }
+        self.assertEqual(defaults["map_fps"], 30)
         for config in [defaults, *configs]:
             for key, value in expected.items():
-                self.assertEqual(config[key], value, key)
+                if key in (
+                    "leader_marker_text",
+                    "class_leader_marker_text",
+                ):
+                    # widgets.json mantem os emojis legados; a
+                    # normalizacao os converte no emblema vetorial.
+                    self.assertEqual(
+                        normalized_leader_text(config.get(key, "")),
+                        value,
+                        key,
+                    )
+                else:
+                    self.assertEqual(config[key], value, key)
+            self.assertEqual(normalize_map_fps(config.get("map_fps")), 30)
             self.assertEqual(config["class_colors"]["INV"], "#5a5b5d")
             self.assertEqual(config["colors"]["vehicle_player"], "#FF54B8")
             self.assertEqual(config["colors"]["vehicle_player_marker"], "#FF54B8")
