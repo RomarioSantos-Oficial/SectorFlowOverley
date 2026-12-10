@@ -6,13 +6,7 @@ from typing import Any
 
 from .flags_models import FlagAlert, FlagCar, FlagsSnapshot
 from src.widget.base.config_defaults import config_bool
-from src.widget.base.yellow import (
-    SLOW_CAUSER_KMH,
-    is_yellow_causer,
-    signed_time_gap_s,
-    yellow_causer_in_window,
-    yellow_marked,
-)
+from src.widget.base.yellow import is_yellow_causer, yellow_marked
 
 # Janela da bandeira azul definida pela Joana: os carros dando
 # volta aparecem quando estao a 3 s do jogador.
@@ -30,6 +24,12 @@ class FlagsLogic:
         self._session_key = ""
         self._last_game_phase: int | None = None
         self._green_until = 0.0
+        # Ultima posicao conhecida de cada carro: se uma amostra
+        # vier sem posicao (fonte atrasada/ausente), o causador
+        # identificado nao some do radar -- usa a ultima posicao
+        # conhecida do mesmo carro por alguns segundos.
+        self._last_known: dict[str, dict[str, Any]] = {}
+        self._last_known_session = ""
 
     def update_config(self, config: dict[str, Any]) -> None:
         self.config = config
@@ -55,6 +55,8 @@ class FlagsLogic:
         self._session_key = ""
         self._last_game_phase = None
         self._green_until = 0.0
+        self._last_known = {}
+        self._last_known_session = ""
 
     def update(self, session: Any) -> FlagsSnapshot:
         now = time.monotonic()
@@ -86,10 +88,81 @@ class FlagsLogic:
         self._last_game_phase = self._int(session, "game_phase")
         return snapshot
 
+
+    # -- ultima posicao conhecida -------------------------------------
+    @staticmethod
+    def _identity(row: Any) -> str:
+        slot = FlagsLogic._int(row, "slot_id")
+        if slot > 0:
+            return f"slot:{slot}"
+        name = str(getattr(row, "driver_name", "") or "").strip().lower()
+        return f"name:{name}" if name else ""
+
+    def _position_absent(self, player: Any, row: Any) -> bool:
+        """Amostra sem posicao utilizavel (fonte atrasada/ausente).
+
+        lap_distance zerado com o jogador longe da linha e o carro
+        em movimento nao e posicao real: e campo ausente. Perto da
+        linha (jogador tambem no inicio) zero pode ser real.
+        """
+        if self._bool(row, "radar_position_valid"):
+            return False
+        if abs(self._float(row, "lap_distance_m")) > 0.001:
+            return False
+        return abs(self._float(player, "lap_distance_m")) > 100.0
+
+    def _remember_positions(self, session: Any, player: Any) -> None:
+        key = self._make_session_key(session)
+        if key != self._last_known_session:
+            self._last_known_session = key
+            self._last_known = {}
+        now = time.monotonic()
+        for row in self._drivers(session):
+            if self._bool(row, "is_player"):
+                continue
+            identity = self._identity(row)
+            if not identity or self._position_absent(player, row):
+                continue
+            distance = self._signed_track_gap(session, player, row)
+            pose = self._flag_radar_pose(player, row, distance)
+            self._last_known[identity] = {
+                "seen": now,
+                "distance": distance,
+                "pose": pose,
+                "laps": self._int(row, "laps"),
+                "laps_behind_leader": self._int(row, "laps_behind_leader"),
+                "path_lateral_m": self._float(row, "path_lateral_m"),
+                "track_edge_m": self._float(row, "track_edge_m"),
+            }
+
+    def _cached(self, row: Any) -> dict[str, Any] | None:
+        cached = self._last_known.get(self._identity(row))
+        if cached is None:
+            return None
+        if time.monotonic() - float(cached["seen"]) > 6.0:
+            return None
+        return cached
+
+    def _effective_pose(
+        self, session: Any, player: Any, row: Any
+    ) -> tuple[float, tuple[float, float, float], dict[str, Any] | None]:
+        """Distancia e pose do radar, com ultima conhecida se ausente."""
+        if self._position_absent(player, row):
+            cached = self._cached(row)
+            if cached is not None:
+                return (
+                    float(cached["distance"]),
+                    cached["pose"],
+                    cached,
+                )
+        distance = self._signed_track_gap(session, player, row)
+        return distance, self._flag_radar_pose(player, row, distance), None
+
     def get_yellow_flag_car_info(self, session: Any) -> FlagAlert:
         player = self._player_row(session)
         if player is None or self._in_paddock(player):
             return FlagAlert()
+        self._remember_positions(session, player)
 
         player_speed = max(0.0, self._float(player, "speed_kmh"))
         phase = self._int(session, "game_phase")
@@ -115,18 +188,11 @@ class FlagsLogic:
         # Janela da amarela (regra da Joana): causador so conta
         # entre 2 s atras e 10 s a frente do jogador. Causador
         # fora da janela nao abre o alerta nem e apontado.
-        any_causer = any(
-            yellow_causer_in_window(row, session, player)
-            for row in self._drivers(session)
-            if not self._bool(row, "is_player")
-        )
-        if not (
-            full_course_yellow
-            or any_sector_yellow
-            or driver_local_yellow
-            or any_causer
-        ):
-            return FlagAlert()
+        # A lista de causadores e montada UMA vez, abaixo, e e a
+        # mesma que abre o cartao e preenche o radar: antes quem
+        # abria o cartao (any_causer, regra central) divergia de
+        # quem entrava no radar (limites extras), e o causador
+        # identificado sumia do radar.
 
         # Radar da amarela: SOMENTE o(s) causador(es) pela regra
         # central compartilhada com o standings (carro em ritmo de
@@ -135,14 +201,13 @@ class FlagsLogic:
         # nao entra, nem como "mais proximo" quando nao ha causador:
         # apontar um carro da zona como envolvido era o vazamento.
         # E so dentro da janela da Joana: de 2 s atras a 10 s a
-        # frente do jogador. Em FCY todos reduzem, entao so entra
-        # quem esta
-        # marcado E praticamente parado (limite do editor, nunca
-        # acima do limite da regra central).
+        # frente do jogador. Em FCY a regra central ja exige
+        # marcado E em ritmo de perigo (< 28,8 km/h): nenhum limite
+        # extra aqui, senao o causador identificado pelo standings
+        # some do radar.
         hazard_speed = self._config_float(
             "yellow_hazard_speed_kmh", 15.12, 1.0, 80.0
         )
-        fcy_hazard_limit = min(hazard_speed, SLOW_CAUSER_KMH)
         yellow_sectors = tuple(
             index + 1
             for index, value in enumerate(sector_flags)
@@ -161,34 +226,31 @@ class FlagsLogic:
         candidates: list[FlagCar] = []
 
         for row in self._drivers(session):
-            if self._bool(row, "is_player") or self._in_paddock(row):
+            if self._bool(row, "is_player"):
                 continue
-            if self._int(row, "finish_status") != 0:
+            # Mesma identificacao do standings (regra central):
+            # nenhum filtro extra de pit_state/classe aqui.
+            if not is_yellow_causer(row, session):
                 continue
             row_speed = max(0.0, self._float(row, "speed_kmh"))
-            if full_course_yellow:
-                if not self._driver_has_local_yellow(row):
-                    continue
-                if row_speed >= fcy_hazard_limit:
-                    continue
-            elif not is_yellow_causer(row, session):
-                continue
-            # Janela -2 s a +10 s em relacao ao jogador: causador
-            # fora dela nao aparece no radar (nem no mapa).
-            gap_s = signed_time_gap_s(session, player, row)
+            # Janela -2 s a +10 s em relacao ao jogador, com a
+            # ultima posicao conhecida se a amostra vier sem
+            # posicao: causador identificado nao some do radar.
+            distance, pose, _cached = self._effective_pose(
+                session, player, row
+            )
+            reference_ms = max(player_speed / 3.6, 10.0)
+            gap_s = distance / reference_ms
             if not -2.0 <= gap_s <= 10.0:
                 continue
 
-            distance = self._signed_track_gap(session, player, row)
             closing_speed_ms = (player_speed - row_speed) / 3.6
             tempo_gap = (
                 distance / closing_speed_ms
                 if distance >= 0.0 and closing_speed_ms > 0.1
                 else 0.0
             )
-            radar_x, radar_y, radar_orientation = self._flag_radar_pose(
-                player, row, distance
-            )
+            radar_x, radar_y, radar_orientation = pose
             candidates.append(
                 self._to_flag_car(
                     row,
@@ -201,6 +263,14 @@ class FlagsLogic:
                     player=player,
                 )
             )
+
+        if not (
+            full_course_yellow
+            or any_sector_yellow
+            or driver_local_yellow
+            or candidates
+        ):
+            return FlagAlert()
 
         # Jogador lento/parado sob amarela de setor só é o perigo se
         # nenhum causador foi identificado: parado atrás do acidente
@@ -312,6 +382,7 @@ class FlagsLogic:
         player = self._player_row(session)
         if player is None or self._in_paddock(player):
             return FlagAlert()
+        self._remember_positions(session, player)
 
         # O TinyPedal usa exclusivamente mFlag == 6. O proprio plugin marca
         # mIndividualPhase == 11 como "not used".
@@ -321,15 +392,18 @@ class FlagsLogic:
 
         player_speed = max(0.0, self._float(player, "speed_kmh"))
         blue_window_s = self._blue_window_seconds()
-        candidates: list[FlagCar] = []
-        rows_by_slot: dict[int, Any] = {}
+        # (carro, linha, cache) juntos: slot duplicado/zero nao pode
+        # fazer um carro apagar o outro da lista do radar.
+        entries: list[tuple[FlagCar, Any, dict[str, Any] | None]] = []
         for row in self._drivers(session):
             if self._bool(row, "is_player") or self._in_paddock(row):
                 continue
             if self._int(row, "finish_status") != 0:
                 continue
 
-            distance = self._signed_track_gap(session, player, row)
+            distance, pose, cached = self._effective_pose(
+                session, player, row
+            )
             row_speed = max(0.0, self._float(row, "speed_kmh"))
             closing_speed_ms = (row_speed - player_speed) / 3.6
             if closing_speed_ms <= 0.1:
@@ -340,11 +414,8 @@ class FlagsLogic:
                 tempo_gap = abs(distance) / closing_speed_ms
             if tempo_gap > blue_window_s:
                 continue
-            radar_x, radar_y, radar_orientation = self._flag_radar_pose(
-                player, row, distance
-            )
-            rows_by_slot[self._int(row, "slot_id")] = row
-            candidates.append(
+            radar_x, radar_y, radar_orientation = pose
+            entries.append((
                 self._to_flag_car(
                     row,
                     distance=distance,
@@ -354,8 +425,10 @@ class FlagsLogic:
                     relative_orientation_rad=radar_orientation,
                     is_blue=True,
                     player=player,
-                )
-            )
+                ),
+                row,
+                cached,
+            ))
 
         # Janela da bandeira azul: aparecem TODOS os carros dentro da
         # janela de tempo (chegando atras para dar volta, tempo de
@@ -369,43 +442,43 @@ class FlagsLogic:
         # (tudo zero), valem os que chegam atras dentro da janela,
         # pois a bandeira oficial ja confirma que alguem vem dando
         # volta; a frente sem vantagem identificavel nao entra.
-        if candidates:
+        candidates: list[FlagCar] = []
+        if entries:
             player_laps = self._int(player, "laps")
             player_behind = self._int(player, "laps_behind_leader")
 
-            def _lap_advantage(car: FlagCar) -> bool:
-                row = rows_by_slot.get(car.slot_id)
-                if row is None:
-                    return False
-                if self._int(row, "laps") > player_laps:
+            def _laps_of(entry: tuple[FlagCar, Any, Any]) -> tuple[int, int]:
+                _car, row, cached = entry
+                laps = self._int(row, "laps")
+                behind = self._int(row, "laps_behind_leader")
+                if cached is not None:
+                    # Amostra sem posicao tambem pode vir sem voltas:
+                    # vale a ultima conhecida do mesmo carro.
+                    laps = max(laps, int(cached.get("laps", 0)))
+                    if behind == 0:
+                        behind = int(cached.get("laps_behind_leader", 0))
+                return laps, behind
+
+            def _lap_advantage(entry: tuple[FlagCar, Any, Any]) -> bool:
+                laps, behind = _laps_of(entry)
+                if laps > player_laps:
                     return True
-                return (
-                    player_behind > 0
-                    and self._int(row, "laps_behind_leader") < player_behind
-                )
+                return player_behind > 0 and behind < player_behind
 
             lap_data_known = (
                 player_laps > 0
                 or player_behind > 0
                 or any(
-                    self._int(rows_by_slot[car.slot_id], "laps") > 0
-                    or self._int(
-                        rows_by_slot[car.slot_id], "laps_behind_leader"
-                    )
-                    > 0
-                    for car in candidates
-                    if car.slot_id in rows_by_slot
+                    laps > 0 or behind > 0
+                    for laps, behind in map(_laps_of, entries)
                 )
             )
             if lap_data_known:
-                candidates = [
-                    car for car in candidates if _lap_advantage(car)
-                ]
+                entries = [e for e in entries if _lap_advantage(e)]
             else:
-                candidates = [
-                    car for car in candidates if car.distance < 0.0
-                ]
-            candidates.sort(key=lambda car: car.tempo_gap)
+                entries = [e for e in entries if e[0].distance < 0.0]
+            entries.sort(key=lambda e: e[0].tempo_gap)
+            candidates = [car for car, _row, _c in entries]
         for order, car in enumerate(candidates, start=1):
             car.radar_order = order
         if not candidates:
