@@ -863,6 +863,7 @@ class LMUAdapter:
             ),
             current_lap_invalidated=current_invalid,
             tc_active=bool(getattr(raw, "mTCActive", False)),
+            abs_active=bool(getattr(raw, "mABSActive", False)),
             last_lap_invalidated=last_invalid,
             regen_kw=safe_float(
                 getattr(raw, "mRegen", 0.0)

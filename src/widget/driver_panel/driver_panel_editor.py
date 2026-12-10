@@ -321,6 +321,7 @@ class DriverPanelEditor(QDialog):
             ("graph_extrema_markers", "Destacar pontos mínimo e máximo do acelerador"),
             ("graph_curve_glow", "Realce suave das linhas"),
             ("graph_tc_highlight", "Destacar em amarelo o trecho com controle de tração (TC) atuando"),
+            ("graph_abs_highlight", "Destacar em laranja o trecho do freio com ABS atuando"),
         ):
             check = QCheckBox()
             check.setChecked(bool(self.config.get(key, True)))
@@ -622,6 +623,8 @@ class DriverPanelEditor(QDialog):
             ("gear", "Marcha"),
             ("graph_reference", "Linha superior do gráfico"),
             ("graph_marker", "Pontos de destaque do gráfico"),
+            ("tc_highlight", "Trecho com TC atuando (acelerador)"),
+            ("abs_highlight", "Trecho com ABS atuando (freio)"),
             ("rpm_flash", "RPM em alerta (roxo)"),
             ("rpm_value_background", "Fundo da caixa de RPM"),
             ("rpm_value_border", "Borda da caixa de RPM"),

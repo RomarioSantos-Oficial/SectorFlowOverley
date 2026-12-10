@@ -8,7 +8,13 @@ from typing import Any, Sequence
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen
 from src.i18n import tr
-from .graph_logic import graph_plot_rect, tc_highlight_enabled, tc_segment_indexes
+from .graph_logic import (
+    abs_highlight_enabled,
+    active_segment_indexes,
+    graph_plot_rect,
+    highlight_line_width,
+    tc_highlight_enabled,
+)
 from src.widget.base.style import (
     apply_tabular_numbers,
     contrast_ratio,
@@ -98,6 +104,7 @@ class DriverPanelRenderer:
         reference_throttle_history: Sequence[float] = (),
         reference_brake_history: Sequence[float] = (),
         tc_history: Sequence[bool] = (),
+        abs_history: Sequence[bool] = (),
     ) -> None:
         del rpm_history, steering_history, speed_history
         painter.save()
@@ -126,6 +133,8 @@ class DriverPanelRenderer:
             # Amarelo do trecho com TC atuando (mesmo amarelo dos
             # pontos de destaque do grafico).
             "tc_highlight": QColor(color_cfg.get("tc_highlight", "#FFD21F")),
+            # Laranja do trecho com ABS atuando na linha do freio.
+            "abs_highlight": QColor(color_cfg.get("abs_highlight", "#FF8A00")),
         }
 
         scale = max(0.12, min(2.5, min(bounds.width() / 1600.0, bounds.height() / 650.0)))
@@ -222,7 +231,7 @@ class DriverPanelRenderer:
             }
             self._graph(
                 painter, section_rects["graph"], graph_series, colors,
-                text, muted, config, scale, tc_history,
+                text, muted, config, scale, tc_history, abs_history,
             )
 
         if "pedals" in section_rects:
@@ -414,6 +423,7 @@ class DriverPanelRenderer:
         series: dict[str, Sequence[float]], colors: dict[str, QColor],
         text: QColor, muted: QColor, config: dict[str, Any], scale: float,
         tc_history: Sequence[bool] = (),
+        abs_history: Sequence[bool] = (),
     ) -> None:
         color_cfg = config.get("colors", {})
         panel = QColor(color_cfg.get("graph_background", "#000000"))
@@ -446,7 +456,10 @@ class DriverPanelRenderer:
             ))
         # Area util com margem interna: a linha em 0% e em 100% fica
         # inteira dentro do grafico, sem colar/cortar na borda.
-        max_line_width = max((item[2] for item in drawn), default=3.0)
+        # Margem comporta também o trecho destacado, mais grosso.
+        max_line_width = highlight_line_width(
+            max((item[2] for item in drawn), default=3.0)
+        )
         plot_left, plot_top, plot_width, plot_height = graph_plot_rect(
             graph.left(), graph.top(), graph.width(), graph.height(),
             max_line_width,
@@ -489,17 +502,24 @@ class DriverPanelRenderer:
         painter.save()
         painter.setClipRect(graph)
         highlight_tc = tc_highlight_enabled(config)
+        highlight_abs = abs_highlight_enabled(config)
         for name, values, width, dashed in drawn:
-            segments = (
-                tc_segment_indexes(values, tc_history)
-                if highlight_tc and not dashed
-                else []
-            )
+            # TC destaca o acelerador; ABS destaca o freio. Cada um
+            # com sua cor, mais grosso que as outras linhas.
+            if name == "throttle" and highlight_tc and not dashed:
+                segments = active_segment_indexes(values, tc_history)
+                segment_color = colors["tc_highlight"]
+            elif name == "brake" and highlight_abs and not dashed:
+                segments = active_segment_indexes(values, abs_history)
+                segment_color = colors["abs_highlight"]
+            else:
+                segments = []
+                segment_color = colors["tc_highlight"]
             self._draw_curve(
                 painter, plot, values, colors[name], width, dashed,
                 glow and not dashed,
-                tc_segments=segments,
-                tc_color=colors["tc_highlight"],
+                highlight_segments=segments,
+                highlight_color=segment_color,
             )
         painter.restore()
 
@@ -546,8 +566,8 @@ class DriverPanelRenderer:
     def _draw_curve(
         painter: QPainter, rect: QRectF, values: Sequence[float],
         color: QColor, width: float, dashed: bool = False, glow: bool = False,
-        tc_segments: Sequence[tuple[int, int]] = (),
-        tc_color: QColor | None = None,
+        highlight_segments: Sequence[tuple[int, int]] = (),
+        highlight_color: QColor | None = None,
     ) -> None:
         if len(values) < 2:
             return
@@ -587,17 +607,18 @@ class DriverPanelRenderer:
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(path)
 
-        # Trechos com o TC atuando: mesma linha, em amarelo, por cima
-        # da cor normal. Ao desativar, os segmentos seguintes voltam
-        # a cor do pedal; o historico guarda onde o TC atuou.
-        if tc_segments and tc_color is not None:
-            tc_pen = QPen(tc_color, width)
+        # Trechos com TC/ABS atuando: mesma linha, na cor do sistema,
+        # MAIS GROSSA que as outras linhas e por cima da cor normal.
+        # Ao desativar, os segmentos seguintes voltam a cor do pedal;
+        # o historico guarda onde o sistema atuou.
+        if highlight_segments and highlight_color is not None:
+            tc_pen = QPen(highlight_color, highlight_line_width(width))
             tc_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             tc_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.setPen(tc_pen)
             run_start: int | None = None
             run_end: int | None = None
-            for start_index, end_index in tc_segments:
+            for start_index, end_index in highlight_segments:
                 if run_start is None:
                     run_start, run_end = start_index, end_index
                 elif start_index == run_end:

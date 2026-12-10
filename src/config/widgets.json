@@ -1095,7 +1095,9 @@
         "rpm_blue": "#258DFF",
         "gear": "#FFD21F",
         "graph_reference": "#E8E8E8",
-        "graph_marker": "#FFD21F"
+        "graph_marker": "#FFD21F",
+        "tc_highlight": "#FFD21F",
+        "abs_highlight": "#FF8A00"
       },
       "design_base_height": 420,
       "design_base_width": 1380,
@@ -1184,7 +1186,9 @@
       "steering_marker_scale": 1,
       "steering_line_width": 4,
       "graph_width_scale": 1,
-      "rpm_lights_scale": 1.2
+      "rpm_lights_scale": 1.2,
+      "graph_tc_highlight": true,
+      "graph_abs_highlight": true
     }
   },
   "defaults": {
@@ -2322,7 +2326,9 @@
         "rpm_blue": "#258DFF",
         "gear": "#FFD21F",
         "graph_reference": "#E8E8E8",
-        "graph_marker": "#FFD21F"
+        "graph_marker": "#FFD21F",
+        "tc_highlight": "#FFD21F",
+        "abs_highlight": "#FF8A00"
       },
       "elements": {
         "rpm": true,
@@ -2370,7 +2376,9 @@
       "steering_marker_scale": 1,
       "steering_line_width": 4,
       "graph_width_scale": 1,
-      "rpm_lights_scale": 1.2
+      "rpm_lights_scale": 1.2,
+      "graph_tc_highlight": true,
+      "graph_abs_highlight": true
     }
   },
   "profiles": {
@@ -3471,7 +3479,9 @@
             "rpm_blue": "#258DFF",
             "gear": "#FFD21F",
             "graph_reference": "#E8E8E8",
-            "graph_marker": "#FFD21F"
+            "graph_marker": "#FFD21F",
+            "tc_highlight": "#FFD21F",
+            "abs_highlight": "#FF8A00"
           },
           "design_base_height": 420,
           "design_base_width": 1380,
@@ -3560,7 +3570,9 @@
           "steering_marker_scale": 1,
           "steering_line_width": 4,
           "graph_width_scale": 1,
-          "rpm_lights_scale": 1.2
+          "rpm_lights_scale": 1.2,
+          "graph_tc_highlight": true,
+          "graph_abs_highlight": true
         }
       }
     },
@@ -4702,7 +4714,9 @@
             "rpm_blue": "#258DFF",
             "gear": "#FFD21F",
             "graph_reference": "#E8E8E8",
-            "graph_marker": "#FFD21F"
+            "graph_marker": "#FFD21F",
+            "tc_highlight": "#FFD21F",
+            "abs_highlight": "#FF8A00"
           },
           "elements": {
             "rpm": true,
@@ -4750,7 +4764,9 @@
           "steering_marker_scale": 1,
           "steering_line_width": 4,
           "graph_width_scale": 1,
-          "rpm_lights_scale": 1.2
+          "rpm_lights_scale": 1.2,
+          "graph_tc_highlight": true,
+          "graph_abs_highlight": true
         }
       }
     }
