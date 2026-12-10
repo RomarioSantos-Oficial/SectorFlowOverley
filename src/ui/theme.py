@@ -14,8 +14,9 @@ geometria, opções e perfis.
 
 Há dois modos de aplicação:
 
-- **Explícito** (``explicit=True``): o usuário escolheu o tema no menu (ou
-  um preset). As chaves genéricas são recoloridas para os tokens do tema
+- **Explícito** (``explicit=True``): o usuário escolheu o tema no menu.
+  (Preset aplica com ``explicit=False``, preservando cores manuais.)
+  As chaves genéricas são recoloridas para os tokens do tema
   mesmo que difiram da linha de base ou tenham sido personalizadas
   manualmente — escolher um tema é, por definição, pedir essa recoloração.
   Sem isso, uma config antiga cujas cores diferem dos padrões salvos fazia
@@ -300,7 +301,7 @@ def apply_theme_to_widget_config(
     Retorna um novo dicionário; o original não é alterado. Só chaves já
     existentes são recoloridas (nenhuma chave nova é inventada).
 
-    Com ``explicit=True`` (escolha do usuário no menu/preset), as chaves
+    Com ``explicit=True`` (escolha manual de tema no menu), as chaves
     genéricas de ``COLOR_KEY_TOKENS`` — e fonte/raio de borda — são sempre
     substituídas pelos tokens do tema, ignorando ``baseline`` e
     ``user_overrides``: a escolha explícita vence a personalização manual

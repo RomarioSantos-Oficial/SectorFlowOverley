@@ -408,7 +408,9 @@ class SectorFlowApplication:
     def set_overlays_enabled(self, enabled: bool) -> None:
         self.overlays_enabled = bool(enabled)
         if not self.overlays_enabled:
-            self.overlay_manager.set_edit_mode(False)
+            # Pelo EditModeManager (fonte única do estado): chamar o
+            # overlay direto dessincronizava botão do menu e o F12.
+            self.edit_manager.set_enabled(False)
             self.overlay_manager.set_session_active(False)
         if self.tray_toggle_action is not None:
             self.tray_toggle_action.setText(

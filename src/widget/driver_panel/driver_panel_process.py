@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ctypes
-import json
 import multiprocessing
 import os
 import queue
@@ -15,6 +14,12 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
 from src.telemetry.lmu_workers import FastTelemetryWorker
+from src.ui.config_io import (
+    geometry_affecting_changed,
+    read_json_object,
+    widget_config_from_root,
+)
+from src.ui.performance import budget_scaled_interval
 
 from .driver_panel_widget import DriverPanelWidget
 
@@ -92,6 +97,8 @@ class _DriverPanelHost:
         self.stop = stop
         self.geometry = geometry
         self.parent_pid = int(parent_pid)
+        self.performance_profile = "standard"
+        self.fps_budget: object = 60
         self.config: dict[str, Any] = self._read_config() or {
             "enabled": False
         }
@@ -117,15 +124,15 @@ class _DriverPanelHost:
             self.fast_telemetry.start()
 
     def _read_config(self) -> dict[str, Any] | None:
-        try:
-            root = json.loads(self.config_path.read_text(encoding="utf-8"))
-            self.performance_profile = str(root.get("performance_profile", "standard"))
-            config = root.get("widgets", {}).get("driver_panel", {})
-            if isinstance(config, dict):
-                return deepcopy(config)
-        except (OSError, json.JSONDecodeError):
-            pass
-        return None
+        root = read_json_object(self.config_path)
+        if root is None:
+            return None
+        self.performance_profile = str(
+            root.get("performance_profile", "standard")
+        )
+        # FPS do menu propagado pelo arquivo, como o perfil acima.
+        self.fps_budget = root.get("fps_budget", 60)
+        return widget_config_from_root(root, "driver_panel") or {}
 
     def _mtime_ns(self) -> int:
         try:
@@ -145,10 +152,7 @@ class _DriverPanelHost:
             return
         self._config_mtime_ns = modified
         if config != self.config:
-            geometry_keys = ("position", "size", "scale", "monitor")
-            geometry_changed = any(
-                config.get(key) != self.config.get(key) for key in geometry_keys
-            )
+            geometry_changed = geometry_affecting_changed(self.config, config)
             self.config = config
             self._apply_config(force_geometry=geometry_changed)
             if bool(self.config.get("enabled", False)):
@@ -159,8 +163,13 @@ class _DriverPanelHost:
 
     def _apply_performance_profile(self) -> None:
         low = self.performance_profile == "low"
-        self.fast_telemetry.interval_s = 0.032 if low else 0.016
-        self.timer.start(32 if low else 16)
+        # Base de 60 FPS escalada pelo orçamento do menu: 30 FPS dobra
+        # o intervalo, 120 FPS corta pela metade (60 não muda nada).
+        interval_s = budget_scaled_interval(
+            0.032 if low else 0.016, self.fps_budget
+        )
+        self.fast_telemetry.interval_s = interval_s
+        self.timer.start(max(8, round(interval_s * 1000.0)))
 
     def _apply_config(self, *, force_geometry: bool) -> None:
         self.fast_telemetry.capture_lap_context = bool(
@@ -169,10 +178,11 @@ class _DriverPanelHost:
         self.widget.update_config(deepcopy(self.config))
         screens = QGuiApplication.screens()
         if screens:
-            index = min(
-                max(int(self.config.get("monitor", 0)), 0),
-                len(screens) - 1,
-            )
+            try:
+                monitor = int(self.config.get("monitor", 0))
+            except (TypeError, ValueError):
+                monitor = 0
+            index = min(max(monitor, 0), len(screens) - 1)
             screen = screens[index]
             self.widget.setScreen(screen)
             if force_geometry:
@@ -213,12 +223,12 @@ class _DriverPanelHost:
         height: float,
     ) -> None:
         try:
-            profile_id = ""
-            try:
-                root = json.loads(self.config_path.read_text(encoding="utf-8"))
-                profile_id = str(root.get("active_profile", "") or "")
-            except (OSError, json.JSONDecodeError):
-                pass
+            root = read_json_object(self.config_path)
+            profile_id = (
+                str(root.get("active_profile", "") or "")
+                if root is not None
+                else ""
+            )
             self.geometry.put_nowait(
                 (widget_id, x, y, width, height, profile_id)
             )

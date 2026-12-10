@@ -37,6 +37,55 @@ def effective_interval(
     return interval
 
 
+def budget_scaled_interval(base_interval_s: float, fps_budget: object = 60) -> float:
+    """Intervalo de um processo isolado/driver sob o orçamento de FPS.
+
+    Os intervalos-base dos isolados (50–100 ms) já são mais lentos que o
+    teto de qualquer orçamento (30 FPS = 33 ms), então aplicar só o teto
+    de ``effective_interval`` tornava o FPS do menu um no-op para eles.
+    Aqui o orçamento escala o intervalo em relação à referência de
+    60 FPS: 30 FPS dobra o intervalo (metade das atualizações), 120 FPS
+    corta pela metade, e 60 FPS — o padrão — não muda nada.
+    """
+    interval = max(0.0, float(base_interval_s))
+    return interval * (60.0 / normalize_fps(fps_budget))
+
+
+class UpdateGate:
+    """Limitador de frequência por widget, não-consumível dentro do tick.
+
+    O mesmo tick de sessão consulta ``due`` duas vezes para widgets que
+    também são fonte URL (atualização local em
+    ``_update_session_widgets`` e depois ``_update_url_sources``, com o
+    mesmo ``now``). Se a primeira consulta consumisse o orçamento, a
+    segunda sempre falharia e a fonte URL congelaria. Por isso chamadas
+    repetidas com o mesmo ``now`` devolvem o mesmo resultado sem
+    consumir de novo; só um ``now`` novo pode consumir.
+    """
+
+    def __init__(self) -> None:
+        self._last_update: dict[str, float] = {}
+        self._tick_result: dict[str, tuple[float, bool]] = {}
+
+    def due(self, widget_id: str, now: float, interval_s: float) -> bool:
+        stamp = float(now)
+        cached = self._tick_result.get(widget_id)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
+        interval = max(0.0, float(interval_s))
+        previous = self._last_update.get(widget_id)
+        tolerance = min(0.005, interval * 0.10)
+        result = previous is None or stamp - previous >= interval - tolerance
+        if result:
+            self._last_update[widget_id] = stamp
+        self._tick_result[widget_id] = (stamp, result)
+        return result
+
+    def clear(self) -> None:
+        self._last_update.clear()
+        self._tick_result.clear()
+
+
 class Diagnostics:
     """Hz de telemetria, frames e tempo médio de atualização por widget."""
 

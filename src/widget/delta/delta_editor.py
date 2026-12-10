@@ -33,6 +33,13 @@ from src.i18n import tr
 
 class DeltaEditor(QDialog):
     config_changed = Signal(dict)
+    # Geometria vai por sinal separado (como no DriverPanelEditor):
+    # config_changed emite a config inteira e o overlay preserva a
+    # geometria atual para não desfazer arraste feito com o editor
+    # aberto — o que também descartava X/Y/largura/altura/escala
+    # digitados aqui. O sinal de geometria aplica só o campo editado
+    # sobre o estado atual.
+    geometry_changed = Signal(str, str, object)
     restore_requested = Signal()
 
     def __init__(
@@ -314,7 +321,7 @@ class DeltaEditor(QDialog):
             )
             spin.valueChanged.connect(
                 lambda number, s=section, k=key:
-                self._set_nested(
+                self._set_geometry_nested(
                     s,
                     k,
                     number / 100,
@@ -335,7 +342,7 @@ class DeltaEditor(QDialog):
         )
         scale.valueChanged.connect(
             lambda value:
-            self._set_root(
+            self._set_geometry_root(
                 "scale",
                 value,
             )
@@ -984,6 +991,23 @@ class DeltaEditor(QDialog):
             {},
         )[key] = value
         self._emit()
+
+    def _set_geometry_nested(
+        self,
+        section: str,
+        key: str,
+        value: Any,
+    ) -> None:
+        self.config.setdefault(section, {})[key] = value
+        self.geometry_changed.emit(section, key, value)
+
+    def _set_geometry_root(
+        self,
+        key: str,
+        value: Any,
+    ) -> None:
+        self.config[key] = value
+        self.geometry_changed.emit("", key, value)
 
     def _set_root(
         self,

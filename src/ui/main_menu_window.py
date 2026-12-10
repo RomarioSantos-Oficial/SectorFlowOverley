@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 from src.ui.flow_layout import FlowLayout
 from src.ui.layout_logic import columns_for_width
 from src.ui.menu_row import MenuRow
-from src.version import VERSION
+from src.ui.performance import normalize_fps
 from src.ui.presets import preset_items, preset_theme, preset_widget_states
 from src.ui.theme import (
     build_editor_stylesheet,
@@ -38,6 +38,7 @@ from src.ui.theme import (
     theme_items,
 )
 from src.ui.widget_registry import WIDGET_DEFINITIONS
+from src.version import VERSION
 from src.i18n import LANGUAGES, app_language, set_app_language, tr
 from src.widget.delta.delta_editor import DeltaEditor
 from src.widget.driver_panel.driver_panel_editor import DriverPanelEditor
@@ -60,6 +61,33 @@ from src.ui.lap_archive_page import LapArchivePage
 class MainMenuWindow(QMainWindow):
     DISCORD_URL = "https://discord.gg/pVShUkfbtN"
     RELEASES_URL = "https://github.com/RomarioSantos-Oficial/SectorFlowOverley/releases"
+
+    @property
+    def edit_mode_manager(self):
+        return getattr(self, "_edit_mode_manager", None)
+
+    @edit_mode_manager.setter
+    def edit_mode_manager(self, manager) -> None:
+        # O runner cria o menu antes do EditModeManager e atribui depois;
+        # ligar o sinal aqui garante que F12/bandeja reflitam no botão
+        # independentemente da ordem de construção.
+        previous = getattr(self, "_edit_mode_manager", None)
+        if previous is not None and previous is not manager:
+            try:
+                previous.edit_mode_changed.disconnect(
+                    self._sync_edit_mode_button
+                )
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        self._edit_mode_manager = manager
+        if manager is not None:
+            try:
+                manager.edit_mode_changed.connect(
+                    self._sync_edit_mode_button
+                )
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+            self._sync_edit_mode_button(bool(getattr(manager, "enabled", False)))
 
     def __init__(self, overlay_manager, edit_mode_manager, parent=None) -> None:
         super().__init__(parent)
@@ -100,6 +128,25 @@ class MainMenuWindow(QMainWindow):
         if theme_changed is not None:
             try:
                 theme_changed.connect(self._apply_style)
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        # Restore (de qualquer chamador) fecha o editor aberto daquele
+        # widget e atualiza a linha: sem isso a próxima edição emitia o
+        # snapshot antigo do editor e desfazia o padrão restaurado.
+        widget_restored = getattr(self.overlay_manager, "widget_restored", None)
+        if widget_restored is not None:
+            try:
+                widget_restored.connect(self._on_widget_restored)
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        # Modo edição mudado fora do botão (F12 via EditModeManager ou
+        # bandeja via overlay) reflete no botão sem disparar toggled.
+        overlay_edit_mode = getattr(
+            self.overlay_manager, "edit_mode_changed", None
+        )
+        if overlay_edit_mode is not None:
+            try:
+                overlay_edit_mode.connect(self._sync_edit_mode_button)
             except (AttributeError, TypeError, RuntimeError):
                 pass
         self._check_update_async()
@@ -327,6 +374,10 @@ class MainMenuWindow(QMainWindow):
         self.edit_mode_button = QPushButton("Modo edição: DESLIGADO")
         self.edit_mode_button.setCheckable(True)
         self.edit_mode_button.toggled.connect(self._set_edit_mode)
+        self._sync_edit_mode_button(
+            bool(getattr(self.edit_mode_manager, "enabled", False))
+            or bool(getattr(self.overlay_manager, "edit_mode", False))
+        )
         layout.addWidget(self.edit_mode_button)
         save = QPushButton("Salvar layout")
         save.clicked.connect(self.overlay_manager.save_config)
@@ -344,8 +395,9 @@ class MainMenuWindow(QMainWindow):
         self.fps_combo = QComboBox()
         for fps in (30, 60, 120):
             self.fps_combo.addItem(str(fps), fps)
+        # Valor inválido salvo à mão não pode quebrar a abertura do menu.
         current_fps = self.fps_combo.findData(
-            int(self.overlay_manager.config_data.get("fps_budget", 60) or 60)
+            normalize_fps(self.overlay_manager.config_data.get("fps_budget", 60))
         )
         self.fps_combo.setCurrentIndex(max(0, current_fps))
         self.fps_combo.setToolTip("Orçamento máximo de atualizações por segundo.")
@@ -380,9 +432,18 @@ class MainMenuWindow(QMainWindow):
             self.preset_combo.addItem(tr(preset_name), preset_id)
         self.preset_combo.setToolTip(
             "Aplica um conjunto de widgets e o tema do preset na hora, "
-            "preservando geometria e cores semânticas."
+            "preservando geometria, cores manuais e cores semânticas."
         )
-        self.preset_combo.currentIndexChanged.connect(self._apply_preset)
+        saved_preset = self.preset_combo.findData(
+            str(self.overlay_manager.config_data.get("layout_preset", "") or "")
+        )
+        if saved_preset >= 0:
+            self.preset_combo.blockSignals(True)
+            self.preset_combo.setCurrentIndex(saved_preset)
+            self.preset_combo.blockSignals(False)
+        # activated (não currentIndexChanged): permite reaplicar o preset
+        # já selecionado, que é como ele abre quando já foi salvo.
+        self.preset_combo.activated.connect(self._apply_preset)
         layout.addWidget(self.preset_combo)
         self.demo_button = QPushButton(tr("Demonstração"))
         self.demo_button.setCheckable(True)
@@ -394,8 +455,8 @@ class MainMenuWindow(QMainWindow):
         return box
 
     def _set_fps_budget(self, index: int) -> None:
-        self.overlay_manager.config_data["fps_budget"] = int(
-            self.fps_combo.itemData(index) or 60
+        self.overlay_manager.config_data["fps_budget"] = normalize_fps(
+            self.fps_combo.itemData(index)
         )
         self.overlay_manager.save_config()
 
@@ -737,8 +798,10 @@ class MainMenuWindow(QMainWindow):
                 pass
         theme_id = preset_theme(preset_id)
         if theme_id:
+            # Preset promete preservar personalizações: tema conservador
+            # (linha de base). Só a troca manual de tema é explícita.
             resolved = self.overlay_manager.apply_theme(
-                theme_id, explicit=True
+                theme_id, explicit=False
             )
             self._apply_style(resolved)
             current = self.theme_combo.findData(theme_id)
@@ -943,9 +1006,13 @@ class MainMenuWindow(QMainWindow):
                 current_id, config
             )
         )
-        if isinstance(editor, DriverPanelEditor):
+        if hasattr(editor, "geometry_changed"):
             editor.geometry_changed.connect(
-                self._update_driver_panel_geometry
+                lambda section, key, value, current_id=widget_id: (
+                    self._update_widget_geometry(
+                        current_id, section, key, value
+                    )
+                )
             )
         editor.restore_requested.connect(
             lambda current_id=widget_id: self.overlay_manager.restore_widget_default(current_id)
@@ -969,25 +1036,70 @@ class MainMenuWindow(QMainWindow):
         editor.raise_()
         editor.activateWindow()
 
+    def _update_widget_geometry(
+        self,
+        widget_id: str,
+        section: str,
+        key: str,
+        value,
+    ) -> None:
+        """Aplica somente o campo geométrico editado sobre o estado atual.
+
+        Sem emitir a config inteira do editor: os demais campos de
+        geometria vêm do estado vigente, então um arraste feito com o
+        editor aberto não é desfeito ao digitar outro campo.
+        """
+        widgets = self.overlay_manager.config_data.get("widgets", {})
+        current = widgets.get(widget_id, {}) if isinstance(widgets, dict) else {}
+        if not isinstance(current, dict):
+            current = {}
+        config = deepcopy(current)
+        if section:
+            section_config = config.get(section)
+            if not isinstance(section_config, dict):
+                section_config = {}
+                config[section] = section_config
+            section_config[key] = value
+        else:
+            config[key] = value
+        self.overlay_manager.update_widget_config(
+            widget_id,
+            config,
+            preserve_geometry=False,
+        )
+
     def _update_driver_panel_geometry(
         self,
         section: str,
         key: str,
         value,
     ) -> None:
-        """Aplica somente o campo geométrico editado sobre o estado atual."""
-        config = deepcopy(
-            self.overlay_manager.config_data["widgets"]["driver_panel"]
+        MainMenuWindow._update_widget_geometry(
+            self, "driver_panel", section, key, value
         )
-        if section:
-            config.setdefault(section, {})[key] = value
-        else:
-            config[key] = value
-        self.overlay_manager.update_widget_config(
-            "driver_panel",
-            config,
-            preserve_geometry=False,
-        )
+
+    def _on_widget_restored(self, widget_id: str) -> None:
+        """Fecha o editor aberto do widget restaurado e sincroniza a linha."""
+        editor = self.editors.pop(widget_id, None)
+        if editor is not None:
+            # reject() emite finished -> _editor_closed volta ao menu.
+            # O snapshot antigo morre com o editor: nenhuma edição
+            # posterior pode desfazer o padrão restaurado.
+            reject = getattr(editor, "reject", None)
+            if callable(reject):
+                reject()
+            else:
+                editor.close()
+        row = self.rows.get(widget_id)
+        if row is not None:
+            widgets = self.overlay_manager.config_data.get("widgets", {})
+            config = widgets.get(widget_id, {}) if isinstance(widgets, dict) else {}
+            enabled = (
+                bool(config.get("enabled", False))
+                if isinstance(config, dict)
+                else False
+            )
+            row.set_enabled_state(enabled)
 
     def _editor_closed(self, widget_id: str) -> None:
         self.editors.pop(widget_id, None)
@@ -1018,7 +1130,18 @@ class MainMenuWindow(QMainWindow):
             self.edit_mode_manager.set_enabled(enabled)
         else:
             self.overlay_manager.set_edit_mode(enabled)
-        self.edit_mode_button.setText(
+        self._sync_edit_mode_button(enabled)
+
+    def _sync_edit_mode_button(self, enabled: bool) -> None:
+        """Reflete o estado real no botão sem reemitir toggled."""
+        button = getattr(self, "edit_mode_button", None)
+        if button is None:
+            return
+        enabled = bool(enabled)
+        button.blockSignals(True)
+        button.setChecked(enabled)
+        button.blockSignals(False)
+        button.setText(
             tr("Modo edição: LIGADO") if enabled else tr("Modo edição: DESLIGADO")
         )
 

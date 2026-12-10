@@ -36,7 +36,13 @@ from src.ui.theme import (
     get_theme,
     resolve_theme_id,
 )
-from src.ui.performance import Diagnostics, effective_interval
+from src.ui.config_io import (
+    GEOMETRY_KEYS,
+    atomic_write_json,
+    read_json_object,
+    restored_widget_config,
+)
+from src.ui.performance import Diagnostics, UpdateGate, effective_interval
 
 
 class OverlayManager(QObject):
@@ -45,6 +51,8 @@ class OverlayManager(QObject):
     profile_changed = Signal(str)
     session_active_changed = Signal(bool)
     theme_changed = Signal(str)
+    edit_mode_changed = Signal(bool)
+    widget_restored = Signal(str)
 
     # Intervalos independentes evitam redesenhar informações lentas na mesma
     # frequência da telemetria de direção (20 Hz).
@@ -104,7 +112,7 @@ class OverlayManager(QObject):
         self.widgets: dict[str, QWidget] = {}
         self.session_active = False
         self.edit_mode = False
-        self._last_widget_update: dict[str, float] = {}
+        self._update_gate = UpdateGate()
         self.diagnostics = Diagnostics()
         self._shared_standings_enrichment: LocalStandingsEnrichment | None = None
         self._shared_online_client: LMUOnlineIdentityClient | None = None
@@ -190,7 +198,7 @@ class OverlayManager(QObject):
         self.close_all()
         self.config_data["active_profile"] = profile_id
         self.config_data["widgets"] = deepcopy(profiles[profile_id]["widgets"])
-        self._last_widget_update.clear()
+        self._update_gate.clear()
         self.create_enabled_widgets()
         self.save_config()
         self.profile_changed.emit(profile_id)
@@ -589,7 +597,11 @@ class OverlayManager(QObject):
         if not screens:
             raise RuntimeError("Nenhum monitor detectado.")
 
-        index = min(max(int(config.get("monitor", 0)), 0), len(screens) - 1)
+        try:
+            monitor = int(config.get("monitor", 0))
+        except (TypeError, ValueError):
+            monitor = 0
+        index = min(max(monitor, 0), len(screens) - 1)
         screen = screens[index]
         widget.setScreen(screen)
 
@@ -649,13 +661,7 @@ class OverlayManager(QObject):
         config = deepcopy(incoming)
         if not preserve_geometry:
             return config
-        for key in (
-            "position",
-            "size",
-            "scale",
-            "monitor",
-            "column_width_reference_total",
-        ):
+        for key in GEOMETRY_KEYS:
             if key in previous:
                 config[key] = deepcopy(previous[key])
         return config
@@ -676,7 +682,10 @@ class OverlayManager(QObject):
         *,
         preserve_geometry: bool = True,
     ) -> None:
-        previous = self.config_data.get("widgets", {}).get(widget_id, {})
+        widgets = self.config_data.get("widgets", {})
+        previous = widgets.get(widget_id, {}) if isinstance(widgets, dict) else {}
+        if not isinstance(previous, dict):
+            previous = {}
         config = self._preserve_editor_geometry(
             widget_id,
             previous,
@@ -738,6 +747,8 @@ class OverlayManager(QObject):
             ):
                 widget.apply_normalized_geometry(screen.geometry())
 
+        if not isinstance(self.config_data.get("widgets"), dict):
+            self.config_data["widgets"] = {}
         self.config_data["widgets"][widget_id] = deepcopy(config)
 
         if widget_id == "url":
@@ -753,7 +764,8 @@ class OverlayManager(QObject):
         """Aplica um tema visual aos widgets do perfil ativo.
 
         Por padrão a aplicação é explícita — é o que acontece quando a
-        usuária escolhe um tema (ou preset) no menu: as chaves genéricas
+        usuária escolhe um tema no menu (preset chama com
+        ``explicit=False`` para preservar cores manuais): as chaves genéricas
         de cor de todos os widgets do perfil ativo são recoloridas para os
         tokens do tema na hora, substituindo personalização manual de cor
         genérica e ignorando a linha de base salva. (Antes, só recoloria
@@ -790,13 +802,27 @@ class OverlayManager(QObject):
         return resolved
 
     def restore_widget_default(self, widget_id: str) -> None:
-        default = self.config_data.get("defaults", {}).get(widget_id)
-        if default is not None:
-            self.update_widget_config(
-                widget_id,
-                deepcopy(default),
-                preserve_geometry=False,
-            )
+        """Restaura os ajustes do widget sem desligá-lo nem movê-lo.
+
+        ``enabled`` e geometria/monitor atuais são preservados (ver
+        ``restored_widget_config``): o restore não dessincroniza o
+        toggle do menu nem desfaz o arraste. Quem mantém um editor
+        aberto escuta ``widget_restored`` e o fecha/recarrega, para a
+        próxima edição não emitir o snapshot antigo por cima do padrão.
+        """
+        defaults = self.config_data.get("defaults", {})
+        default = defaults.get(widget_id) if isinstance(defaults, dict) else None
+        widgets = self.config_data.get("widgets", {})
+        current = widgets.get(widget_id) if isinstance(widgets, dict) else None
+        restored = restored_widget_config(default, current)
+        if restored is None:
+            return
+        self.update_widget_config(
+            widget_id,
+            restored,
+            preserve_geometry=False,
+        )
+        self.widget_restored.emit(widget_id)
 
     def update_player_data(self, player_data: Any) -> None:
         widget = self.widgets.get("driver_panel")
@@ -1105,9 +1131,13 @@ class OverlayManager(QObject):
             elif hasattr(widget, "update_from_session"):
                 widget.update_from_session(session)
     def set_edit_mode(self, enabled: bool) -> None:
+        changed = bool(enabled) != self.edit_mode
         self.edit_mode = bool(enabled)
+        widgets = self.config_data.get("widgets", {})
         for widget_id, widget in self.widgets.items():
-            config = self.config_data["widgets"][widget_id]
+            config = widgets.get(widget_id, {}) if isinstance(widgets, dict) else {}
+            if not isinstance(config, dict):
+                config = {}
             if hasattr(widget, "set_edit_mode"):
                 widget.set_edit_mode(enabled)
             click_through = bool(config.get("click_through", True)) and not enabled
@@ -1124,13 +1154,15 @@ class OverlayManager(QObject):
         url_widget = self.widgets.get("url")
         if isinstance(url_widget, UrlServerWidget):
             url_widget.set_output_active(self.session_active or self.edit_mode)
+        if changed:
+            self.edit_mode_changed.emit(self.edit_mode)
 
     def set_session_active(self, active: bool) -> None:
         active = bool(active)
         if active == self.session_active:
             return
         self.session_active = active
-        self._last_widget_update.clear()
+        self._update_gate.clear()
         for widget_id, widget in self.widgets.items():
             config = self.config_data.get("widgets", {}).get(widget_id, {})
             if hasattr(widget, "set_session_active"):
@@ -1158,15 +1190,10 @@ class OverlayManager(QObject):
             ),
             widget_id=widget_id,
         )
-        previous = self._last_widget_update.get(widget_id)
-        tolerance = min(0.005, interval * 0.10)
-        if (
-            previous is not None
-            and now - previous < interval - tolerance
-        ):
-            return False
-        self._last_widget_update[widget_id] = now
-        return True
+        # Não-consumível dentro do tick: a fonte URL consulta o mesmo
+        # widget com o mesmo ``now`` logo depois da atualização local;
+        # consumir aqui congelava map/flags/radar publicados via URL.
+        return self._update_gate.due(widget_id, now, interval)
 
     def _session_allows_overlays(self, session: Any) -> bool:
         profile_mode = getattr(self, "active_profile_mode", lambda: "standard")()
@@ -1485,11 +1512,9 @@ class OverlayManager(QObject):
 
     def save_config(self) -> None:
         self._sync_active_profile()
-        self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        self.config_path.write_text(
-            json.dumps(self.config_data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        # Atômico (temporário + os.replace): processos isolados relêem
+        # este arquivo a cada 250 ms e nunca podem ver JSON truncado.
+        atomic_write_json(self.config_path, self.config_data)
         self.config_saved.emit(self.config_path)
 
     def close_all(self) -> None:
@@ -1577,74 +1602,55 @@ class OverlayManager(QObject):
             # novas, preservando escolhas e geometrias ja salvas.
             self._config_migrated = migrate_saved_config(data, factory)
 
-        try:
-            driver_defaults_path = self.config_path.with_name("driver_panel_defaults.json")
-            if not driver_defaults_path.exists():
-                driver_defaults_path = (
-                    Path(__file__).resolve().parents[1]
-                    / "config"
-                    / "driver_panel_defaults.json"
+        # Raiz válida mas seções com tipo errado (edição manual/corrupção
+        # parcial): repovoa a partir da fábrica em vez de quebrar depois
+        # em qualquer ``.get``/``setdefault`` sobre lista ou texto.
+        for section in ("widgets", "defaults", "profiles"):
+            if not isinstance(data.get(section), dict):
+                factory_section = factory.get(section)
+                data[section] = (
+                    deepcopy(factory_section)
+                    if isinstance(factory_section, dict)
+                    else {}
                 )
-            if driver_defaults_path.exists():
-                driver_default = json.loads(driver_defaults_path.read_text(encoding="utf-8"))
-                data.setdefault("widgets", {}).setdefault("driver_panel", deepcopy(driver_default))
-                data.setdefault("defaults", {}).setdefault("driver_panel", deepcopy(driver_default))
-            defaults_path = self.config_path.with_name("damage_defaults.json")
-            if defaults_path.exists():
-                damage_default = json.loads(defaults_path.read_text(encoding="utf-8"))
-                data.setdefault("widgets", {}).setdefault("damage", deepcopy(damage_default))
-                data.setdefault("defaults", {}).setdefault("damage", deepcopy(damage_default))
-            fuel_defaults_path = self.config_path.with_name("fuel_time_defaults.json")
-            if fuel_defaults_path.exists():
-                fuel_default = json.loads(fuel_defaults_path.read_text(encoding="utf-8"))
-                data.setdefault("widgets", {}).setdefault("fuel_time", deepcopy(fuel_default))
-                data.setdefault("defaults", {}).setdefault("fuel_time", deepcopy(fuel_default))
-            lap_timer_defaults_path = self.config_path.with_name("lap_timer_defaults.json")
-            if not lap_timer_defaults_path.exists():
-                lap_timer_defaults_path = (
-                    Path(__file__).resolve().parents[1]
-                    / "config"
-                    / "lap_timer_defaults.json"
-                )
-            if lap_timer_defaults_path.exists():
-                lap_timer_default = json.loads(
-                    lap_timer_defaults_path.read_text(encoding="utf-8")
-                )
-                data.setdefault("widgets", {}).setdefault(
-                    "lap_timer", deepcopy(lap_timer_default)
-                )
-                data.setdefault("defaults", {}).setdefault(
-                    "lap_timer", deepcopy(lap_timer_default)
-                )
-            url_defaults_path = self.config_path.with_name("url_defaults.json")
-            if url_defaults_path.exists():
-                url_default = json.loads(url_defaults_path.read_text(encoding="utf-8"))
-                data.setdefault("widgets", {}).setdefault("url", deepcopy(url_default))
-                data.setdefault("defaults", {}).setdefault("url", deepcopy(url_default))
-            radar_defaults_path = self.config_path.with_name("radar_defaults.json")
-            if radar_defaults_path.exists():
-                radar_default = json.loads(radar_defaults_path.read_text(encoding="utf-8"))
-                data.setdefault("widgets", {}).setdefault("radar", deepcopy(radar_default))
-                data.setdefault("defaults", {}).setdefault("radar", deepcopy(radar_default))
-            standings_defaults_path = self.config_path.with_name("standings_defaults.json")
-            relative_defaults_path = self.config_path.with_name("relative_defaults.json")
-            if standings_defaults_path.exists() and relative_defaults_path.exists():
-                relative_default = json.loads(standings_defaults_path.read_text(encoding="utf-8"))
-                relative_override = json.loads(relative_defaults_path.read_text(encoding="utf-8"))
-                def merge(target: dict[str, Any], source: dict[str, Any]) -> None:
-                    for key, value in source.items():
-                        if isinstance(value, dict) and isinstance(target.get(key), dict):
-                            merge(target[key], value)
-                        else:
-                            target[key] = deepcopy(value)
-                merge(relative_default, relative_override)
-                data.setdefault("widgets", {}).setdefault("relative", deepcopy(relative_default))
-                data.setdefault("defaults", {}).setdefault("relative", deepcopy(relative_default))
-        except (OSError, ValueError, AttributeError, TypeError):
-            # Arquivo auxiliar *_defaults.json ilegível/corrompido não pode
-            # impedir a abertura; a config principal já foi carregada e
-            # migrada acima.
-            pass
+                self._config_migrated = True
+
+        # Defaults auxiliares ao lado da config (ou empacotados): só
+        # entram se forem objetos JSON válidos.
+        config_dir = Path(__file__).resolve().parents[1] / "config"
+        auxiliary_defaults = (
+            ("driver_panel", "driver_panel_defaults.json", True),
+            ("damage", "damage_defaults.json", False),
+            ("fuel_time", "fuel_time_defaults.json", False),
+            ("lap_timer", "lap_timer_defaults.json", True),
+            ("url", "url_defaults.json", False),
+            ("radar", "radar_defaults.json", False),
+        )
+        for widget_id, filename, packaged_fallback in auxiliary_defaults:
+            defaults_path = self.config_path.with_name(filename)
+            if packaged_fallback and not defaults_path.exists():
+                defaults_path = config_dir / filename
+            default = read_json_object(defaults_path)
+            if default is not None:
+                data["widgets"].setdefault(widget_id, deepcopy(default))
+                data["defaults"].setdefault(widget_id, deepcopy(default))
+        relative_default = read_json_object(
+            self.config_path.with_name("standings_defaults.json")
+        )
+        relative_override = read_json_object(
+            self.config_path.with_name("relative_defaults.json")
+        )
+        if relative_default is not None and relative_override is not None:
+            def merge(target: dict[str, Any], source: dict[str, Any]) -> None:
+                for key, value in source.items():
+                    if isinstance(value, dict) and isinstance(target.get(key), dict):
+                        merge(target[key], value)
+                    else:
+                        target[key] = deepcopy(value)
+
+            merge(relative_default, relative_override)
+            data["widgets"].setdefault("relative", deepcopy(relative_default))
+            data["defaults"].setdefault("relative", deepcopy(relative_default))
         return data
 
     def _save_widget_geometry(
@@ -1717,7 +1723,13 @@ class OverlayManager(QObject):
         widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         if visible:
             widget.show()
-        self._set_click_through(widget, bool(config.get("click_through", True)))
+        # Como nos processos isolados: em modo edição o widget precisa
+        # receber o mouse mesmo com click_through ligado, senão editar
+        # com F12 deixa o overlay inclicável após qualquer update_config.
+        self._set_click_through(
+            widget,
+            bool(config.get("click_through", True)) and not self.edit_mode,
+        )
 
     @staticmethod
     def _set_click_through(widget: QWidget, enabled: bool) -> None:
