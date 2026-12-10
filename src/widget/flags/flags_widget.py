@@ -359,12 +359,9 @@ class RadarWidget(QWidget):
                 else QColor(229, 57, 53)
             )
 
-            if (
-                not self.is_blue_radar
-                and not car.is_blue_context
-                and car.radar_order == 1
-            ):
-                # Carro do cartão: anel branco de destaque, sem número.
+            if car.radar_order == 1:
+                # Causador/envolvido principal: anel branco de destaque,
+                # sem número sobre o carro.
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(
                     QPen(QColor(255, 255, 255, 240), max(1.2, 1.8 * scale))
@@ -415,64 +412,6 @@ class RadarWidget(QWidget):
                 )
             )
             painter.restore()
-            if self._show_radar_order_badge(
-                car.radar_order,
-                self.is_blue_radar,
-                car.is_blue_context,
-            ):
-                self._draw_order_badge(
-                    painter,
-                    pos_x + car_width * 0.30,
-                    pos_y - car_height * 0.55,
-                    car.radar_order,
-                    scale,
-                    width,
-                    height,
-                )
-
-    @staticmethod
-    def _show_radar_order_badge(
-        order: int,
-        is_blue_radar: bool,
-        is_blue_context: bool,
-    ) -> bool:
-        # Só o carro amarelo mais próximo dispensa número: ele já está
-        # identificado no cartão (categoria/piloto/posição) e ganha o
-        # anel de destaque no radar. Os demais carros sob bandeira —
-        # amarelos seguintes e azuis — mostram a ordem de proximidade
-        # para serem identificados dentro do mapa.
-        if order <= 0:
-            return False
-        return is_blue_radar or is_blue_context or order > 1
-
-    @staticmethod
-    def _draw_order_badge(
-        painter: QPainter,
-        center_x: float,
-        center_y: float,
-        order: int,
-        scale: float,
-        width: float,
-        height: float,
-    ) -> None:
-        label = str(order)
-        badge_width = max(10.0, (7.0 + len(label) * 5.0) * scale)
-        badge_height = max(9.0, 11.0 * scale)
-        left = max(0.0, min(width - badge_width, center_x - badge_width / 2))
-        top = max(0.0, min(height - badge_height, center_y - badge_height / 2))
-        badge = QRectF(left, top, badge_width, badge_height)
-
-        painter.save()
-        painter.setPen(QPen(QColor(255, 255, 255, 220), max(0.6, 0.8 * scale)))
-        painter.setBrush(QBrush(QColor(10, 15, 22, 225)))
-        painter.drawRoundedRect(badge, 2.0 * scale, 2.0 * scale)
-        font = painter.font()
-        font.setPixelSize(max(6, round(7.0 * scale)))
-        font.setBold(True)
-        painter.setFont(font)
-        painter.setPen(QColor(255, 255, 255))
-        painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, label)
-        painter.restore()
 
 
 class FlagsWidget(QWidget):

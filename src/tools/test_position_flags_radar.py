@@ -177,13 +177,11 @@ class FlagsIdentificationTests(unittest.TestCase):
         self.assertEqual(alert.cars[0].radar_order, 1)
         self.assertEqual(alert.sector, 3)
 
-    def test_badge_rule_identifies_every_car_but_yellow_nearest(self) -> None:
-        show = FlagsRadarWidget._show_radar_order_badge
-        self.assertFalse(show(1, False, False))  # amarelo do cartão
-        self.assertTrue(show(2, False, False))  # amarelos seguintes
-        self.assertTrue(show(1, True, False))  # radar azul
-        self.assertTrue(show(1, False, True))  # azul no radar misto
-        self.assertFalse(show(0, True, True))
+    def test_no_order_number_badge_over_flag_cars(self) -> None:
+        # Pedido da Joana: nenhum número sobre o carro no radar das
+        # flags, nem na azul nem na amarela.
+        self.assertFalse(hasattr(FlagsRadarWidget, "_show_radar_order_badge"))
+        self.assertFalse(hasattr(FlagsRadarWidget, "_draw_order_badge"))
 
     def test_map_flag_ring_colors(self) -> None:
         ring = TrackMapWidget._flag_ring_color

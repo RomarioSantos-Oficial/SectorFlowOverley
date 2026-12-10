@@ -194,6 +194,31 @@ class FlagsLogic:
                 )
             )
 
+        # Só os envolvidos aparecem no radar: carro marcado como sob
+        # amarela apenas está na zona (todos reduzem), não é o causador.
+        # Envolvido é quem está em ritmo de perigo (parado ou muito mais
+        # lento que o jogador). Em FCY, só quem está praticamente parado;
+        # sem nenhum, o alerta FCY abre sem apontar ninguém. Fora de FCY,
+        # se nenhum estiver em ritmo de perigo, mostra só o marcado mais
+        # próximo (o carro do cartão), nunca todos os da zona.
+        if full_course_yellow:
+            candidates = [
+                car for car in candidates if car.speed_kmh < hazard_speed
+            ]
+        else:
+            involved_limit = max(
+                hazard_speed,
+                min(120.0, player_speed * 0.70),
+            )
+            involved = [
+                car for car in candidates if car.speed_kmh < involved_limit
+            ]
+            if involved:
+                candidates = involved
+            elif candidates:
+                candidates = [min(candidates, key=lambda car: abs(car.distance))]
+            marked_candidates = len(candidates)
+
         # Jogador lento/parado sob amarela de setor só é o perigo se
         # nenhum outro carro estiver marcado individualmente: parado
         # atrás do acidente (ou em fila) não é ser o causador.
@@ -281,6 +306,7 @@ class FlagsLogic:
             float(self.config.get("blue_lookahead_seconds", 10.0)),
         )
         candidates: list[FlagCar] = []
+        rows_by_slot: dict[int, Any] = {}
         for row in self._drivers(session):
             if self._bool(row, "is_player") or self._in_paddock(row):
                 continue
@@ -301,6 +327,7 @@ class FlagsLogic:
             radar_x, radar_y, radar_orientation = self._flag_radar_pose(
                 player, row, distance
             )
+            rows_by_slot[self._int(row, "slot_id")] = row
             candidates.append(
                 self._to_flag_car(
                     row,
@@ -314,7 +341,41 @@ class FlagsLogic:
                 )
             )
 
-        candidates.sort(key=lambda car: abs(car.distance))
+        # Janela da bandeira azul: aparecem TODOS os carros dentro da
+        # janela (aproximando atrás, tempo de chegada até o limite
+        # configurado), cada um na sua posição — dois ou mais, se
+        # houver. Fora da janela, nenhum entra no radar. Quem tem
+        # vantagem de volta é quem está dando volta no jogador: se
+        # houver algum assim, só esses contam; sem vantagem
+        # identificável na fonte, valem os que chegam atrás dentro da
+        # janela. À frente, só quem acabou de passar com vantagem de
+        # volta (ou, sem ninguém atrás, quem está à frente na janela).
+        if candidates:
+            player_laps = self._int(player, "laps")
+            player_behind = self._int(player, "laps_behind_leader")
+
+            def _lap_advantage(car: FlagCar) -> bool:
+                row = rows_by_slot.get(car.slot_id)
+                if row is None:
+                    return False
+                if self._int(row, "laps") > player_laps:
+                    return True
+                return (
+                    player_behind > 0
+                    and self._int(row, "laps_behind_leader") < player_behind
+                )
+
+            behind = [car for car in candidates if car.distance < 0.0]
+            ahead = [car for car in candidates if car.distance >= 0.0]
+            behind_lapping = [car for car in behind if _lap_advantage(car)]
+            ahead_lapping = [car for car in ahead if _lap_advantage(car)]
+            if behind_lapping:
+                candidates = behind_lapping + ahead_lapping
+            elif behind:
+                candidates = behind
+            else:
+                candidates = ahead_lapping or ahead
+            candidates.sort(key=lambda car: car.tempo_gap)
         for order, car in enumerate(candidates, start=1):
             car.radar_order = order
         if not candidates:
