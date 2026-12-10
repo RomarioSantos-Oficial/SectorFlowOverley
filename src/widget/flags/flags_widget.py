@@ -246,6 +246,23 @@ class RadarWidget(QWidget):
             3.0 * scale,
         )
 
+        # Anel branco ao redor do jogador: o preto/vermelho do marcador
+        # não some sobre a faixa clara nem sobre o cartão amarelo.
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(
+            QPen(QColor(255, 255, 255, 235), max(1.0, 1.6 * scale))
+        )
+        ring = max(1.5, 2.0 * scale)
+        painter.drawRoundedRect(
+            QRectF(
+                center_x - car_width / 2 - ring,
+                center_y - car_height / 2 - ring,
+                car_width + 2 * ring,
+                car_height + 2 * ring,
+            ),
+            car_radius + ring,
+            car_radius + ring,
+        )
         painter.setBrush(
             QBrush(
                 QColor(229, 57, 53)
@@ -265,6 +282,17 @@ class RadarWidget(QWidget):
             ),
             car_radius,
             car_radius,
+        )
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(QColor(255, 255, 255, 235)))
+        painter.drawPolygon(
+            QPolygonF(
+                (
+                    QPointF(center_x - car_width * 0.28, center_y - car_height * 0.22),
+                    QPointF(center_x, center_y - car_height * 0.48),
+                    QPointF(center_x + car_width * 0.28, center_y - car_height * 0.22),
+                )
+            )
         )
         for car in self.cars_data:
             raw_pos_x = float(car.raw_pos_x)
@@ -331,6 +359,27 @@ class RadarWidget(QWidget):
                 else QColor(229, 57, 53)
             )
 
+            if (
+                not self.is_blue_radar
+                and not car.is_blue_context
+                and car.radar_order == 1
+            ):
+                # Carro do cartão: anel branco de destaque, sem número.
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(
+                    QPen(QColor(255, 255, 255, 240), max(1.2, 1.8 * scale))
+                )
+                ring = max(2.0, 2.6 * scale)
+                painter.drawRoundedRect(
+                    QRectF(
+                        pos_x - car_width / 2 - ring,
+                        pos_y - car_height / 2 - ring,
+                        car_width + 2 * ring,
+                        car_height + 2 * ring,
+                    ),
+                    car_radius + ring,
+                    car_radius + ring,
+                )
             painter.setBrush(
                 QBrush(car_color)
             )
@@ -387,10 +436,14 @@ class RadarWidget(QWidget):
         is_blue_radar: bool,
         is_blue_context: bool,
     ) -> bool:
-        # O radar amarelo mostra somente a posição dos carros na pista, sem
-        # os números de ordem. A identificação numérica permanece disponível
-        # apenas no radar dedicado da bandeira azul.
-        return is_blue_radar and order > 0
+        # Só o carro amarelo mais próximo dispensa número: ele já está
+        # identificado no cartão (categoria/piloto/posição) e ganha o
+        # anel de destaque no radar. Os demais carros sob bandeira —
+        # amarelos seguintes e azuis — mostram a ordem de proximidade
+        # para serem identificados dentro do mapa.
+        if order <= 0:
+            return False
+        return is_blue_radar or is_blue_context or order > 1
 
     @staticmethod
     def _draw_order_badge(
@@ -1303,27 +1356,28 @@ class FlagsWidget(QWidget):
                 else "---"
             )
 
+            sector_suffix = self._sector_suffix(yellow)
             if yellow.player_is_hazard:
                 self.yellow_distance.setText(
-                    "0m | 0.0s"
+                    f"0m | 0.0s{sector_suffix}"
                 )
             elif not yellow.cars:
                 self.yellow_distance.setText(
-                    "--m | --s"
+                    self._sectors_text(yellow) or "--m | --s"
                 )
             elif yellow.distance < 0:
                 arrival = self._arrival_text(yellow.tempo_gap)
                 self.yellow_distance.setText(
                     f"{tr('Atrás:')} "
                     f"{abs(int(yellow.distance))}m"
-                    f"{arrival}"
+                    f"{arrival}{sector_suffix}"
                 )
             else:
                 arrival = self._arrival_text(yellow.tempo_gap)
                 self.yellow_distance.setText(
                     f"{tr('Frente:')} "
                     f"{int(yellow.distance)}m"
-                    f"{arrival}"
+                    f"{arrival}{sector_suffix}"
                 )
 
             self.yellow_radar.update_radar_data(
@@ -1406,6 +1460,7 @@ class FlagsWidget(QWidget):
                 self.blue_distance.setText(
                     f"{tr('Atrás:')} {abs(int(blue.distance))}m"
                     f"{self._arrival_text(blue.tempo_gap)}"
+                    f"{self._sector_suffix(blue)}"
                 )
             else:
                 self.blue_distance.setText("--m | --s")
@@ -1429,6 +1484,27 @@ class FlagsWidget(QWidget):
 
         self.verificar_visibilidade_widget()
         self._schedule_responsive_update()
+
+    def _sector_suffix(self, alert: Any) -> str:
+        """' · S2' quando a fonte informa o setor do carro identificado."""
+        if not config_bool(
+            self.config.get("show_sector_info", True), True
+        ):
+            return ""
+        sector = int(getattr(alert, "sector", 0) or 0)
+        return f" · S{sector}" if sector > 0 else ""
+
+    def _sectors_text(self, alert: Any) -> str:
+        """Setores sob amarela quando nenhum carro foi identificado."""
+        if not config_bool(
+            self.config.get("show_sector_info", True), True
+        ):
+            return ""
+        sectors = tuple(getattr(alert, "yellow_sectors", ()) or ())
+        if not sectors:
+            return ""
+        # "S2" é universal e não exige tradução nova neste grupo.
+        return ", ".join(f"S{sector}" for sector in sectors)
 
     @staticmethod
     def _arrival_text(seconds: float) -> str:

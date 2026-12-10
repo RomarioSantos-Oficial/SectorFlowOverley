@@ -2,6 +2,16 @@
 
 ## Não lançado
 
+- Animação de troca de posição no Standings/Relative: bloco de posição
+  muda para a cor de ganho/perda por alguns segundos com transição
+  suave (editor: ligar/desligar e duração), sem animar na primeira
+  leitura nem em troca de sessão/perfil.
+- Flags: identificação do carro e do setor sob bandeira (cartão e
+  radar com ordem de proximidade), anel de bandeira no mapa sem apagar
+  a cor da classe, e correção das 5 falhas pré-existentes de flags.
+- Radar: preenchimento na cor da classe (como no Standings), estado no
+  anel, destaque do jogador e anel crítico para carro lado a lado.
+
 - Grupo 2 da auditoria de editores (Standings/Relative/Delta): defaults
   únicos editor/layout/renderer/fábrica (Split do Delta nasce ligado e
   desenha), controles mortos ligados ou ocultos, fonte de dados única

@@ -88,7 +88,13 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertTrue(RadarWidget._show_radar_order_badge(1, False, True))
 
     def test_yellow_reopens_after_isolated_host_hid_window(self) -> None:
-        widget = FlagsWidget("flags", self._config())
+        # Contrato de produção: o host habilita o widget e marca a
+        # sessão ativa; sem isso ele não pode reabrir (ver teste de
+        # sessão inativa abaixo).
+        config = self._config()
+        config["enabled"] = True
+        widget = FlagsWidget("flags", config)
+        widget.set_session_active(True)
         widget.show()
         widget.widget_visivel = True
         widget.hide()
@@ -219,7 +225,10 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         widget.close()
 
     def test_inactive_session_clears_stale_flag_and_prevents_reopen(self) -> None:
-        widget = FlagsWidget("flags", self._config())
+        config = self._config()
+        config["enabled"] = True
+        widget = FlagsWidget("flags", config)
+        widget.set_session_active(True)
         session = SessionData(
             connected=True,
             session=10,

@@ -100,6 +100,11 @@ class FlagsEditor(QDialog):
                 "Ocultar sem bandeira:",
                 True,
             ),
+            (
+                "show_sector_info",
+                "Mostrar setor da bandeira:",
+                True,
+            ),
         ):
             check = QCheckBox()
             check.setChecked(

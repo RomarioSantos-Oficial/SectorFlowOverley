@@ -116,11 +116,25 @@ class FlagsLogic:
             1.0,
             float(self.config.get("yellow_hazard_speed_kmh", 15.12)),
         )
-        # O sinal local confirma a amarela; a velocidade relativa ajuda a
-        # localizar carros envolvidos mesmo sem uma marca individual.
-        candidate_speed_limit = max(
-            hazard_speed,
-            min(120.0, player_speed * 0.70),
+        # Carro sem marca individual só entra como perigo se estiver
+        # praticamente parado (limite estrito da referência): uma
+        # amarela de setor em outro ponto da pista não transforma todo
+        # carro lento à frente em causador. Quando o próprio jogador
+        # está sob amarela local, a zona é a dele e o limite relativo
+        # ajuda a localizar os envolvidos mesmo sem marca individual.
+        player_flagged_local_yellow = self._int(player, "flag") in {1, 2}
+        candidate_speed_limit = (
+            max(
+                hazard_speed,
+                min(120.0, player_speed * 0.70),
+            )
+            if player_flagged_local_yellow
+            else hazard_speed
+        )
+        yellow_sectors = tuple(
+            index + 1
+            for index, value in enumerate(sector_flags)
+            if int(value or 0) == 1
         )
         player_sector = self._int(player, "current_sector")
         player_sector_is_yellow = (
@@ -132,22 +146,8 @@ class FlagsLogic:
             hazard_speed,
             min(45.0, player_speed * 0.30),
         )
-        player_flagged_local_yellow = self._int(player, "flag") in {1, 2}
-        player_causing_local_yellow = (
-            not full_course_yellow
-            and (
-                player_flagged_local_yellow
-                or (
-                    any_sector_yellow
-                    and player_speed < player_hazard_speed_limit
-                    and (
-                        player_sector_is_yellow
-                        or player_sector_unknown
-                    )
-                )
-            )
-        )
         candidates: list[FlagCar] = []
+        marked_candidates = 0
 
         for row in self._drivers(session):
             if self._bool(row, "is_player") or self._in_paddock(row):
@@ -179,6 +179,8 @@ class FlagsLogic:
             radar_x, radar_y, radar_orientation = self._flag_radar_pose(
                 player, row, distance
             )
+            if row_marked_yellow:
+                marked_candidates += 1
             candidates.append(
                 self._to_flag_car(
                     row,
@@ -192,6 +194,23 @@ class FlagsLogic:
                 )
             )
 
+        # Jogador lento/parado sob amarela de setor só é o perigo se
+        # nenhum outro carro estiver marcado individualmente: parado
+        # atrás do acidente (ou em fila) não é ser o causador.
+        # Estar sob amarela local (mFlag/mUnderYellow) só diz que o
+        # jogador está na zona; causador é inferência de velocidade:
+        # praticamente parado no setor amarelo e sem outro carro
+        # marcado como perigo na janela.
+        player_causing_local_yellow = (
+            not full_course_yellow
+            and marked_candidates == 0
+            and any_sector_yellow
+            and player_speed < player_hazard_speed_limit
+            and (
+                player_sector_is_yellow
+                or player_sector_unknown
+            )
+        )
         candidates.sort(key=lambda car: abs(car.distance))
         first_order = 2 if player_causing_local_yellow else 1
         for order, car in enumerate(candidates, start=first_order):
@@ -205,6 +224,7 @@ class FlagsLogic:
                 distance=0.0,
                 tempo_gap=0.0,
                 cars=candidates,
+                yellow_sectors=yellow_sectors,
             )
         if player_causing_local_yellow:
             player_category = str(
@@ -222,6 +242,8 @@ class FlagsLogic:
                 tempo_gap=0.0,
                 cars=candidates,
                 player_is_hazard=True,
+                sector=player_sector,
+                yellow_sectors=yellow_sectors,
             )
         if not candidates:
             # Igual à versão de referência/TinyPedal: uma amarela em
@@ -238,6 +260,8 @@ class FlagsLogic:
             distance=target.distance,
             tempo_gap=target.tempo_gap,
             cars=candidates,
+            sector=target.sector,
+            yellow_sectors=yellow_sectors,
         )
 
     def get_blue_flag_car_info(self, session: Any) -> FlagAlert:
@@ -291,6 +315,8 @@ class FlagsLogic:
             )
 
         candidates.sort(key=lambda car: abs(car.distance))
+        for order, car in enumerate(candidates, start=1):
+            car.radar_order = order
         if not candidates:
             # A bandeira oficial continua valida mesmo quando nao e possivel
             # identificar com seguranca qual dos carros atras a provocou.
@@ -313,6 +339,7 @@ class FlagsLogic:
             distance=target.distance,
             tempo_gap=target.tempo_gap,
             cars=candidates,
+            sector=target.sector,
         )
 
     def preview(self, mode: str = "yellow") -> FlagsSnapshot:
@@ -323,6 +350,8 @@ class FlagsLogic:
             position=1,
             distance=184.0,
             tempo_gap=3.2,
+            sector=2,
+            yellow_sectors=(2,),
             cars=[
                 FlagCar(
                     slot_id=11,
@@ -334,6 +363,8 @@ class FlagsLogic:
                     raw_pos_x=-1.7,
                     raw_pos_y=-80.0,
                     speed_kmh=12.0,
+                    radar_order=1,
+                    sector=2,
                 )
             ],
         )
@@ -354,6 +385,8 @@ class FlagsLogic:
                     raw_pos_y=92.0,
                     speed_kmh=285.0,
                     is_blue_context=True,
+                    radar_order=1,
+                    sector=3,
                 )
             ],
         )
@@ -478,6 +511,7 @@ class FlagsLogic:
             ),
             speed_kmh=self._float(row, "speed_kmh"),
             is_blue_context=is_blue,
+            sector=self._int(row, "current_sector"),
         )
 
     @staticmethod

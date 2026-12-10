@@ -257,7 +257,8 @@
         "blue_light": "#81D4FA",
         "green_bg": "#00AA00",
         "green_fg": "#FFFFFF"
-      }
+      },
+      "show_sector_info": true
     },
     "weather": {
       "enabled": false,
@@ -775,7 +776,9 @@
         "GTE_CORVETTE": 91.0,
         "GTE_FERRARI": 84.0,
         "GTE_PORSCHE": 98.0
-      }
+      },
+      "position_animation_enabled": true,
+      "position_animation_seconds": 3
     },
     "damage": {
       "enabled": false,
@@ -1015,7 +1018,9 @@
       "show_header_split": true,
       "background_enabled": true,
       "detach_penalty_column": true,
-      "driver_name_format": "full"
+      "driver_name_format": "full",
+      "position_animation_enabled": true,
+      "position_animation_seconds": 3
     },
     "radar": {
       "enabled": false,
@@ -1057,8 +1062,10 @@
         "vehicle_outline": "#050505",
         "nearby": "#FFD21F",
         "critical": "#FF3B45",
-        "edit_border": "#FFD21F"
-      }
+        "edit_border": "#FFD21F",
+        "blue": "#1E88E5"
+      },
+      "use_class_colors": true
     },
     "driver_panel": {
       "always_on_top": true,
@@ -1506,7 +1513,8 @@
         "blue_light": "#81D4FA",
         "green_bg": "#00AA00",
         "green_fg": "#FFFFFF"
-      }
+      },
+      "show_sector_info": true
     },
     "weather": {
       "enabled": false,
@@ -2024,7 +2032,9 @@
         "GTE_CORVETTE": 91.0,
         "GTE_FERRARI": 84.0,
         "GTE_PORSCHE": 98.0
-      }
+      },
+      "position_animation_enabled": true,
+      "position_animation_seconds": 3
     },
     "damage": {
       "enabled": false,
@@ -2264,7 +2274,9 @@
       "show_header_split": true,
       "background_enabled": true,
       "detach_penalty_column": true,
-      "driver_name_format": "full"
+      "driver_name_format": "full",
+      "position_animation_enabled": true,
+      "position_animation_seconds": 3
     },
     "radar": {
       "enabled": false,
@@ -2306,8 +2318,10 @@
         "vehicle_outline": "#050505",
         "nearby": "#FFD21F",
         "critical": "#FF3B45",
-        "edit_border": "#FFD21F"
-      }
+        "edit_border": "#FFD21F",
+        "blue": "#1E88E5"
+      },
+      "use_class_colors": true
     },
     "driver_panel": {
       "enabled": true,
@@ -2759,7 +2773,8 @@
             "blue_light": "#81D4FA",
             "green_bg": "#00AA00",
             "green_fg": "#FFFFFF"
-          }
+          },
+          "show_sector_info": true
         },
         "weather": {
           "enabled": false,
@@ -3276,7 +3291,9 @@
             "GTE_CORVETTE": 91.0,
             "GTE_FERRARI": 84.0,
             "GTE_PORSCHE": 98.0
-          }
+          },
+          "position_animation_enabled": true,
+          "position_animation_seconds": 3
         },
         "damage": {
           "enabled": false,
@@ -3515,7 +3532,9 @@
           "show_header_split": true,
           "background_enabled": true,
           "detach_penalty_column": true,
-          "driver_name_format": "full"
+          "driver_name_format": "full",
+          "position_animation_enabled": true,
+          "position_animation_seconds": 3
         },
         "radar": {
           "enabled": false,
@@ -3557,8 +3576,10 @@
             "vehicle_outline": "#050505",
             "nearby": "#FFD21F",
             "critical": "#FF3B45",
-            "edit_border": "#FFD21F"
-          }
+            "edit_border": "#FFD21F",
+            "blue": "#1E88E5"
+          },
+          "use_class_colors": true
         },
         "driver_panel": {
           "always_on_top": true,
@@ -4010,7 +4031,8 @@
             "blue_light": "#81D4FA",
             "green_bg": "#00AA00",
             "green_fg": "#FFFFFF"
-          }
+          },
+          "show_sector_info": true
         },
         "weather": {
           "enabled": false,
@@ -4527,7 +4549,9 @@
             "GTE_CORVETTE": 91.0,
             "GTE_FERRARI": 84.0,
             "GTE_PORSCHE": 98.0
-          }
+          },
+          "position_animation_enabled": true,
+          "position_animation_seconds": 3
         },
         "damage": {
           "enabled": false,
@@ -4766,7 +4790,9 @@
           "show_header_split": true,
           "background_enabled": true,
           "detach_penalty_column": true,
-          "driver_name_format": "full"
+          "driver_name_format": "full",
+          "position_animation_enabled": true,
+          "position_animation_seconds": 3
         },
         "radar": {
           "enabled": false,
@@ -4808,8 +4834,10 @@
             "vehicle_outline": "#050505",
             "nearby": "#FFD21F",
             "critical": "#FF3B45",
-            "edit_border": "#FFD21F"
-          }
+            "edit_border": "#FFD21F",
+            "blue": "#1E88E5"
+          },
+          "use_class_colors": true
         },
         "driver_panel": {
           "enabled": true,

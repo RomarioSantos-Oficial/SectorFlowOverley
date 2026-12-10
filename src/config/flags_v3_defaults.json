@@ -40,5 +40,6 @@
     "blue_light": "#81D4FA",
     "green_bg": "#00AA00",
     "green_fg": "#FFFFFF"
-  }
+  },
+  "show_sector_info": true
 }

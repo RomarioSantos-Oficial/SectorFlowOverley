@@ -34,6 +34,7 @@ class RadarEditor(QDialog):
             ("auto_hide_when_clear", "Ocultar sem carros próximos", True),
             ("show_background", "Mostrar fundo (legibilidade)", False),
             ("show_marks", "Mostrar círculos de distância", True),
+            ("use_class_colors", "Cores de classe (como no Standings)", True),
         ):
             box = QCheckBox()
             box.setChecked(config_bool(self.config.get(key, default), default))

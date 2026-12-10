@@ -144,5 +144,7 @@
   "show_header_split": true,
   "background_enabled": true,
   "detach_penalty_column": true,
-  "driver_name_format": "full"
+  "driver_name_format": "full",
+  "position_animation_enabled": true,
+  "position_animation_seconds": 3
 }

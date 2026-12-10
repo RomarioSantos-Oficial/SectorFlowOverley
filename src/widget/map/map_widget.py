@@ -562,9 +562,13 @@ class TrackMapWidget(QWidget):
             self._player_driver,
         )
         # Ordem de desenho: carros comuns, lider de classe, lider
-        # geral e por ultimo (por cima) o piloto.
+        # geral, carros sob bandeira e por ultimo (por cima) o piloto.
+        # Quem está sob amarela/azul precisa ser identificável no mapa
+        # escolhido, não escondido atrás do pelotão.
         def _draw_priority(driver: Any) -> tuple[int, bool]:
-            if int(getattr(driver, "position", 999) or 999) == 1:
+            if self._flag_ring_color(driver, {}) is not None:
+                leader = 3
+            elif int(getattr(driver, "position", 999) or 999) == 1:
                 leader = 2
             elif int(
                 getattr(driver, "position_in_class", 999) or 999
@@ -1882,6 +1886,35 @@ class TrackMapWidget(QWidget):
                 )
                 painter.drawLine(line)
 
+        # Anel de bandeira ao redor do marcador: a cor da bandeira
+        # identifica o carro sem apagar a cor da classe do
+        # preenchimento (antes a amarela substituía a classe).
+        flag_color = self._flag_ring_color(driver, colors)
+        if flag_color is not None:
+            ring_width = max(1.8, 2.4 * s)
+            ring_rect = rect.adjusted(
+                -ring_width * 1.1,
+                -ring_width * 1.1,
+                ring_width * 1.1,
+                ring_width * 1.1,
+            )
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            # Halo escuro por fora do anel: amarelo/azul legíveis
+            # sobre traço claro ou fundo claro.
+            painter.setPen(
+                self._pen(QColor(0, 0, 0, 200), ring_width * 1.9)
+            )
+            painter.drawEllipse(
+                ring_rect.adjusted(
+                    -ring_width * 0.55,
+                    -ring_width * 0.55,
+                    ring_width * 0.55,
+                    ring_width * 0.55,
+                )
+            )
+            painter.setPen(self._pen(flag_color, ring_width))
+            painter.drawEllipse(ring_rect)
+
         painter.restore()
 
         if config_bool(self.config.get(
@@ -2196,6 +2229,24 @@ class TrackMapWidget(QWidget):
                 chevron.closeSubpath()
                 painter.drawPath(chevron)
 
+    @staticmethod
+    def _flag_ring_color(driver: Any, colors: dict) -> QColor | None:
+        """Cor do anel de bandeira do carro, ou None sem bandeira.
+
+        Amarela: mUnderYellow ou mFlag 1/2 (mesma leitura do widget
+        de Flags). Azul: mFlag 6. Carro no pit/garagem não ganha anel.
+        """
+        if bool(getattr(driver, "in_pits", False)) or bool(
+            getattr(driver, "in_garage", False)
+        ):
+            return None
+        flag = int(getattr(driver, "flag", 0) or 0)
+        if bool(getattr(driver, "under_yellow", False)) or flag in {1, 2}:
+            return QColor(colors.get("vehicle_yellow", "#FFD21F"))
+        if flag == 6:
+            return QColor(colors.get("vehicle_blue", "#1E88E5"))
+        return None
+
     def _vehicle_color(
         self,
         driver: Any,
@@ -2222,37 +2273,9 @@ class TrackMapWidget(QWidget):
             )
         )
 
-        # A cor de preenchimento continua representando a categoria
-        # (ou o estado do carro). O jogador recebe destaque separado
-        # pelo anel em _draw_vehicle(), sem substituir a cor LMP2/LMGT3.
-        if (
-            (
-                bool(
-                    getattr(
-                        driver,
-                        "under_yellow",
-                        False,
-                    )
-                )
-                or int(
-                    getattr(
-                        driver,
-                        "flag",
-                        0,
-                    )
-                    or 0
-                )
-                == 2
-            )
-            and not in_pit
-        ):
-            return QColor(
-                colors.get(
-                    "vehicle_yellow",
-                    "#FFC400",
-                )
-            )
-
+        # A cor de preenchimento representa a categoria (ou o estado
+        # de pit). Bandeira vira anel em _draw_vehicle() e o jogador
+        # tem anel próprio: nenhum dos dois apaga a cor LMP2/LMGT3.
         if in_pit:
             return QColor(
                 colors.get(

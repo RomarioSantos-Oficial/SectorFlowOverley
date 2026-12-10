@@ -38,6 +38,8 @@
     "vehicle_outline": "#050505",
     "nearby": "#FFD21F",
     "critical": "#FF3B45",
-    "edit_border": "#FFD21F"
-  }
+    "edit_border": "#FFD21F",
+    "blue": "#1E88E5"
+  },
+  "use_class_colors": true
 }

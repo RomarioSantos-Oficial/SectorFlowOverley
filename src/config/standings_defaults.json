@@ -157,5 +157,7 @@
     "GTE_CORVETTE": 91.0,
     "GTE_FERRARI": 84.0,
     "GTE_PORSCHE": 98.0
-  }
+  },
+  "position_animation_enabled": true,
+  "position_animation_seconds": 3
 }
