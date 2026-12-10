@@ -253,7 +253,8 @@ class LapArchiveStore:
                 trace=record.trace,
                 saved_at=time.time(),
                 session_key=record.session_key,
-                pending_upload=False,
+                pending_upload=record.pending_upload,
+                upload_after=record.upload_after,
                 owner_key=record.owner_key,
                 driver_name=record.driver_name,
             )
@@ -283,7 +284,7 @@ class LapArchiveStore:
                     car_model, car_filename, car_key, car_number, slot_id,
                     lap_seconds, sector1, sector2, sector3, trace_gzip,
                     saved_at, session_key, owner_key, driver_name, pending_upload, upload_after
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(owner_key, scope, track_key, category_key, car_key) DO UPDATE SET
                     record_id=excluded.record_id, track=excluded.track,
                     category=excluded.category, car_model=excluded.car_model,
@@ -293,7 +294,8 @@ class LapArchiveStore:
                     sector3=excluded.sector3, trace_gzip=excluded.trace_gzip,
                     saved_at=excluded.saved_at, session_key=excluded.session_key,
                     driver_name=excluded.driver_name,
-                    pending_upload=0, upload_after=NULL""",
+                    pending_upload=excluded.pending_upload,
+                    upload_after=excluded.upload_after""",
                 (
                     record.record_id, record.scope, record.track, track_key,
                     record.category, category_key, record.car_model,
@@ -301,6 +303,7 @@ class LapArchiveStore:
                     record.slot_id, record.lap_seconds, record.sector1,
                     record.sector2, record.sector3, compressed, record.saved_at,
                     record.session_key, record.owner_key, record.driver_name,
+                    1 if record.pending_upload else 0, record.upload_after,
                 ),
             )
         return True

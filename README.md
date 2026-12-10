@@ -179,8 +179,8 @@ python --version
 No CMD, escolha uma pasta e execute:
 
 ```bat
-git clone https://github.com/RomarioSantos-Oficial/Teste02.git
-cd Teste02
+git clone https://github.com/RomarioSantos-Oficial/SectorFlowOverley.git
+cd SectorFlowOverley
 ```
 
 ### 3. Escolher a versão

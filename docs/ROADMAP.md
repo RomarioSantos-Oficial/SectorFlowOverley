@@ -104,3 +104,17 @@ teste em sessão real antes de virar padrão.
 
 - Renomear o projeto/repositório e remover o selo "ALFA" (só no lançamento 1.0).
 - Qualquer mudança de licença ou de regra de marca.
+
+## Fase A — Correção de erros e fontes de dados (concluída)
+
+- Causa raiz da falha de `test_lap_archive.py`: `_save_scope_if_better`
+  gravava `pending_upload=0` fixo, ignorando o registro importado; agora
+  respeita `pending_upload`/`upload_after` do registro.
+- `test_lap_archive_backend.py` é opcional: sem `fastapi`/módulo `backend`
+  (fora deste repositório) o teste é ignorado com mensagem clara.
+- `build/build_all.ps1` aponta `requirements-build.txt`.
+- Fontes de dados auditadas (shared memory, REST com timeout/backoff/
+  circuit breaker, websocket com timeout, penalty log): worker de sessão
+  agora registra em log apenas mudanças de estado de erro/reconexão.
+- README: clone a partir do repositório principal
+  `RomarioSantos-Oficial/SectorFlowOverley`.

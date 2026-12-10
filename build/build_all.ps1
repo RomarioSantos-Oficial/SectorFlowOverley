@@ -33,7 +33,7 @@ if (-not (Test-Path $PythonExe)) {
 }
 & $PythonExe -c "import PySide6, PyInstaller, websockets"
 if ($LASTEXITCODE -ne 0) {
-    throw "Dependencias de build ausentes. Execute: .venv\Scripts\python.exe -m pip install -r requirements.txt"
+    throw "Dependencias de build ausentes. Execute: .venv\Scripts\python.exe -m pip install -r requirements-build.txt"
 }
 Write-Host "  Dependencias OK" -ForegroundColor Green
 
