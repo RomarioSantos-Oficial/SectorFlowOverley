@@ -10,6 +10,7 @@ from src.widget.map.map_motion import (
     is_teleport,
     kept_point_indices,
     leader_marker_kind,
+    marker_colors,
     nearest_index_by_distance,
     normalize_map_fps,
     normalized_leader_text,
@@ -160,6 +161,79 @@ class LeaderMarkerTests(unittest.TestCase):
         self.assertEqual(leader_marker_kind("🥇", ""), "text")
         self.assertEqual(leader_marker_kind("🥇", "/tmp/x.png"), "image")
         self.assertEqual(normalized_leader_text("🥇"), "🥇")
+
+
+class MarkerColorTests(unittest.TestCase):
+    """Contorno/preenchimento = cor da categoria, sem excecoes."""
+
+    def test_same_class_same_fill_and_outline(self) -> None:
+        # Mesmo com estados diferentes, a bolinha nao muda de cor.
+        plain = marker_colors("LMGT3", {})
+        lapped = marker_colors("LMGT3", {}, lap_difference=-2)
+        ahead = marker_colors("LMGT3", {}, lap_difference=1)
+        in_pit = marker_colors("LMGT3", {}, in_pit=True)
+        yellow = marker_colors("LMGT3", {}, under_yellow=True)
+        blue = marker_colors("LMGT3", {}, flag=6)
+        for marker in (plain, lapped, ahead, in_pit, yellow, blue):
+            self.assertEqual(marker.fill, "#058B12")
+            self.assertEqual(marker.outline, marker.fill)
+
+    def test_classes_use_standings_colors(self) -> None:
+        expected = {
+            "HYPERCAR": "#D81736",
+            "LMP2": "#1265A8",
+            "LMP2_ELMS": "#1B9AAA",
+            "LMGT3": "#058B12",
+            "Innovative": "#5A5B5D",
+        }
+        seen = set()
+        for class_name, color in expected.items():
+            marker = marker_colors(class_name, {})
+            self.assertEqual((marker.fill, marker.outline), (color, color))
+            seen.add(marker.fill)
+        self.assertEqual(len(seen), len(expected))
+
+    def test_player_ring_does_not_recolor_others(self) -> None:
+        player = marker_colors("LMP2", {}, is_player=True)
+        rival = marker_colors("LMP2", {})
+        self.assertEqual(player.fill, rival.fill)
+        self.assertEqual(player.outline, rival.outline)
+        self.assertIsNotNone(player.player_ring)
+        self.assertIsNone(rival.player_ring)
+
+    def test_lap_indicator_is_opt_in_and_separate(self) -> None:
+        off = marker_colors("HYPERCAR", {}, lap_difference=1)
+        self.assertIsNone(off.lap_indicator)
+        on = marker_colors(
+            "HYPERCAR",
+            {"show_lap_difference_outline": True},
+            lap_difference=1,
+        )
+        self.assertIsNotNone(on.lap_indicator)
+        self.assertEqual(on.outline, on.fill)
+
+    def test_flag_and_pit_are_separate_indicators(self) -> None:
+        yellow = marker_colors("HYPERCAR", {}, under_yellow=True)
+        self.assertEqual(yellow.flag_indicator, "#FFD21F")
+        blue = marker_colors("HYPERCAR", {}, flag=6)
+        self.assertEqual(blue.flag_indicator, "#1E88E5")
+        pit = marker_colors("HYPERCAR", {}, in_pit=True, under_yellow=True)
+        self.assertIsNotNone(pit.pit_indicator)
+        self.assertIsNone(pit.flag_indicator)
+        for marker in (yellow, blue, pit):
+            self.assertEqual(marker.outline, marker.fill)
+
+    def test_no_class_colors_mode_is_uniform(self) -> None:
+        config = {"enable_multi_class_styling": False}
+        hyper = marker_colors("HYPERCAR", config, lap_difference=2)
+        gt = marker_colors("LMGT3", config, in_pit=True)
+        self.assertEqual(hyper.fill, gt.fill)
+        self.assertEqual(hyper.outline, gt.outline)
+
+    def test_custom_class_color_respected(self) -> None:
+        config = {"class_colors": {"LMGT3": "#123456"}}
+        marker = marker_colors("LMGT3", config)
+        self.assertEqual((marker.fill, marker.outline), ("#123456", "#123456"))
 
 
 if __name__ == "__main__":

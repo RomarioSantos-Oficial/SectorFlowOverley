@@ -189,6 +189,7 @@ EDITORS: dict[str, tuple[str, list[str]]] = {
         [
             "src/widget/map/map_widget.py",
             "src/widget/map/map_builder.py",
+            "src/widget/map/map_motion.py",
         ],
     ),
     "radar": (
@@ -400,12 +401,14 @@ class RegressionTests(unittest.TestCase):
             ROOT / "src/widget/flags/flags_widget.py"
         ).read_text(encoding="utf-8")
         self.assertIn('self.config.get("preview_mode", "yellow")', flags_widget)
-        map_widget = (
-            ROOT / "src/widget/map/map_widget.py"
+        # Indicador de diferenca de volta (nao mais contorno): a regra
+        # de cor do marcador vive na logica pura do mapa.
+        map_motion = (
+            ROOT / "src/widget/map/map_motion.py"
         ).read_text(encoding="utf-8")
-        self.assertIn("vehicle_outline_laps_ahead", map_widget)
-        self.assertIn("vehicle_outline_laps_behind", map_widget)
-        self.assertIn("show_lap_difference_outline", map_widget)
+        self.assertIn("vehicle_outline_laps_ahead", map_motion)
+        self.assertIn("vehicle_outline_laps_behind", map_motion)
+        self.assertIn("show_lap_difference_outline", map_motion)
 
     def test_lap_timer_update_config_does_not_mutate_opacity(self) -> None:
         source = (

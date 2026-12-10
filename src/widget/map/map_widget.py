@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import math
 import time
 from bisect import bisect_right
@@ -65,6 +64,7 @@ from .map_motion import (
     is_teleport,
     kept_point_indices,
     leader_marker_kind,
+    marker_colors,
     nearest_index_by_distance,
     normalize_map_fps,
     normalized_leader_text,
@@ -1722,14 +1722,29 @@ class TrackMapWidget(QWidget):
             is_player,
             float(self.config.get("player_marker_scale", 1.10)),
         )
-        fill = self._vehicle_color(
-            driver,
-            player,
+        # Regra unica de cor (marker_colors): preenchimento E contorno
+        # sao sempre a cor da categoria, igual para todos os carros da
+        # mesma categoria. Diferenca de volta, bandeira e pit nao
+        # recolorem a bolinha: viram indicadores separados e discretos.
+        lap_difference = 0
+        if player is not None:
+            lap_difference = int(
+                getattr(driver, "laps", 0) or 0
+            ) - int(
+                getattr(player, "laps", 0) or 0
+            )
+        marker = marker_colors(
+            self._driver_class_name(driver),
+            self.config,
+            is_player=is_player,
+            lap_difference=lap_difference,
+            in_pit=bool(getattr(driver, "in_pits", False))
+            or bool(getattr(driver, "in_garage", False)),
+            flag=int(getattr(driver, "flag", 0) or 0),
+            under_yellow=bool(getattr(driver, "under_yellow", False)),
         )
-        outline_color = colors.get(
-            "vehicle_outline",
-            "#0A0A0A",
-        )
+        fill = QColor(marker.fill)
+        outline_color = marker.outline
         outline_width = max(
             0.0,
             float(
@@ -1740,14 +1755,9 @@ class TrackMapWidget(QWidget):
             )
             * s,
         )
-
         if is_player:
             # A espessura do anel do jogador é independente do contorno
             # dos demais carros e pode ser personalizada no editor.
-            outline_color = colors.get(
-                "vehicle_player_marker",
-                "#FFD21F",
-            )
             outline_width = max(
                 0.5,
                 float(
@@ -1758,26 +1768,6 @@ class TrackMapWidget(QWidget):
                 )
                 * s,
             )
-        else:
-            # Contorno configurado no editor: antes era sempre a cor do
-            # preenchimento e "Contorno normal"/"a frente"/"atras"
-            # (show_lap_difference_outline) eram controles mortos.
-            if config_bool(
-                self.config.get("show_lap_difference_outline", True), True
-            ) and player is not None:
-                lap_difference = int(
-                    getattr(driver, "laps", 0) or 0
-                ) - int(
-                    getattr(player, "laps", 0) or 0
-                )
-                if lap_difference > 0:
-                    outline_color = colors.get(
-                        "vehicle_outline_laps_ahead", "#8B4DFF"
-                    )
-                elif lap_difference < 0:
-                    outline_color = colors.get(
-                        "vehicle_outline_laps_behind", "#757575"
-                    )
 
         rect = QRectF(
             point.x() - size / 2.0,
@@ -1802,7 +1792,7 @@ class TrackMapWidget(QWidget):
         painter.drawEllipse(rect.adjusted(-halo, -halo, halo, halo))
         painter.setPen(
             self._pen(QColor(outline_color), outline_width)
-            if outline_width > 0 and not is_player
+            if outline_width > 0
             else Qt.PenStyle.NoPen
         )
         if player_image is not None:
@@ -1886,34 +1876,28 @@ class TrackMapWidget(QWidget):
                 )
                 painter.drawLine(line)
 
-        # Anel de bandeira ao redor do marcador: a cor da bandeira
-        # identifica o carro sem apagar a cor da classe do
-        # preenchimento (antes a amarela substituía a classe).
-        flag_color = self._flag_ring_color(driver, colors)
-        if flag_color is not None:
-            ring_width = max(1.8, 2.4 * s)
-            ring_rect = rect.adjusted(
-                -ring_width * 1.1,
-                -ring_width * 1.1,
-                ring_width * 1.1,
-                ring_width * 1.1,
+        # Indicadores separados e discretos (bandeira, diferenca de
+        # volta opt-in e pit): pontinhos nos cantos do marcador, sem
+        # recolorir preenchimento/contorno da categoria.
+        dot = max(3.0, size * 0.30)
+        for indicator, corner_x, corner_y in (
+            (marker.flag_indicator, rect.right(), rect.top()),
+            (marker.lap_indicator, rect.left(), rect.bottom()),
+            (marker.pit_indicator, rect.right(), rect.bottom()),
+        ):
+            if indicator is None:
+                continue
+            dot_rect = QRectF(
+                corner_x - dot / 2.0,
+                corner_y - dot / 2.0,
+                dot,
+                dot,
             )
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            # Halo escuro por fora do anel: amarelo/azul legíveis
-            # sobre traço claro ou fundo claro.
             painter.setPen(
-                self._pen(QColor(0, 0, 0, 200), ring_width * 1.9)
+                self._pen(QColor(0, 0, 0, 210), max(1.0, 1.2 * s))
             )
-            painter.drawEllipse(
-                ring_rect.adjusted(
-                    -ring_width * 0.55,
-                    -ring_width * 0.55,
-                    ring_width * 0.55,
-                    ring_width * 0.55,
-                )
-            )
-            painter.setPen(self._pen(flag_color, ring_width))
-            painter.drawEllipse(ring_rect)
+            painter.setBrush(self._brush(QColor(indicator)))
+            painter.drawEllipse(dot_rect)
 
         painter.restore()
 
@@ -2252,134 +2236,37 @@ class TrackMapWidget(QWidget):
         driver: Any,
         player: Any | None,
     ) -> QColor:
-        colors = self.config.get(
-            "colors",
-            {},
-        )
-        in_pit = (
-            bool(
-                getattr(
-                    driver,
-                    "in_pits",
-                    False,
-                )
-            )
-            or bool(
-                getattr(
-                    driver,
-                    "in_garage",
-                    False,
-                )
-            )
-        )
+        """Preenchimento do marcador: sempre a cor da categoria.
 
-        # A cor de preenchimento representa a categoria (ou o estado
-        # de pit). Bandeira vira anel em _draw_vehicle() e o jogador
-        # tem anel próprio: nenhum dos dois apaga a cor LMP2/LMGT3.
-        if in_pit:
-            return QColor(
-                colors.get(
-                    "vehicle_in_pit",
-                    "#616A75",
-                )
-            )
-
-        if config_bool(self.config.get(
-                "enable_multi_class_styling",
-                True,
-            ), True):
-            return self._class_color(self._driver_class_name(driver))
-
-        if int(
-            getattr(
-                driver,
-                "position",
-                0,
-            )
-            or 0
-        ) == 1:
-            return QColor(
-                colors.get(
-                    "vehicle_leader",
-                    "#E040FB",
-                )
-            )
-
-        if player is not None:
-            lap_difference = int(
-                getattr(driver, "laps", 0)
-                or 0
-            ) - int(
-                getattr(player, "laps", 0)
-                or 0
-            )
-
-            if lap_difference > 0:
-                return QColor(
-                    colors.get(
-                        "vehicle_laps_ahead",
-                        "#8B4DFF",
-                    )
-                )
-            if lap_difference < 0:
-                return QColor(
-                    colors.get(
-                        "vehicle_laps_behind",
-                        "#455A64",
-                    )
-                )
-
+        Pit, lider, diferenca de volta e bandeira nao recolorem a
+        bolinha (viram anel/coroa/indicadores separados em
+        ``_draw_vehicle``); carros da mesma categoria tem sempre a
+        mesma cor, igual ao standings.
+        """
         return QColor(
-            colors.get(
-                "vehicle_same_lap",
-                "#2196F3",
-            )
+            marker_colors(
+                self._driver_class_name(driver),
+                self.config,
+            ).fill
         )
 
     def _class_color(
         self,
         class_name: str,
     ) -> QColor:
+        """Cor da categoria, identica a do standings (canonical_class).
+
+        Categoria desconhecida usa a cor padrao unica do catalogo,
+        nao um matiz sorteado por nome: mesma categoria, mesma cor.
+        """
         cache_key = class_name.strip().casefold()
         cached = self._class_color_cache.get(cache_key)
         if cached is not None:
             return QColor(cached)
-        user_colors = self.config.get(
-            "class_colors",
-            {},
-        )
-
-        category, _display, default_color = canonical_class(
+        _category, _display, default_color = canonical_class(
             class_name, self.config
         )
-
-        if category in user_colors:
-            color = QColor(
-                user_colors[category]
-            )
-            self._class_color_cache[cache_key] = color
-            return QColor(color)
-
-        if category in {"IC", "P2E", "HYPERCAR", "LMP2", "LMP3", "GTE", "LMGT3", "LMGT4"}:
-            color = QColor(default_color)
-            self._class_color_cache[cache_key] = color
-            return QColor(color)
-
-        digest = hashlib.sha1(
-            class_name.encode(
-                "utf-8",
-                errors="ignore",
-            )
-        ).digest()
-        hue = int.from_bytes(
-            digest[:2],
-            "little",
-        ) % 360
-        color = QColor.fromHsl(
-            hue,
-            185,
-            128,
-        )
+        color = QColor(default_color)
         self._class_color_cache[cache_key] = color
         return QColor(color)
 

@@ -30,7 +30,11 @@ import hashlib
 import json
 import math
 from bisect import bisect_left
+from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
+
+from src.widget.base.classes import canonical_class
+from src.widget.base.config_defaults import config_bool
 
 # Opções do editor; 30 FPS é o padrão seguro: a telemetria do mapa chega
 # a ~20 Hz, então 30 quadros interpolados já são suaves e custam metade
@@ -299,3 +303,90 @@ def normalized_leader_text(text: object) -> str:
     """Texto do emblema a desenhar; legado/vazio vira "" (vetorial)."""
     symbol = str(text or "").strip()
     return "" if symbol in LEGACY_LEADER_TEXTS else symbol
+
+
+@dataclass(frozen=True)
+class MarkerColors:
+    """Cores de um marcador do mapa, com significados separados.
+
+    Regra única: preenchimento E contorno da bolinha são sempre a cor
+    da categoria do carro (a mesma do standings), igual para todos os
+    carros da mesma categoria. Nenhum estado recolore a bolinha:
+    jogador ganha anel/mira próprios, líder ganha coroa, e diferença
+    de volta, bandeira e pit viram indicadores pequenos e separados
+    (``*_indicator``), sem tocar na cor da categoria.
+    """
+
+    fill: str
+    outline: str
+    player_ring: str | None = None
+    lap_indicator: str | None = None
+    flag_indicator: str | None = None
+    pit_indicator: str | None = None
+
+
+def marker_colors(
+    class_name: str,
+    config: Mapping[str, Any] | None,
+    *,
+    is_player: bool = False,
+    lap_difference: int = 0,
+    in_pit: bool = False,
+    flag: int = 0,
+    under_yellow: bool = False,
+) -> MarkerColors:
+    """Resolve as cores do marcador sem misturar significados.
+
+    Com cores por categoria desligadas, todos os carros usam a mesma
+    cor única (``vehicle_same_lap``): continua uniforme, só não separa
+    categorias. O indicador de diferença de volta é opt-in
+    (``show_lap_difference_outline``) e nasce desligado; mesmo ligado,
+    ele é um marcadorzinho separado, nunca o contorno da bolinha.
+    """
+    cfg: Mapping[str, Any] = config or {}
+    raw_colors = cfg.get("colors", {})
+    colors: Mapping[str, Any] = (
+        raw_colors if isinstance(raw_colors, Mapping) else {}
+    )
+
+    if config_bool(cfg.get("enable_multi_class_styling", True), True):
+        fill = canonical_class(class_name, dict(cfg))[2]
+    else:
+        fill = str(colors.get("vehicle_same_lap", "#2196F3"))
+
+    lap_indicator = None
+    if (
+        not is_player
+        and lap_difference != 0
+        and config_bool(cfg.get("show_lap_difference_outline", False), False)
+    ):
+        lap_indicator = str(
+            colors.get(
+                "vehicle_outline_laps_ahead"
+                if lap_difference > 0
+                else "vehicle_outline_laps_behind",
+                "#8B4DFF" if lap_difference > 0 else "#757575",
+            )
+        )
+
+    flag_indicator = None
+    if not in_pit:
+        if under_yellow or flag in {1, 2}:
+            flag_indicator = str(colors.get("vehicle_yellow", "#FFD21F"))
+        elif flag == 6:
+            flag_indicator = str(colors.get("vehicle_blue", "#1E88E5"))
+
+    return MarkerColors(
+        fill=fill,
+        outline=fill,
+        player_ring=(
+            str(colors.get("vehicle_player_marker", "#FFD21F"))
+            if is_player
+            else None
+        ),
+        lap_indicator=lap_indicator,
+        flag_indicator=flag_indicator,
+        pit_indicator=(
+            str(colors.get("vehicle_in_pit", "#E8E8E8")) if in_pit else None
+        ),
+    )
