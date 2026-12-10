@@ -630,8 +630,14 @@ class MainMenuWindow(QMainWindow):
         if hasattr(self, "discord_button"):
             self.discord_button.setToolTip(tr("Abrir servidor do Discord"))
         if hasattr(self, "releases_button"):
-            self.releases_button.setText(tr("Atualizações"))
-            self.releases_button.setToolTip(tr("Ver atualizações do SectorFlow"))
+            info = getattr(self, "_update_notice", None)
+            if info is not None:
+                self._show_update_notice(info)
+            else:
+                self.releases_button.setText(tr("Atualizações"))
+                self.releases_button.setToolTip(
+                    tr("Ver atualizações do SectorFlow")
+                )
         if hasattr(self, "lap_archive_page"):
             self.lap_archive_page.retranslate()
         self._reload_profiles()
@@ -890,6 +896,14 @@ class MainMenuWindow(QMainWindow):
         layout.addWidget(shortcut_label)
         layout.addWidget(self.discord_button)
         layout.addWidget(self.releases_button)
+        self.update_dismiss_button = QPushButton("×")
+        self.update_dismiss_button.setObjectName("communityLinkButton")
+        self.update_dismiss_button.setToolTip(
+            tr("Dispensar aviso desta atualização")
+        )
+        self.update_dismiss_button.setVisible(False)
+        self.update_dismiss_button.clicked.connect(self._dismiss_update_notice)
+        layout.addWidget(self.update_dismiss_button)
         from PySide6.QtCore import QTimer
 
         diag_timer = QTimer(self)
@@ -902,49 +916,149 @@ class MainMenuWindow(QMainWindow):
         diag_timer.start()
         return box
 
+    _UPDATE_CHECK_INTERVAL_S = 6 * 3600
+
+    def _update_state(self) -> dict:
+        config = getattr(self.overlay_manager, "config_data", None)
+        if not isinstance(config, dict):
+            return {}
+        state = config.get("update_notice")
+        if not isinstance(state, dict):
+            state = {}
+            config["update_notice"] = state
+        return state
+
+    def _save_update_state(self) -> None:
+        try:
+            self.overlay_manager.save_config()
+        except Exception:
+            pass
+
+    def _show_update_notice(self, info) -> None:
+        self._update_notice = info
+        self.releases_button.setText(
+            tr("Nova atualização disponível: v{version} ({source})").format(
+                version=info.version, source=info.source
+            )
+        )
+        self.releases_button.setToolTip(
+            tr("Abrir página da atualização")
+        )
+        self.releases_button.setProperty("updateAvailable", True)
+        self.releases_button.style().unpolish(self.releases_button)
+        self.releases_button.style().polish(self.releases_button)
+        if hasattr(self, "update_dismiss_button"):
+            self.update_dismiss_button.setVisible(True)
+        try:
+            self.releases_button.clicked.disconnect()
+        except Exception:
+            pass
+        self.releases_button.clicked.connect(
+            lambda url=info.url or self.RELEASES_URL: QDesktopServices.openUrl(
+                QUrl(url)
+            )
+        )
+
+    def _dismiss_update_notice(self) -> None:
+        info = getattr(self, "_update_notice", None)
+        if info is not None:
+            self._update_state()["dismissed_version"] = info.version
+            self._save_update_state()
+        self._update_notice = None
+        self.releases_button.setText(tr("Atualizações"))
+        self.releases_button.setProperty("updateAvailable", False)
+        self.releases_button.style().unpolish(self.releases_button)
+        self.releases_button.style().polish(self.releases_button)
+        if hasattr(self, "update_dismiss_button"):
+            self.update_dismiss_button.setVisible(False)
+        try:
+            self.releases_button.clicked.disconnect()
+        except Exception:
+            pass
+        self.releases_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl(self.RELEASES_URL))
+        )
+
     def _check_update_async(self) -> None:
-        """Consulta releases em segundo plano; só avisa, nunca instala."""
+        """Consulta GitHub + Overtake em segundo plano; só avisa.
+
+        Ao abrir e a cada 6 horas, com cache da última consulta e da
+        versão dispensada: a mesma versão dispensada não volta a
+        avisar; uma versão ainda mais nova avisa de novo. Offline ou
+        erro = silêncio, rodapé como está.
+        """
         import threading
+        import time
 
         from PySide6.QtCore import QTimer
 
-        self._update_info = None
-        self._update_done = False
+        from src.ui.update_check import UpdateInfo, is_newer
 
-        def worker() -> None:
-            try:
-                from src.ui.update_check import check_for_update
-
-                self._update_info = check_for_update()
-            except Exception:
-                self._update_info = None
-            self._update_done = True
-
-        threading.Thread(
-            target=worker, name="SectorFlowUpdateCheck", daemon=True
-        ).start()
-
-        timer = QTimer(self)
-        timer.setInterval(500)
-
-        def poll() -> None:
-            if not self._update_done:
-                return
-            timer.stop()
-            info = self._update_info
-            if info is None:
-                return
-            self.releases_button.setText(
-                tr("Atualização {version} disponível").format(version=info.version)
+        self._update_notice = None
+        state = self._update_state()
+        cached = state.get("cached")
+        if isinstance(cached, dict) and is_newer(str(cached.get("version", ""))):
+            info = UpdateInfo(
+                version=str(cached.get("version", "")),
+                url=str(cached.get("url", "")),
+                source=str(cached.get("source", "GitHub")),
             )
-            if info.url:
-                self.releases_button.clicked.disconnect()
-                self.releases_button.clicked.connect(
-                    lambda url=info.url: QDesktopServices.openUrl(QUrl(url))
-                )
+            if state.get("dismissed_version") != info.version:
+                self._show_update_notice(info)
 
-        timer.timeout.connect(poll)
-        timer.start()
+        def run_check() -> None:
+            import time as _time
+
+            st = self._update_state()
+            last = float(st.get("last_check") or 0)
+            if _time.time() - last < self._UPDATE_CHECK_INTERVAL_S:
+                return
+            result: dict = {"done": False, "info": None}
+
+            def worker() -> None:
+                try:
+                    from src.ui.update_check import check_for_update
+
+                    result["info"] = check_for_update()
+                except Exception:
+                    result["info"] = None
+                result["done"] = True
+
+            threading.Thread(
+                target=worker, name="SectorFlowUpdateCheck", daemon=True
+            ).start()
+            timer = QTimer(self)
+            timer.setInterval(500)
+
+            def poll() -> None:
+                if not result["done"]:
+                    return
+                timer.stop()
+                st2 = self._update_state()
+                st2["last_check"] = _time.time()
+                info = result["info"]
+                if info is not None:
+                    st2["cached"] = {
+                        "version": info.version,
+                        "url": info.url,
+                        "source": info.source,
+                    }
+                    self._save_update_state()
+                    if st2.get("dismissed_version") != info.version:
+                        self._show_update_notice(info)
+                else:
+                    st2.pop("cached", None)
+                    self._save_update_state()
+
+            timer.timeout.connect(poll)
+            timer.start()
+
+        run_check()
+        repeat = QTimer(self)
+        repeat.setInterval(self._UPDATE_CHECK_INTERVAL_S * 1000)
+        repeat.timeout.connect(run_check)
+        repeat.start()
+        self._update_repeat_timer = repeat
 
     def _apply_preset(self, index: int) -> None:
         preset_id = str(self.preset_combo.itemData(index) or "")

@@ -934,5 +934,8 @@
   "energia": "能量",
   "pneus": "轮胎",
   "Perda prevista no pit (voltas do cabeçalho):": "预计进站损失（标题圈数）:",
-  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "无密码：开启共享后，同一网络中的任何设备都可以打开链接并查看叠加层。新安装时默认关闭；仅在需要使用时开启。"
+  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "无密码：开启共享后，同一网络中的任何设备都可以打开链接并查看叠加层。新安装时默认关闭；仅在需要使用时开启。",
+  "Nova atualização disponível: v{version} ({source})": "有新更新可用：v{version}（{source}）",
+  "Dispensar aviso desta atualização": "关闭此更新通知",
+  "Abrir página da atualização": "打开更新页面"
 }

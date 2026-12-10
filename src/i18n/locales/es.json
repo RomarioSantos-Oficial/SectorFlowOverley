@@ -936,5 +936,8 @@
   "energia": "energía",
   "pneus": "neumáticos",
   "Perda prevista no pit (voltas do cabeçalho):": "Pérdida prevista en boxes (vueltas del encabezado):",
-  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Sin contraseña: con el uso compartido activado, cualquier dispositivo de la misma red puede abrir los enlaces y ver los overlays. En una instalación nueva viene desactivado; actívelo solo cuando vaya a usarlo."
+  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Sin contraseña: con el uso compartido activado, cualquier dispositivo de la misma red puede abrir los enlaces y ver los overlays. En una instalación nueva viene desactivado; actívelo solo cuando vaya a usarlo.",
+  "Nova atualização disponível: v{version} ({source})": "Nueva actualización disponible: v{version} ({source})",
+  "Dispensar aviso desta atualização": "Descartar el aviso de esta actualización",
+  "Abrir página da atualização": "Abrir la página de la actualización"
 }

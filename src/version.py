@@ -14,3 +14,7 @@ RELEASES_API_URL = (
 RELEASES_PAGE_URL = (
     "https://github.com/RomarioSantos-Oficial/SectorFlowOverley/releases"
 )
+OVERTAKE_UPDATES_URL = (
+    "https://www.overtake.gg/downloads/"
+    "sector-flow-overley.89265/updates"
+)
