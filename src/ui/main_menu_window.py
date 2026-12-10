@@ -1174,21 +1174,21 @@ class MainMenuWindow(QMainWindow):
 
     @staticmethod
     def _style_editor(editor, theme) -> None:
-        """Aplica o tema a um editor sem apagar o estilo próprio dele.
+        """Aplica o tema escolhido a um editor, substituindo a base.
 
-        A stylesheet original do editor (regras específicas dele) é
-        guardada na primeira aplicação e mantida como base; as regras
-        geradas do tema vêm depois e vencem nos controles genéricos.
-        Reaplicar na troca de tema troca só o bloco do tema.
+        A folha do tema e completa e escopada em
+        ``QDialog#sectorflowEditor``; ela SUBSTITUI a stylesheet que o
+        editor montou da config do widget. Empilhar a folha do tema
+        depois da base nao funcionava: os seletores da base (com o id
+        do editor) sao mais especificos e venciam, entao um editor
+        cuja config nao tem cores/tema -- o de Compartilhamento de
+        rede -- ficava preto com amarelo (Alto contraste) mesmo com o
+        menu em Broadcast. Reaplicar na troca de tema troca o editor
+        aberto inteiro; botoes de cor semanticos mantem a stylesheet
+        propria do controle.
         """
         try:
-            base = getattr(editor, "_sectorflow_base_stylesheet", None)
-            if base is None:
-                base = editor.styleSheet() or ""
-                editor._sectorflow_base_stylesheet = base
-            themed = build_editor_stylesheet(theme)
-            editor.setStyleSheet(
-                f"{base}\n{themed}" if base.strip() else themed
-            )
+            editor.setObjectName("sectorflowEditor")
+            editor.setStyleSheet(build_editor_stylesheet(theme))
         except Exception:
             pass

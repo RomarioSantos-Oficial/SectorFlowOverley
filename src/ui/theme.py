@@ -532,32 +532,56 @@ def build_menu_stylesheet(theme: Mapping[str, Any] | None) -> str:
 
 
 def build_editor_stylesheet(theme: Mapping[str, Any] | None) -> str:
-    """QSS genérica dos editores (QDialog) gerada dos tokens do tema atual.
+    """QSS completa dos editores (QDialog) gerada dos tokens do tema.
 
     Aplicada pelo menu ao abrir cada editor e reaplicada aos editores
-    abertos na troca de tema. Controles com stylesheet própria (ex.: botão
-    de cor mostrando a cor escolhida) mantêm a sua, pois o estilo do
-    próprio widget tem precedência sobre o herdado do diálogo.
+    abertos na troca de tema, SUBSTITUINDO a stylesheet que o editor
+    montou da config do widget. Era esse o defeito do editor de
+    Compartilhamento de rede: a config do URL nao tem cores nem tema,
+    entao a folha base dele nascia no Alto contraste (preto/amarelo)
+    e, com seletores ``QDialog#sectorflowEditor ...`` (mais
+    especificos que os genericos da folha do tema), vencia a folha do
+    tema empilhada depois -- o editor ficava fora do tema escolhido
+    enquanto o menu estava em Broadcast. Por isso esta folha e
+    completa (mesmas regras da base, tokens do tema) e escopada no
+    mesmo ``#sectorflowEditor``: trocar de tema troca o editor
+    inteiro, com qualquer config antiga salva. Controles com
+    stylesheet propria (ex.: botao de cor mostrando a cor semantica
+    escolhida) mantem a sua, pois o estilo do proprio widget tem
+    precedencia sobre o herdado do dialogo.
     """
     t = _stylesheet_tokens(theme)
+    root = "QDialog#sectorflowEditor"
+    try:
+        radius = int(t["radius"])
+    except (TypeError, ValueError):
+        radius = 12
+    small_radius = max(4, radius - 4)
     return f"""
-        QDialog, QWidget {{ background: {t["background"]}; color: {t["text"]}; font-family: "{t["font_family"]}"; font-size: 14px; }}
-        QGroupBox {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; margin-top: 10px; padding-top: 10px; font-weight: 700; }}
-        QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; color: {t["accent"]}; }}
-        QLabel {{ color: {t["text"]}; }}
-        QPushButton {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: 8px; padding: 7px 12px; color: {t["text"]}; }}
-        QPushButton:hover {{ border: 2px solid {t["accent"]}; }}
-        QPushButton:disabled {{ background: {t["panel"]}; color: {t["muted"]}; border-color: {t["border"]}; }}
-        QPushButton:checked {{ background: {t["accent"]}; border-color: {t["accent"]}; color: {t["on_accent"]}; font-weight: 800; }}
-        QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: 8px; padding: 6px; color: {t["text"]}; selection-background-color: {t["accent"]}; selection-color: {t["on_accent"]}; }}
-        QComboBox QAbstractItemView {{ background: {t["panel"]}; color: {t["text"]}; selection-background-color: {t["accent"]}; selection-color: {t["on_accent"]}; }}
-        QTabWidget::pane {{ border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; background: {t["background"]}; }}
-        QTabBar::tab {{ background: {t["panel"]}; color: {t["muted"]}; border: 1px solid {t["border"]}; border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 700; }}
-        QTabBar::tab:selected {{ background: {t["accent"]}; color: {t["on_accent"]}; }}
-        QCheckBox, QRadioButton {{ color: {t["text"]}; spacing: 8px; }}
-        QSlider::groove:horizontal {{ background: {t["panel"]}; border: 1px solid {t["border"]}; height: 6px; border-radius: 3px; }}
-        QSlider::handle:horizontal {{ background: {t["accent"]}; border: 1px solid {t["accent"]}; width: 16px; margin: -6px 0; border-radius: 8px; }}
-        QScrollArea {{ border: none; background: transparent; }}
-        QScrollBar:vertical {{ background: {t["panel"]}; width: 12px; }}
-        QScrollBar::handle:vertical {{ background: {t["border"]}; border-radius: 6px; min-height: 24px; }}
+        {root} {{ background: {t["background"]}; color: {t["text"]}; font-family: "{t["font_family"]}"; font-size: 14px; }}
+        {root} QWidget {{ background: transparent; color: {t["text"]}; }}
+        {root} QLabel {{ color: {t["text"]}; }}
+        {root} QLabel#sectionTitle {{ color: {t["accent"]}; font-size: 12px; font-weight: 800; letter-spacing: 2px; padding-top: 8px; }}
+        {root} QLabel#mutedNote {{ color: {t["muted"]}; }}
+        {root} QGroupBox {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {radius}px; margin-top: 16px; padding: 12px; font-weight: 700; }}
+        {root} QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 4px; color: {t["accent"]}; }}
+        {root} QPushButton {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {small_radius}px; padding: 7px 12px; min-height: 18px; color: {t["text"]}; }}
+        {root} QPushButton:hover {{ border: 2px solid {t["accent"]}; }}
+        {root} QPushButton:disabled {{ background: {t["panel"]}; color: {t["muted"]}; border-color: {t["border"]}; }}
+        {root} QPushButton:checked {{ background: {t["accent"]}; border-color: {t["accent"]}; color: {t["on_accent"]}; font-weight: 800; }}
+        {root} QComboBox, {root} QSpinBox, {root} QDoubleSpinBox, {root} QLineEdit {{ background: {t["background"]}; border: 1px solid {t["border"]}; border-radius: {small_radius}px; padding: 6px 8px; min-height: 20px; color: {t["text"]}; selection-background-color: {t["accent"]}; selection-color: {t["on_accent"]}; }}
+        {root} QComboBox QAbstractItemView {{ background: {t["panel"]}; color: {t["text"]}; selection-background-color: {t["accent"]}; selection-color: {t["on_accent"]}; }}
+        {root} QCheckBox, {root} QRadioButton {{ color: {t["text"]}; spacing: 8px; min-height: 32px; }}
+        {root} QCheckBox::indicator {{ width: 42px; height: 22px; }}
+        {root} QCheckBox::indicator:unchecked {{ image: none; background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: 11px; }}
+        {root} QCheckBox::indicator:checked {{ image: none; background: {t["success"]}; border: 1px solid {t["success"]}; border-radius: 11px; }}
+        {root} QSlider::groove:horizontal {{ background: {t["panel"]}; border: 1px solid {t["border"]}; height: 6px; border-radius: 3px; }}
+        {root} QSlider::handle:horizontal {{ background: {t["accent"]}; border: 1px solid {t["accent"]}; width: 16px; margin: -6px 0; border-radius: 8px; }}
+        {root} QTabWidget::pane {{ border: 1px solid {t["border"]}; border-radius: {radius}px; background: {t["background"]}; }}
+        {root} QTabBar::tab {{ background: {t["panel"]}; color: {t["muted"]}; border: 1px solid {t["border"]}; border-bottom: none; border-radius: {small_radius}px {small_radius}px 0 0; padding: 8px 16px; font-weight: 700; }}
+        {root} QTabBar::tab:selected {{ background: {t["accent"]}; color: {t["on_accent"]}; }}
+        {root} QScrollArea {{ border: none; background: transparent; }}
+        {root} QScrollBar:vertical {{ background: {t["panel"]}; width: 12px; margin: 0; }}
+        {root} QScrollBar::handle:vertical {{ background: {t["muted"]}; border-radius: 6px; min-height: 32px; }}
+        {root} QScrollBar::add-line:vertical, {root} QScrollBar::sub-line:vertical {{ height: 0; }}
     """

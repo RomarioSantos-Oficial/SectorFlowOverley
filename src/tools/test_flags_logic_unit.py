@@ -75,7 +75,8 @@ class FlagsLogicUnitTests(unittest.TestCase):
     def test_moving_hazard_keeps_correct_distance_and_arrival_time(self) -> None:
         session = self._session(sector_flags=(1, 0, 0))
         session.drivers[1].driver_name = "Moving Hazard"
-        session.drivers[1].speed_kmh = 60.0
+        # Causador pela regra central: ritmo de perigo (< 28,8 km/h).
+        session.drivers[1].speed_kmh = 18.0
         session.drivers[1].lap_distance_m = 1300.0
         session.drivers[1].under_yellow = True
 
@@ -84,7 +85,7 @@ class FlagsLogicUnitTests(unittest.TestCase):
         self.assertTrue(alert.active)
         self.assertEqual(alert.driver, "HAZARD")
         self.assertEqual(alert.distance, 300.0)
-        self.assertAlmostEqual(alert.tempo_gap, 9.0)
+        self.assertAlmostEqual(alert.tempo_gap, 6.7)
 
     def test_stopped_player_uses_lmu_yel_fallback(self) -> None:
         session = self._session(sector_flags=(1, 0, 0))
@@ -114,8 +115,12 @@ class FlagsLogicUnitTests(unittest.TestCase):
         session.drivers[0].flag = 1
         alert = FlagsLogic({}).get_yellow_flag_car_info(session)
 
+        # Jogador sob amarela local, mas o carro a 60 km/h e so da
+        # zona (nao e causador pela regra central): o cartao avisa
+        # sem apontar nenhum carro no radar.
         self.assertTrue(alert.active)
-        self.assertEqual(alert.distance, 300.0)
+        self.assertEqual(alert.cars, [])
+        self.assertEqual(alert.driver, "BANDEIRA AMARELA")
 
     def test_paused_game_rejects_stale_yellow_data(self) -> None:
         session = self._session(
@@ -148,9 +153,13 @@ class FlagsLogicUnitTests(unittest.TestCase):
         session.drivers[0].flag = 6
         session.drivers[0].speed_kmh = 150.0
         session.drivers[0].position = 8
+        session.drivers[0].laps = 10
+        session.drivers[0].laps_behind_leader = 1
         session.drivers[1].position = 2
         session.drivers[1].speed_kmh = 250.0
         session.drivers[1].lap_distance_m = 1080.0
+        # Causador que acabou de passar dando volta: vantagem de volta.
+        session.drivers[1].laps = 11
 
         alert = FlagsLogic({}).get_blue_flag_car_info(session)
 
@@ -201,7 +210,9 @@ class FlagsLogicUnitTests(unittest.TestCase):
     def test_flagged_yellow_car_is_not_dropped_by_nearby_alert_window(self) -> None:
         session = self._session(sector_flags=(1, 0, 0))
         session.drivers[1].under_yellow = True
-        session.drivers[1].speed_kmh = 180.0
+        # Causador parado fora da antiga janela do radar: entra mesmo
+        # assim, como no standings.
+        session.drivers[1].speed_kmh = 5.0
         session.drivers[1].lap_distance_m = 1500.0
 
         alert = FlagsLogic({}).get_yellow_flag_car_info(session)
@@ -357,7 +368,7 @@ class FlagsLogicUnitTests(unittest.TestCase):
         self.assertTrue(alert.active)
         self.assertEqual([car.driver for car in alert.cars], ["HAZARD"])
 
-    def test_yellow_without_hazard_shows_nearest_marked_only(self) -> None:
+    def test_yellow_without_hazard_shows_nobody_in_radar(self) -> None:
         session = self._session(sector_flags=(1, 0, 0))
         player = session.drivers[0]
         player.flag = 1
@@ -373,9 +384,12 @@ class FlagsLogicUnitTests(unittest.TestCase):
 
         alert = FlagsLogic({}).get_yellow_flag_car_info(session)
 
+        # Sem causador identificado, nenhum carro da zona entra no
+        # radar (antes entrava o marcado mais proximo, que so estava
+        # na zona): o cartao avisa sem apontar ninguem.
         self.assertTrue(alert.active)
-        self.assertEqual(len(alert.cars), 1)
-        self.assertEqual(alert.cars[0].distance, 80.0)
+        self.assertEqual(alert.cars, [])
+        self.assertEqual(alert.driver, "BANDEIRA AMARELA")
 
     def test_no_flag_highlights_nobody(self) -> None:
         session = self._session()
@@ -416,6 +430,161 @@ class FlagsLogicUnitTests(unittest.TestCase):
         self.assertEqual(
             sorted(car.distance for car in alert.cars), [-180.0, -100.0]
         )
+
+
+class FlagsRadarRulesTests(unittest.TestCase):
+    """Regras da Joana para o radar do Flags, regra por regra."""
+
+    def _blue_session(self, cars):
+        session = FlagsLogicUnitTests._session()
+        player = session.drivers[0]
+        player.flag = 6
+        player.speed_kmh = 150.0
+        player.laps = 10
+        player.laps_behind_leader = 1
+        session.drivers = [player, *cars]
+        return session
+
+    @staticmethod
+    def _car(slot, **kw):
+        values = dict(
+            slot_id=slot, driver_name=f"Car {slot}",
+            vehicle_class="HYPER", position=slot, speed_kmh=280.0,
+            lap_distance_m=900.0, laps=11,
+        )
+        values.update(kw)
+        return DriverData(**values)
+
+    def test_blue_same_lap_cars_never_enter(self) -> None:
+        # Atras aproximando e a frente, mas da mesma volta (dados de
+        # volta presentes, sem vantagem): nao sao causadores da azul.
+        session = self._blue_session([
+            self._car(2, lap_distance_m=920.0, laps=10,
+                      laps_behind_leader=1),
+            self._car(3, lap_distance_m=1080.0, laps=10,
+                      laps_behind_leader=1),
+        ])
+        alert = FlagsLogic({}).get_blue_flag_car_info(session)
+        self.assertTrue(alert.active)
+        self.assertEqual(alert.cars, [])
+
+    def test_blue_old_config_window_is_clamped_and_text_safe(self) -> None:
+        # Config antiga: janela de 60 s nao pode mostrar carro a
+        # 28,8 s de chegada; texto no lugar de numero nao quebra.
+        session = self._blue_session([
+            self._car(2, speed_kmh=250.0, lap_distance_m=200.0),
+        ])
+        for config in (
+            {"blue_lookahead_seconds": 60},
+            {"blue_lookahead_seconds": "60"},
+            {"blue_lookahead_seconds": "abc"},
+            {"blue_lookahead_seconds": None},
+        ):
+            alert = FlagsLogic(config).get_blue_flag_car_info(session)
+            self.assertEqual(alert.cars, [], config)
+
+    def test_blue_transition_flag_off_and_car_leaves_window(self) -> None:
+        logic = FlagsLogic({})
+        session = self._blue_session([self._car(2)])
+        self.assertEqual(len(logic.update(session).blue.cars), 1)
+        # Carro sai da janela de tempo: some do radar.
+        session.drivers[1].lap_distance_m = 100.0
+        self.assertEqual(logic.update(session).blue.cars, [])
+        # Bandeira acabou: nenhum carro destacado.
+        session.drivers[1].lap_distance_m = 900.0
+        session.drivers[0].flag = 0
+        snapshot = logic.update(session)
+        self.assertFalse(snapshot.blue.active)
+        self.assertEqual(snapshot.blue.cars, [])
+
+    def test_yellow_zone_and_relative_slow_cars_never_enter(self) -> None:
+        session = FlagsLogicUnitTests._session(sector_flags=(1, 0, 0))
+        player = session.drivers[0]
+        player.flag = 1
+        player.speed_kmh = 200.0
+        zone = DriverData(
+            slot_id=2, driver_name="Zone Car", vehicle_class="LMGT3",
+            position=2, speed_kmh=60.0, lap_distance_m=1300.0,
+            under_yellow=True,
+        )
+        relative = DriverData(
+            slot_id=3, driver_name="Slow GT", vehicle_class="LMGT3",
+            position=3, speed_kmh=100.0, lap_distance_m=1250.0,
+        )
+        session.drivers = [player, zone, relative]
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertTrue(alert.active)
+        self.assertEqual(alert.cars, [])
+
+    def test_fcy_only_marked_practically_stopped(self) -> None:
+        session = FlagsLogicUnitTests._session(game_phase=6)
+        player = session.drivers[0]
+        stopped = DriverData(
+            slot_id=2, driver_name="Stopped Car", vehicle_class="LMGT3",
+            position=2, speed_kmh=0.0, lap_distance_m=1300.0,
+            under_yellow=True,
+        )
+        rolling = DriverData(
+            slot_id=3, driver_name="Rolling Car", vehicle_class="LMGT3",
+            position=3, speed_kmh=70.0, lap_distance_m=1250.0,
+            under_yellow=True,
+        )
+        unmarked = DriverData(
+            slot_id=4, driver_name="Unmarked Car", vehicle_class="LMGT3",
+            position=4, speed_kmh=0.0, lap_distance_m=1400.0,
+        )
+        session.drivers = [player, stopped, rolling, unmarked]
+        # Mesmo com "carro lento" em 80 km/h na config antiga, FCY
+        # nao aponta quem nao esta praticamente parado.
+        alert = FlagsLogic(
+            {"yellow_hazard_speed_kmh": 80}
+        ).get_yellow_flag_car_info(session)
+        self.assertTrue(alert.active)
+        self.assertEqual([c.slot_id for c in alert.cars], [2])
+
+    def test_yellow_transition_flag_off_removes_cars(self) -> None:
+        logic = FlagsLogic({})
+        session = FlagsLogicUnitTests._session(sector_flags=(1, 0, 0))
+        session.drivers[1].speed_kmh = 5.0
+        session.drivers[1].lap_distance_m = 1300.0
+        self.assertEqual(len(logic.update(session).yellow.cars), 1)
+        session.sector_flags = (0, 0, 0)
+        session.drivers[1].speed_kmh = 160.0
+        snapshot = logic.update(session)
+        self.assertFalse(snapshot.yellow.active)
+        self.assertEqual(snapshot.yellow.cars, [])
+
+    def test_blue_and_yellow_simultaneous_do_not_mix_causers(self) -> None:
+        session = self._blue_session([
+            self._car(2, lap_distance_m=900.0),
+            DriverData(
+                slot_id=3, driver_name="Stopped Car",
+                vehicle_class="LMGT3", position=3, speed_kmh=5.0,
+                lap_distance_m=1400.0, laps=10,
+            ),
+        ])
+        session.sector_flags = (0, 1, 0)
+        snapshot = FlagsLogic({}).update(session)
+        self.assertEqual(
+            [c.slot_id for c in snapshot.blue.cars], [2]
+        )
+        self.assertEqual(
+            [c.slot_id for c in snapshot.yellow.cars], [3]
+        )
+        self.assertTrue(snapshot.blue.cars[0].is_blue_context)
+        self.assertFalse(snapshot.yellow.cars[0].is_blue_context)
+
+    def test_old_config_text_booleans_and_numbers(self) -> None:
+        session = self._blue_session([self._car(2)])
+        logic = FlagsLogic({
+            "show_blue_flag": "false",
+            "show_yellow_flag": "false",
+            "blue_lookahead_seconds": "10",
+            "yellow_hazard_speed_kmh": "15",
+        })
+        snapshot = logic.update(session)
+        self.assertFalse(snapshot.blue.active)
+        self.assertFalse(snapshot.yellow.active)
 
 
 if __name__ == "__main__":

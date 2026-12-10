@@ -230,42 +230,6 @@ class FlagsEditor(QDialog):
                 " s",
             ),
             (
-                "yellow_lookahead_seconds",
-                "Janela amarela à frente:",
-                1.0,
-                10.0,
-                0.5,
-                10.0,
-                " s",
-            ),
-            (
-                "yellow_lookbehind_seconds",
-                "Janela amarela atrás:",
-                0.0,
-                10.0,
-                0.5,
-                2.0,
-                " s",
-            ),
-            (
-                "yellow_max_ahead_m",
-                "Máximo à frente:",
-                100.0,
-                1500.0,
-                50.0,
-                900.0,
-                " m",
-            ),
-            (
-                "yellow_max_behind_m",
-                "Máximo atrás:",
-                0.0,
-                300.0,
-                10.0,
-                300.0,
-                " m",
-            ),
-            (
                 "yellow_hazard_speed_kmh",
                 "Carro lento:",
                 1.0,
@@ -292,14 +256,11 @@ class FlagsEditor(QDialog):
             )
             spin.setSingleStep(step)
             spin.setSuffix(suffix)
-            spin.setValue(
-                float(
-                    self.config.get(
-                        key,
-                        default,
-                    )
-                )
-            )
+            try:
+                saved_value = float(self.config.get(key, default))
+            except (TypeError, ValueError):
+                saved_value = default
+            spin.setValue(saved_value)
             spin.valueChanged.connect(
                 lambda value, current=key:
                 self._set(
