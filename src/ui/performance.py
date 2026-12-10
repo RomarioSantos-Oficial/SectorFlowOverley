@@ -133,3 +133,23 @@ class Diagnostics:
             f"Telemetria {self.telemetry_hz(now):.0f} Hz · "
             f"{self.frames} quadros{slowest}"
         )
+
+
+def weather_should_update(
+    *,
+    enabled: bool,
+    visible: bool,
+    url_client_active: bool,
+    edit_mode: bool,
+) -> bool:
+    """Clima atualiza igual aos outros widgets, inclusive em edicao.
+
+    Antes o clima era o unico widget de sessao alimentado so quando
+    visivel na tela local: publicado no compartilhamento de rede mas
+    oculto/desligado localmente (tipico no modo editar), ele congelava
+    na pagina URL/OBS enquanto radar/bateria/flags/mapa -- alimentados
+    por estarem habilitados -- seguiam mudando. Agora vale o mesmo
+    criterio dos demais: habilitado, visivel, com cliente de rede
+    ativo ou em modo de edicao.
+    """
+    return bool(enabled or visible or url_client_active or edit_mode)

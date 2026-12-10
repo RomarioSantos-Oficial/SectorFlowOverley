@@ -47,7 +47,12 @@ from src.ui.config_io import (
     read_json_object,
     restored_widget_config,
 )
-from src.ui.performance import Diagnostics, UpdateGate, effective_interval
+from src.ui.performance import (
+    Diagnostics,
+    UpdateGate,
+    effective_interval,
+    weather_should_update,
+)
 from src.widget.base.config_defaults import config_bool
 
 
@@ -984,11 +989,29 @@ class OverlayManager(QObject):
             flags.update_from_session(session)
 
         weather = self.widgets.get("weather")
+        weather_config = self.config_data.get("widgets", {}).get(
+            "weather", {}
+        )
+        url_controller = self.widgets.get("url")
         if (
             weather is not None
-            and weather.isVisible()
+            and weather_should_update(
+                enabled=config_bool(
+                    weather_config.get("enabled", False), False
+                ),
+                visible=weather.isVisible(),
+                url_client_active=(
+                    isinstance(url_controller, UrlServerWidget)
+                    and "weather" in url_controller.sources
+                    and url_controller.is_client_active("weather")
+                ),
+                edit_mode=self.edit_mode,
+            )
             and due("weather", now)
         ):
+            # Igual a radar/bateria/flags/mapa: nao depende de estar
+            # visivel na tela local, senao congela no compartilhamento
+            # de rede durante o modo editar.
             weather.update_from_session(session)
 
 

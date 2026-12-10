@@ -135,6 +135,13 @@ class UrlServerWidget(QWidget):
             image = QImage(widget.size(), QImage.Format.Format_ARGB32_Premultiplied)
             image.fill(QColor(0, 0, 0, 0))
             if self.output_active:
+                # Fonte oculta (so rede) nao ativa o layout sozinha:
+                # widgets de rotulos (clima) pintariam textos/geometria
+                # velhos. Ativar antes de fotografar mantem o frame
+                # igual ao widget local, inclusive no modo editar.
+                layout = widget.layout()
+                if layout is not None:
+                    layout.activate()
                 painter = QPainter(image)
                 widget.render(painter, QPoint()); painter.end()
             data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG")

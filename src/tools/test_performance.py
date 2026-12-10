@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import unittest
 
-from src.ui.performance import Diagnostics, effective_interval, normalize_fps
+from src.ui.performance import (
+    Diagnostics,
+    effective_interval,
+    normalize_fps,
+    weather_should_update,
+)
 
 
 class PerformanceTests(unittest.TestCase):
@@ -38,3 +43,39 @@ class PerformanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class WeatherUpdatePolicyTests(unittest.TestCase):
+    def test_weather_updates_in_edit_mode_and_url_sharing(self) -> None:
+        # Publicado na rede, oculto localmente, em modo editar: atualiza.
+        self.assertTrue(
+            weather_should_update(
+                enabled=False,
+                visible=False,
+                url_client_active=True,
+                edit_mode=True,
+            )
+        )
+        self.assertTrue(
+            weather_should_update(
+                enabled=False,
+                visible=False,
+                url_client_active=False,
+                edit_mode=True,
+            )
+        )
+        self.assertTrue(
+            weather_should_update(
+                enabled=True,
+                visible=False,
+                url_client_active=False,
+                edit_mode=False,
+            )
+        )
+        self.assertFalse(
+            weather_should_update(
+                enabled=False,
+                visible=False,
+                url_client_active=False,
+                edit_mode=False,
+            )
+        )
