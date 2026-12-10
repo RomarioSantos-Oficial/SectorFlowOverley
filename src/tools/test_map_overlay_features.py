@@ -316,12 +316,12 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             "class_leader_marker_image": "",
             "same_class_leader_marker": True,
             "class_leader_marker_texts": {
-                "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "", "GTE": "",
-                "IC": "", "P2E": ""
+                "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "",
+                "LMGT4": "", "GTE": "", "IC": "", "P2E": ""
             },
             "class_leader_marker_images": {
-                "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "", "GTE": "",
-                "IC": "", "P2E": ""
+                "HYPERCAR": "", "LMP2": "", "LMP3": "", "LMGT3": "",
+                "LMGT4": "", "GTE": "", "IC": "", "P2E": ""
             },
             "vehicle_outline_player_width": 3.0,
             "use_track_distance_positions": True,

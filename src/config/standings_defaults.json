@@ -145,6 +145,7 @@
   "show_delta": false,
   "delta_sample_laps": 5,
   "delta_background_opacity": 0.85,
+  "planned_pit_loss_seconds": 0.0,
   "show_track_limits_column": true,
   "detach_penalty_column": true,
   "penalty_column_gap": 0.0,

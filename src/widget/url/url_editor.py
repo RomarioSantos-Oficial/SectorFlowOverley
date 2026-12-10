@@ -249,6 +249,18 @@ class UrlEditor(QDialog):
         self._tokens = apply_editor_style(self, self.config)
         self._refresh_links()
 
+    def _set_status_object_name(self, name: str) -> None:
+        # Verde/vermelho semantico do status vem da folha
+        # compartilhada do editor (QLabel#statusOn/statusOff em
+        # widget/base/style.py), nao de stylesheet fixo aqui: assim
+        # o editor segue o tema como os demais.
+        if self.status_label is None:
+            return
+        self.status_label.setObjectName(name)
+        style = self.status_label.style()
+        style.unpolish(self.status_label)
+        style.polish(self.status_label)
+
     def _set(self, key: str, value: Any) -> None:
         self.config[key] = value
         self.config_changed.emit(deepcopy(self.config))
@@ -287,19 +299,13 @@ class UrlEditor(QDialog):
                     "● SERVIDOR LIGADO — o link abaixo já abre no "
                     "celular e no OBS."
                 )
-                self.status_label.setStyleSheet(
-                    "font-weight:700; padding:8px; border-radius:6px; "
-                    "background:#14532d; color:#ffffff;"
-                )
+                self._set_status_object_name("statusOn")
             else:
                 self.status_label.setText(
                     "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir "
                     "no celular nem no OBS até ativar o compartilhamento."
                 )
-                self.status_label.setStyleSheet(
-                    "font-weight:700; padding:8px; border-radius:6px; "
-                    "background:#7f1d1d; color:#ffffff;"
-                )
+                self._set_status_object_name("statusOff")
         if self.toggle_button is not None:
             self.toggle_button.setText(
                 "Desativar compartilhamento" if enabled

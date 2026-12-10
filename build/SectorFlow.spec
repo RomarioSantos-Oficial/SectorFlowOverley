@@ -35,7 +35,15 @@ a = Analysis(
         ),
     ],
     hiddenimports=[
-        # PySide6 essencial
+        # PySide6: somente os modulos realmente importados pelo codigo
+        # (QtCore/QtGui/QtWidgets/QtNetwork -- conferido por grep em
+        # src/ e run.py) mais Svg/PrintSupport/OpenGL, pequenos e
+        # ligados a plugins do QtWidgets (icone SVG, dialogo de
+        # impressao, paint engine OpenGL). WebEngine/Qml/Quick/
+        # Multimedia e companhia tinham ZERO imports e so entravam
+        # por esta lista: eram ~205 MB (Qt6WebEngineCore.dll) no
+        # pacote. Ver excludes abaixo e build/README_BUILD.md
+        # ("Pacote enxuto") para reverter se algo faltar.
         'PySide6.QtCore',
         'PySide6.QtGui',
         'PySide6.QtWidgets',
@@ -44,15 +52,6 @@ a = Analysis(
         'PySide6.QtPrintSupport',
         'PySide6.QtOpenGL',
         'PySide6.QtOpenGLWidgets',
-        'PySide6.QtDBus',
-        'PySide6.QtQml',
-        'PySide6.QtQuick',
-        'PySide6.QtQuickWidgets',
-        'PySide6.QtWebEngineCore',
-        'PySide6.QtWebEngineWidgets',
-        'PySide6.QtWebChannel',
-        'PySide6.QtMultimedia',
-        'PySide6.QtMultimediaWidgets',
         'zeroconf',
         # Módulos internos do projeto
         'src',
@@ -123,10 +122,97 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        # Modulos Qt sem nenhum import no projeto (conferido por grep
+        # em src/ e run.py: so QtCore, QtGui, QtWidgets e QtNetwork
+        # sao importados). Excluir aqui impede o PyInstaller de
+        # arrastar as DLLs/recursos deles para o pacote -- o
+        # QtWebEngine sozinho passava de 200 MB. Se um dia algum
+        # recurso precisar de um destes, remova a linha dele daqui
+        # (e, se o import for dinamico, volte com ele em
+        # hiddenimports). Ver build/README_BUILD.md.
+        'PySide6.QtWebEngineCore',
+        'PySide6.QtWebEngineWidgets',
+        'PySide6.QtWebEngineQuick',
+        'PySide6.QtWebChannel',
+        'PySide6.QtWebSockets',
+        'PySide6.QtQml',
+        'PySide6.QtQuick',
+        'PySide6.QtQuickWidgets',
+        'PySide6.QtQuickControls2',
+        'PySide6.QtMultimedia',
+        'PySide6.QtMultimediaWidgets',
+        'PySide6.QtSpatialAudio',
+        'PySide6.QtPdf',
+        'PySide6.QtPdfWidgets',
+        'PySide6.QtPositioning',
+        'PySide6.QtLocation',
+        'PySide6.QtBluetooth',
+        'PySide6.QtNfc',
+        'PySide6.QtSensors',
+        'PySide6.QtSerialPort',
+        'PySide6.QtSql',
+        'PySide6.QtTest',
+        'PySide6.QtDesigner',
+        'PySide6.QtHelp',
+        'PySide6.QtCharts',
+        'PySide6.QtDataVisualization',
+        'PySide6.QtGraphs',
+        'PySide6.QtTextToSpeech',
+        'PySide6.QtRemoteObjects',
+        'PySide6.QtScxml',
+        'PySide6.QtStateMachine',
+        'PySide6.QtHttpServer',
+        'PySide6.QtVirtualKeyboard',
+        'PySide6.QtDBus',
+        'PySide6.Qt3DCore',
+        'PySide6.Qt3DRender',
+        'PySide6.Qt3DInput',
+        'PySide6.Qt3DLogic',
+        'PySide6.Qt3DAnimation',
+        'PySide6.Qt3DExtras',
+    ],
     noarchive=False,
     optimize=0,
 )
+
+# Rede de seguranca do enxugamento: mesmo com os excludes acima, os
+# hooks do PySide6 podem coletar DLLs/recursos dos modulos excluidos
+# (ex.: QtWebEngineProcess.exe, icudtl.dat, *.pak, locales do
+# WebEngine, ffmpeg do Multimedia). Remove qualquer binario/dado
+# cujo nome de destino case com um modulo excluido. Plugins que o
+# programa usa (platforms, imageformats, styles, tls,
+# networkinformation, iconengines) nao casam com nenhum padrao e
+# ficam intactos.
+_EXCLUDED_QT_BINARY_MARKERS = (
+    'qt6webengine', 'qtwebengineprocess', 'qt6webchannel',
+    'qt6websockets', 'qt6qml', 'qt6quick', 'qt6multimedia',
+    'qt6spatialaudio', 'qt6pdf', 'qt6positioning', 'qt6location',
+    'qt6bluetooth', 'qt6nfc', 'qt6sensors', 'qt6serialport',
+    'qt6sql', 'qt6test', 'qt6designer', 'qt6help', 'qt6charts',
+    'qt6datavisualization', 'qt6graphs', 'qt6texttospeech',
+    'qt6remoteobjects', 'qt6scxml', 'qt6statemachine',
+    'qt6httpserver', 'qt6virtualkeyboard', 'qt63d',
+    'qtwebengine', 'icudtl.dat',
+    # ffmpeg embarcado do QtMultimedia:
+    'avcodec', 'avformat', 'avutil', 'swresample', 'swscale',
+    'mediaplugin',
+)
+
+
+def _is_excluded_qt_file(dest_name):
+    normalized = dest_name.replace('\\', '/').lower()
+    if any(marker in normalized for marker in _EXCLUDED_QT_BINARY_MARKERS):
+        return True
+    # Recursos do Chromium/WebEngine (*.pak) nao sao usados por
+    # nenhum outro modulo do Qt empacotado aqui.
+    return normalized.endswith('.pak')
+
+
+a.binaries = [entry for entry in a.binaries
+              if not _is_excluded_qt_file(entry[0])]
+a.datas = [entry for entry in a.datas
+           if not _is_excluded_qt_file(entry[0])]
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 

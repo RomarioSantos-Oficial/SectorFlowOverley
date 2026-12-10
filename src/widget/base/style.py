@@ -711,6 +711,10 @@ def editor_stylesheet(tokens: WidgetTokens) -> str:
     {root} QLabel#sectionTitle {{ color: {tokens.accent}; font-size: 12px;
         font-weight: 800; letter-spacing: 2px; padding-top: {int(SPACING_SM)}px; }}
     {root} QLabel#mutedNote {{ color: {tokens.muted}; }}
+    {root} QLabel#statusOn {{ font-weight: 700; padding: 8px;
+        border-radius: 6px; background: #14532d; color: #ffffff; }}
+    {root} QLabel#statusOff {{ font-weight: 700; padding: 8px;
+        border-radius: 6px; background: #7f1d1d; color: #ffffff; }}
     {root} QGroupBox {{ background: {tokens.panel};
         border: 1px solid {tokens.border}; border-radius: {radius}px;
         margin-top: {int(SPACING_LG)}px; padding: {int(SPACING_MD)}px;
