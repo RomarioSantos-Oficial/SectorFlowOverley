@@ -107,6 +107,36 @@ class CategoryLineLegendTests(unittest.TestCase):
         )
 
 
+class BadgeColumnAutoDisableTests(unittest.TestCase):
+    def test_session_without_badges_disables_column(self) -> None:
+        self.assertFalse(_layout.badge_column_enabled(True, []))
+        self.assertFalse(
+            _layout.badge_column_enabled(True, ["", " ", None, "none", "-"])
+        )
+
+    def test_session_with_badges_enables_column(self) -> None:
+        self.assertTrue(
+            _layout.badge_column_enabled(True, ["", "Staff"])
+        )
+        self.assertTrue(
+            _layout.badge_column_enabled(True, ["Content Creator"])
+        )
+
+    def test_editor_off_wins_even_with_badges(self) -> None:
+        self.assertFalse(
+            _layout.badge_column_enabled(False, ["Staff", "Creator"])
+        )
+
+    def test_both_widgets_share_the_rule(self) -> None:
+        widget = _source("src/widget/standings/standings_widget.py")
+        self.assertIn("badge_column_enabled(", widget)
+        self.assertIn("row.badge", widget)
+        # Relative herda _enabled_columns do Standings.
+        relative = _source("src/widget/relative/relative_widget.py")
+        self.assertIn("enabled = super()._enabled_columns()", relative)
+        self.assertNotIn('"badge":', relative)
+
+
 class RemovedStsAndSourceTests(unittest.TestCase):
     def test_sts_column_and_legend_removed(self) -> None:
         widget = _source("src/widget/standings/standings_widget.py")

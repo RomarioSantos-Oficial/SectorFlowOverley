@@ -38,6 +38,7 @@ from .lmu_online_client import LMUOnlineIdentityClient
 from .standings_layout import (
     COLUMN_LEGEND_LABELS,
     allocate_column_widths,
+    badge_column_enabled,
     category_info_right,
     column_alignment,
     legend_column_keys,
@@ -2391,7 +2392,21 @@ class StandingsWidget(QWidget):
         return {
             "change": self._bool("show_position_change", True),
             "flag": self._bool("show_country_flag", True),
-            "badge": self._bool("show_badge", True),
+            # Badge: editor manda, mas sessao sem acesso as badges
+            # (todas vazias) desativa a coluna sozinha nos dois
+            # widgets; volta quando alguma badge aparecer. O
+            # _rebuild reajusta a largura quando as colunas mudam,
+            # entao as outras larguras e a legenda acompanham.
+            "badge": badge_column_enabled(
+                self._bool("show_badge", True),
+                [
+                    row.badge
+                    for category in getattr(
+                        getattr(self, "view", None), "categories", []
+                    )
+                    for row in category.rows
+                ],
+            ),
             "brand": self._bool("show_brand_logo", True),
             "number": self._bool("show_car_number", True),
             "laps": self._bool("show_laps", True),

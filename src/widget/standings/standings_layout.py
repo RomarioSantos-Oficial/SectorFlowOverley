@@ -113,6 +113,28 @@ def legend_column_keys(
     return tuple(key for key in visible if key in allowed)
 
 
+_EMPTY_BADGE_VALUES = frozenset({"", "none", "null", "undefined", "-"})
+
+
+def badge_column_enabled(
+    editor_enabled: bool, badge_values: Sequence[object]
+) -> bool:
+    """Coluna de badge so existe com badge de verdade na sessao.
+
+    As badges vem do REST local/identidade online para ``row.badge``;
+    sessao sem acesso a esse dado deixa todas vazias. Nesse caso a
+    coluna desativa sozinha (sem coluna vazia ocupando largura) e
+    volta quando alguma badge aparecer. Editor desligado vence
+    sempre, mesmo com badges na sessao.
+    """
+    if not editor_enabled:
+        return False
+    return any(
+        str(value or "").strip().casefold() not in _EMPTY_BADGE_VALUES
+        for value in badge_values
+    )
+
+
 def category_info_right(
     cells: Sequence[tuple[str, float, float]],
     legend_keys: Sequence[str],
