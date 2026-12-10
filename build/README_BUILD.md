@@ -41,19 +41,42 @@ Distribua `app\SectorFlow_Setup_1.2.1.exe`. Em atualizações, o instalador subs
 
 ---
 
-## Assinatura de Código (Opcional)
+## Assinatura de Código (preparada, aguardando certificado)
 
-Para evitar avisos do Windows SmartScreen, assine o executável com um certificado Authenticode:
+Hoje ainda não há certificado, então o build padrão sai sem assinatura
+e o Windows pode exibir o aviso do SmartScreen. O caminho já está
+pronto e testável assim que o certificado existir — nenhum código do
+programa muda:
+
+- `build/sign.ps1` assina com `signtool` (Windows SDK), SHA-256 +
+  carimbo de tempo RFC 3161, e verifica a assinatura no final.
+- `build/build_all.ps1` assina `dist\SectorFlow\SectorFlow.exe`
+  **antes** da cópia portátil/ZIP/instalador (o Inno empacota o
+  `dist`) e assina o instalador `app\SectorFlow_Setup_*.exe` no fim.
+- A senha do PFX vem só da variável de ambiente
+  `SECTORFLOW_CERT_PASSWORD`, nunca da linha de comando.
+
+Com certificado PFX:
 
 ```powershell
-.\sign.ps1 -pfxPath "C:\caminho\meu_cert.pfx" -pfxPassword "SENHA"
+$env:SECTORFLOW_CERT_PASSWORD = "..."
+.\build\build_all.ps1 -SignWithCert "C:\caminho\meu_cert.pfx"
 ```
 
-Ou com o script completo:
+Com certificado no repositório do Windows (token EV etc.):
 
 ```powershell
-.\build_all.ps1 -SignWithCert "C:\caminho\meu_cert.pfx" -CertPassword "SENHA"
+.\build\build_all.ps1 -CertThumbprint <thumbprint>
 ```
+
+Assinar um arquivo avulso: `.\build\sign.ps1 -Files <exe> -PfxPath <pfx>`
+(ou `-CertThumbprint <thumbprint>`; `-MachineStore` se o certificado
+estiver no repositório da máquina).
+
+**UPX desligado de propósito** (`build/SectorFlow.spec`): executável
+comprimido com UPX é gatilho clássico de falso-positivo de
+antivírus/SmartScreen e atrapalha a assinatura. O pacote fica maior,
+mas a reputação do binário vale mais que os MB economizados.
 
 ---
 

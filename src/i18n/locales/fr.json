@@ -935,5 +935,6 @@
   "combustível": "carburant",
   "energia": "énergie",
   "pneus": "pneus",
-  "Perda prevista no pit (voltas do cabeçalho):": "Perte prévue au stand (tours de l'en-tête) :"
+  "Perda prevista no pit (voltas do cabeçalho):": "Perte prévue au stand (tours de l'en-tête) :",
+  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Sans mot de passe : lorsque le partage est activé, tout appareil du même réseau peut ouvrir les liens et voir les overlays. Sur une nouvelle installation, il est désactivé par défaut ; ne l'activez que lorsque vous allez l'utiliser."
 }

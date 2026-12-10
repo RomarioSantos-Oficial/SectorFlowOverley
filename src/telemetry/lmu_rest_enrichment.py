@@ -48,12 +48,30 @@ _SECTOR_CODES = {
     "SECTOR3": 3,
 }
 
+# Protecao por idade (carimbo do payload REST): standings/session_info
+# sao consultados a cada 1 s e aceitos por ate 2,5 s para metadados,
+# mas os campos VIVOS (posicao na pista, bandeira, under_yellow, gaps,
+# setor) que mapa/flags/relative/radar leem nao podem vir de um payload
+# velho sobrescrevendo a memoria compartilhada atual (~50 ms) -- era o
+# carro "voltando" no mapa e a bandeira atrasada. E a mesma ideia da
+# copia coerente ``live_scoring`` que o standings ja usa, aplicada na
+# origem: payload com mais de 1,25 s (um ciclo de consulta perdido)
+# so enriquece metadado lento; campo vivo fica com a memoria.
+LIVE_REST_MAX_AGE_S = 1.25
+
+
+def _live_fresh(snapshot: LMURestSnapshot, name: str, now: float) -> bool:
+    age = snapshot.age_s(name, now=now)
+    return age is not None and age <= LIVE_REST_MAX_AGE_S
+
 
 def apply_rest_snapshot(
     session: SessionData,
     snapshot: LMURestSnapshot,
+    *,
+    now: float | None = None,
 ) -> SessionData:
-    now = time.monotonic()
+    now = time.monotonic() if now is None else now
     session.local_api_available = snapshot.available
     session.local_api_error = snapshot.last_error
     if snapshot.last_success_at > 0.0:
@@ -67,6 +85,7 @@ def apply_rest_snapshot(
     _apply_session_info(
         session,
         snapshot.value("session_info", max_age_s=2.5, now=now),
+        live_fresh=_live_fresh(snapshot, "session_info", now),
     )
     _apply_session_settings(
         session,
@@ -75,6 +94,7 @@ def apply_rest_snapshot(
     _apply_standings(
         session,
         snapshot.value("standings", max_age_s=2.5, now=now),
+        live_fresh=_live_fresh(snapshot, "standings", now),
     )
     _apply_player_condition(
         session,
@@ -182,7 +202,9 @@ def _apply_navigation(session: SessionData, payload: Any) -> None:
     )
 
 
-def _apply_session_info(session: SessionData, payload: Any) -> None:
+def _apply_session_info(
+    session: SessionData, payload: Any, *, live_fresh: bool = True
+) -> None:
     if not isinstance(payload, dict):
         return
     session.session_name = str(payload.get("session", "") or "")
@@ -288,7 +310,7 @@ def _apply_session_info(session: SessionData, payload: Any) -> None:
         session.wind_speed_kmh = max(0.0, velocity * 3.6)
 
     raw_sector_flags = payload.get("sectorFlag")
-    if isinstance(raw_sector_flags, list):
+    if live_fresh and isinstance(raw_sector_flags, list):
         converted = [
             _FLAG_CODES.get(str(value or "").upper(), -1)
             for value in raw_sector_flags[:3]
@@ -305,7 +327,9 @@ def _apply_session_info(session: SessionData, payload: Any) -> None:
             )  # type: ignore[assignment]
 
 
-def _apply_standings(session: SessionData, payload: Any) -> None:
+def _apply_standings(
+    session: SessionData, payload: Any, *, live_fresh: bool = True
+) -> None:
     if not isinstance(payload, list):
         return
     by_slot = {driver.slot_id: driver for driver in session.drivers}
@@ -323,7 +347,7 @@ def _apply_standings(session: SessionData, payload: Any) -> None:
         driver = by_slot.get(slot_id) or by_name.get(_identity(name))
         if driver is None:
             continue
-        _merge_driver(driver, record)
+        _merge_driver(driver, record, live_fresh=live_fresh)
         if bool(record.get("player", False)) or driver.is_player:
             player_rest = record
     if session.player is not None and player_rest is not None:
@@ -335,7 +359,9 @@ def _apply_standings(session: SessionData, payload: Any) -> None:
             session.player.fuel_fraction = fuel_fraction
 
 
-def _merge_driver(driver: DriverData, record: dict[str, Any]) -> None:
+def _merge_driver(
+    driver: DriverData, record: dict[str, Any], *, live_fresh: bool = True
+) -> None:
     steam_id = _integer(record.get("steamID"), 0)
     if steam_id > 0:
         driver.steam_id = str(steam_id)
@@ -361,48 +387,50 @@ def _merge_driver(driver: DriverData, record: dict[str, Any]) -> None:
         driver.vehicle_class or record.get("carClass", "") or ""
     )
     driver.pit_group = str(record.get("pitGroup", driver.pit_group) or "")
-    driver.position = _positive_integer(
-        record.get("position"),
-        driver.position,
-    )
-    driver.laps = _positive_or_zero_integer(
-        record.get("lapsCompleted"),
-        driver.laps,
-    )
-    sector_name = str(record.get("sector", "") or "").upper()
-    if sector_name in _SECTOR_CODES:
-        driver.current_sector = _SECTOR_CODES[sector_name]
-    api_lap_distance = _number(record.get("lapDistance"))
-    if api_lap_distance is not None and api_lap_distance >= 0.0:
-        driver.lap_distance_m = api_lap_distance
-        driver.api_spatial_position = True
-    api_path_lateral = _number(
-        _first_present(record, "pathLateral", "pathLateralMeters", "lateralPosition")
-    )
-    if api_path_lateral is not None:
-        driver.path_lateral_m = api_path_lateral
-        driver.api_lateral_position = True
-    api_track_edge = _number(_first_present(record, "trackEdge", "trackEdgeMeters"))
-    if api_track_edge is not None:
-        driver.track_edge_m = api_track_edge
-    driver.time_into_lap_s = _finite(
-        record.get("timeIntoLap"),
-        driver.time_into_lap_s,
-    )
-    driver.lap_start_event_time_s = _positive_or_zero(
-        record.get("lapStartET"),
-        driver.lap_start_event_time_s,
-    )
-    car_velocity = record.get("carVelocity")
-    if isinstance(car_velocity, dict):
-        velocity_ms = _number(car_velocity.get("velocity"))
-        if velocity_ms is None:
-            velocity_ms = math.sqrt(
-                (_number(car_velocity.get("x")) or 0.0) ** 2
-                + (_number(car_velocity.get("y")) or 0.0) ** 2
-                + (_number(car_velocity.get("z")) or 0.0) ** 2
-            )
-        driver.speed_kmh = max(0.0, velocity_ms * 3.6)
+    # Posicao/setor/distancia/velocidade vivos (mapa/radar): idem.
+    if live_fresh:
+        driver.position = _positive_integer(
+            record.get("position"),
+            driver.position,
+        )
+        driver.laps = _positive_or_zero_integer(
+            record.get("lapsCompleted"),
+            driver.laps,
+        )
+        sector_name = str(record.get("sector", "") or "").upper()
+        if sector_name in _SECTOR_CODES:
+            driver.current_sector = _SECTOR_CODES[sector_name]
+        api_lap_distance = _number(record.get("lapDistance"))
+        if api_lap_distance is not None and api_lap_distance >= 0.0:
+            driver.lap_distance_m = api_lap_distance
+            driver.api_spatial_position = True
+        api_path_lateral = _number(
+            _first_present(record, "pathLateral", "pathLateralMeters", "lateralPosition")
+        )
+        if api_path_lateral is not None:
+            driver.path_lateral_m = api_path_lateral
+            driver.api_lateral_position = True
+        api_track_edge = _number(_first_present(record, "trackEdge", "trackEdgeMeters"))
+        if api_track_edge is not None:
+            driver.track_edge_m = api_track_edge
+        driver.time_into_lap_s = _finite(
+            record.get("timeIntoLap"),
+            driver.time_into_lap_s,
+        )
+        driver.lap_start_event_time_s = _positive_or_zero(
+            record.get("lapStartET"),
+            driver.lap_start_event_time_s,
+        )
+        car_velocity = record.get("carVelocity")
+        if isinstance(car_velocity, dict):
+            velocity_ms = _number(car_velocity.get("velocity"))
+            if velocity_ms is None:
+                velocity_ms = math.sqrt(
+                    (_number(car_velocity.get("x")) or 0.0) ** 2
+                    + (_number(car_velocity.get("y")) or 0.0) ** 2
+                    + (_number(car_velocity.get("z")) or 0.0) ** 2
+                )
+            driver.speed_kmh = max(0.0, velocity_ms * 3.6)
     driver.best_lap_s = _positive(
         record.get("bestLapTime"),
         driver.best_lap_s,
@@ -415,34 +443,36 @@ def _merge_driver(driver: DriverData, record: dict[str, Any]) -> None:
         record.get("lastLapTime"),
         driver.last_lap_s,
     )
-    driver.gap_leader_s = _positive_or_zero(
-        record.get("timeBehindLeader"),
-        driver.gap_leader_s,
-    )
-    driver.gap_ahead_s = _positive_or_zero(
-        record.get("timeBehindNext"),
-        driver.gap_ahead_s,
-    )
-    driver.laps_behind_leader = _integer(
-        record.get("lapsBehindLeader"),
-        driver.laps_behind_leader,
-    )
-    driver.laps_behind_ahead = _integer(
-        record.get("lapsBehindNext"),
-        driver.laps_behind_ahead,
-    )
-    count_lap_flag = str(record.get("countLapFlag", "") or "").upper()
-    if count_lap_flag:
-        driver.count_lap_flag_name = count_lap_flag
-        driver.current_lap_invalidated = (
-            count_lap_flag != "COUNT_LAP_AND_TIME"
+    # Gaps e estado vivo (relative/flags/radar): idem.
+    if live_fresh:
+        driver.gap_leader_s = _positive_or_zero(
+            record.get("timeBehindLeader"),
+            driver.gap_leader_s,
         )
-    driver.drs_active = bool(record.get("drsActive", driver.drs_active))
-    driver.headlights = bool(record.get("headlights", driver.headlights))
-    driver.pitting = bool(record.get("pitting", driver.pitting))
-    driver.in_garage = bool(record.get("inGarageStall", driver.in_garage))
-    driver.under_yellow = bool(record.get("underYellow", driver.under_yellow))
-    driver.server_scored = bool(record.get("serverScored", driver.server_scored))
+        driver.gap_ahead_s = _positive_or_zero(
+            record.get("timeBehindNext"),
+            driver.gap_ahead_s,
+        )
+        driver.laps_behind_leader = _integer(
+            record.get("lapsBehindLeader"),
+            driver.laps_behind_leader,
+        )
+        driver.laps_behind_ahead = _integer(
+            record.get("lapsBehindNext"),
+            driver.laps_behind_ahead,
+        )
+        count_lap_flag = str(record.get("countLapFlag", "") or "").upper()
+        if count_lap_flag:
+            driver.count_lap_flag_name = count_lap_flag
+            driver.current_lap_invalidated = (
+                count_lap_flag != "COUNT_LAP_AND_TIME"
+            )
+        driver.drs_active = bool(record.get("drsActive", driver.drs_active))
+        driver.headlights = bool(record.get("headlights", driver.headlights))
+        driver.pitting = bool(record.get("pitting", driver.pitting))
+        driver.in_garage = bool(record.get("inGarageStall", driver.in_garage))
+        driver.under_yellow = bool(record.get("underYellow", driver.under_yellow))
+        driver.server_scored = bool(record.get("serverScored", driver.server_scored))
     driver.pitstops = _integer(record.get("pitstops"), driver.pitstops)
     driver.qualification_position = _integer(
         record.get("qualification"),
@@ -507,18 +537,20 @@ def _merge_driver(driver: DriverData, record: dict[str, Any]) -> None:
         driver.damage_is_estimated = False
     driver.fuel_fraction = _fraction(record.get("fuelFraction"))
     driver.virtual_energy_fraction = _fraction(record.get("veFraction"))
-    driver.finish_status_name = str(record.get("finishStatus", "") or "")
-    if driver.finish_status_name:
-        driver.finish_status = _FINISH_CODES.get(
-            driver.finish_status_name.upper(),
-            driver.finish_status,
-        )
-    flag_name = str(record.get("flag", "") or "").upper()
-    if flag_name in _FLAG_CODES:
-        driver.flag = _FLAG_CODES[flag_name]
-    pit_state = str(record.get("pitState", "") or "")
-    if pit_state:
-        driver.pit_state_name = pit_state
+    # Bandeira/finish/pit state vivos: payload velho nao sobrescreve a memoria.
+    if live_fresh:
+        driver.finish_status_name = str(record.get("finishStatus", "") or "")
+        if driver.finish_status_name:
+            driver.finish_status = _FINISH_CODES.get(
+                driver.finish_status_name.upper(),
+                driver.finish_status,
+            )
+        flag_name = str(record.get("flag", "") or "").upper()
+        if flag_name in _FLAG_CODES:
+            driver.flag = _FLAG_CODES[flag_name]
+        pit_state = str(record.get("pitState", "") or "")
+        if pit_state:
+            driver.pit_state_name = pit_state
     attack = record.get("attackMode")
     if isinstance(attack, dict):
         driver.attack_mode_remaining_count = _integer(

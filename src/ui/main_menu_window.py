@@ -737,6 +737,15 @@ class MainMenuWindow(QMainWindow):
     def _profile_applied(self, profile_id: str) -> None:
         self._reload_profiles(profile_id)
         self._update_profile_buttons()
+        # O combo mostra o tema que esta valendo apos a troca de
+        # perfil (a troca reaplica o tema escolhido no novo perfil).
+        theme_combo = getattr(self, "theme_combo", None)
+        if theme_combo is not None:
+            index = theme_combo.findData(self.overlay_manager.theme_id)
+            if index >= 0 and index != theme_combo.currentIndex():
+                theme_combo.blockSignals(True)
+                theme_combo.setCurrentIndex(index)
+                theme_combo.blockSignals(False)
         configs = self.overlay_manager.config_data.get("widgets", {})
         for widget_id, row in self.rows.items():
             row.set_enabled_state(

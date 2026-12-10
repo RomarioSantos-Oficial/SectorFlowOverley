@@ -85,6 +85,17 @@ class UrlEditor(QDialog):
         )
         intro.setWordWrap(True)
         connection_page.addWidget(intro)
+        # Sem senha: quem esta na mesma rede abre os links. Por isso
+        # instalacao/config nova nasce com o servidor DESLIGADO (ver
+        # url_defaults.json/widgets.json); ligar e sempre ato explicito.
+        # Config existente de quem ja usa nao e desligada a forca.
+        warning = QLabel(tr(
+            "Sem senha: com o compartilhamento ligado, qualquer aparelho "
+            "na mesma rede pode abrir os links e ver os overlays. Numa "
+            "instalação nova ele nasce desligado; ligue só quando for usar."
+        ))
+        warning.setWordWrap(True)
+        connection_page.addWidget(warning)
         # Estado impossivel de confundir: foi o que faltou no teste da
         # Joana (link aberto no celular com o compartilhamento
         # DESATIVADO no menu -> tempo esgotado sem explicacao).

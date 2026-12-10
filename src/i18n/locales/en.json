@@ -942,5 +942,6 @@
   "combustível": "fuel",
   "energia": "energy",
   "pneus": "tyres",
-  "Perda prevista no pit (voltas do cabeçalho):": "Planned pit loss (header laps):"
+  "Perda prevista no pit (voltas do cabeçalho):": "Planned pit loss (header laps):",
+  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "No password: with sharing on, any device on the same network can open the links and see the overlays. On a new install it starts turned off; only turn it on when you are going to use it."
 }

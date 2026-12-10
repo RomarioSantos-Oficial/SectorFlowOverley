@@ -933,5 +933,6 @@
   "combustível": "paliwo",
   "energia": "energia",
   "pneus": "opony",
-  "Perda prevista no pit (voltas do cabeçalho):": "Planowana strata na pit stopie (okrążenia nagłówka):"
+  "Perda prevista no pit (voltas do cabeçalho):": "Planowana strata na pit stopie (okrążenia nagłówka):",
+  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Bez hasła: przy włączonym udostępnianiu każde urządzenie w tej samej sieci może otworzyć linki i zobaczyć nakładki. W nowej instalacji jest wyłączone; włączaj je tylko, gdy będziesz go używać."
 }

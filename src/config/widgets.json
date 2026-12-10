@@ -850,7 +850,7 @@
       }
     },
     "url": {
-      "enabled": true,
+      "enabled": false,
       "bind_host": "0.0.0.0",
       "port": 8765,
       "fps": 10,
@@ -2103,7 +2103,7 @@
       }
     },
     "url": {
-      "enabled": true,
+      "enabled": false,
       "bind_host": "0.0.0.0",
       "port": 8765,
       "fps": 10,
@@ -3359,7 +3359,7 @@
           }
         },
         "url": {
-          "enabled": true,
+          "enabled": false,
           "bind_host": "0.0.0.0",
           "port": 8765,
           "fps": 10,
@@ -4614,7 +4614,7 @@
           }
         },
         "url": {
-          "enabled": true,
+          "enabled": false,
           "bind_host": "0.0.0.0",
           "port": 8765,
           "fps": 10,

@@ -210,13 +210,86 @@ class OverlayManager(QObject):
         if profile_id not in profiles or profile_id == self.active_profile_id:
             return
         self._sync_active_profile()
-        self.close_all()
+        target = deepcopy(profiles[profile_id].get("widgets", {}))
+        if not isinstance(target, dict):
+            target = {}
+        # O tema escolhido vale para todos os perfis: apply_theme so
+        # recolore o perfil ativo, entao o perfil de destino guardava
+        # as cores antigas e a troca "voltava" as cores enquanto o
+        # menu continuava mostrando o tema escolhido. Reaplica o tema
+        # atual (explicito, como a escolha no menu; cores semanticas
+        # preservadas) sobre a config do destino antes de exibir.
+        themed, baselines = apply_theme_to_widgets(
+            target,
+            get_theme(self.theme_id),
+            explicit=True,
+        )
         self.config_data["active_profile"] = profile_id
-        self.config_data["widgets"] = deepcopy(profiles[profile_id]["widgets"])
+        self.config_data["widgets"] = themed
+        self.config_data["theme_baseline"] = baselines
         self._update_gate.clear()
-        self.create_enabled_widgets()
+        # Historicos nao zeram no meio da corrida: as instancias dos
+        # widgets sao reusadas com a config do novo perfil
+        # (update_config preserva historico de telemetria/delta/
+        # combustivel/bateria e os servicos compartilhados), em vez
+        # de close_all() + recriar tudo. Widget desativado no novo
+        # perfil apenas oculta e para os timers; a instancia (e o
+        # historico) continua viva para voltar ao trocar de novo.
+        known = {
+            "driver_panel", "delta", "flags", "weather", "tires",
+            "battery", "damage", "fuel_time", "lap_timer", "relative",
+            "radar", "map", "standings", "url",
+        }
+        for widget_id, config in themed.items():
+            if widget_id in self.external_widget_ids:
+                continue
+            if not isinstance(config, dict) or widget_id not in known:
+                continue
+            existing = self.widgets.get(widget_id)
+            if existing is not None:
+                screens = QGuiApplication.screens()
+                if screens:
+                    try:
+                        monitor = int(config.get("monitor", 0))
+                    except (TypeError, ValueError):
+                        monitor = 0
+                    existing.setScreen(
+                        screens[min(max(monitor, 0), len(screens) - 1)]
+                    )
+                self.update_widget_config(
+                    widget_id,
+                    deepcopy(config),
+                    preserve_geometry=False,
+                )
+            elif config_bool(config.get("enabled", False), False):
+                created = self.create_widget(widget_id)
+                if self.edit_mode and hasattr(created, "set_edit_mode"):
+                    created.set_edit_mode(True)
+        for widget_id, widget in list(self.widgets.items()):
+            config = themed.get(widget_id, {})
+            if not isinstance(config, dict):
+                config = {}
+            enabled = config_bool(config.get("enabled", False), False)
+            if widget_id == "url":
+                # O controlador ja ligou/desligou em update_config;
+                # show()/hide() dele sao start/stop do servidor.
+                if not enabled:
+                    widget.hide()
+                continue
+            is_url_source = bool(widget.property("sectorflow_url_source"))
+            if enabled and not is_url_source and (
+                self.session_active or self.edit_mode
+            ):
+                widget.show()
+            else:
+                widget.hide()
+            self._set_widget_timers_active(widget, enabled)
+        self._configure_url_sources()
         self.save_config()
         self.profile_changed.emit(profile_id)
+        # Menu/editores reestilizam e o combo de tema confirma o tema
+        # que esta valendo de verdade apos a troca.
+        self.theme_changed.emit(self.theme_id)
 
     @staticmethod
     def _ensure_delta_personal_best_default(widget_configs: dict[str, Any]) -> bool:

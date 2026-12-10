@@ -139,7 +139,12 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    # UPX desligado de proposito: executavel comprimido com UPX e
+    # gatilho classico de falso-positivo de antivirus/SmartScreen e
+    # atrapalha a assinatura Authenticode. O pacote fica maior, mas
+    # a reputacao do binario (e a assinatura, quando houver
+    # certificado) vale mais que os MB economizados.
+    upx=False,
     console=False,       # Oculta o console (aplicação GUI)
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -155,7 +160,7 @@ coll = COLLECT(
     a.binaries,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name='SectorFlow',
 )

@@ -933,5 +933,6 @@
   "combustível": "Kraftstoff",
   "energia": "Energie",
   "pneus": "Reifen",
-  "Perda prevista no pit (voltas do cabeçalho):": "Geplanter Boxenverlust (Kopfzeilen-Runden):"
+  "Perda prevista no pit (voltas do cabeçalho):": "Geplanter Boxenverlust (Kopfzeilen-Runden):",
+  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Ohne Passwort: Bei aktivierter Freigabe kann jedes Gerät im selben Netzwerk die Links öffnen und die Overlays sehen. Bei einer Neuinstallation ist sie ausgeschaltet; schalten Sie sie nur ein, wenn Sie sie nutzen."
 }

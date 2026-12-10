@@ -933,5 +933,6 @@
   "combustível": "carburante",
   "energia": "energia",
   "pneus": "gomme",
-  "Perda prevista no pit (voltas do cabeçalho):": "Perdita prevista ai box (giri dell'intestazione):"
+  "Perda prevista no pit (voltas do cabeçalho):": "Perdita prevista ai box (giri dell'intestazione):",
+  "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Senza password: con la condivisione attiva, qualsiasi dispositivo sulla stessa rete può aprire i link e vedere gli overlay. In una nuova installazione è disattivata; attivala solo quando devi usarla."
 }
