@@ -485,13 +485,13 @@ class StandingsLogicUnitTests(unittest.TestCase):
 
         self.assertEqual(len(categories), 7)
         innovative = next(
-            category for category in categories if category.class_key == "INV"
+            category for category in categories if category.class_key == "IC"
         )
-        self.assertEqual(innovative.class_name, "Garage 56")
-        self.assertEqual(innovative.color, "#5a5b5d")
+        self.assertEqual(innovative.class_name, "Innovative")
+        self.assertEqual(innovative.color, "#5A5B5D")
         for alias in ("INV", "Garage 56"):
             with self.subTest(alias=alias):
-                self.assertEqual(canonical_class(alias, {})[:2], ("INV", "Garage 56"))
+                self.assertEqual(canonical_class(alias, {})[:2], ("IC", "Innovative"))
 
     def test_hendrick_garage_56_team_identifies_innovative_class(self) -> None:
         driver = DriverData(
@@ -506,8 +506,8 @@ class StandingsLogicUnitTests(unittest.TestCase):
         categories = StandingsLogic({}).build(session, {}, "MEM").categories
 
         self.assertEqual(len(categories), 1)
-        self.assertEqual(categories[0].class_key, "INV")
-        self.assertEqual(categories[0].class_name, "Garage 56")
+        self.assertEqual(categories[0].class_key, "IC")
+        self.assertEqual(categories[0].class_name, "Innovative")
 
     def test_distant_yellow_and_penalty_do_not_override_selected_rows(self) -> None:
         drivers = [

@@ -44,5 +44,24 @@ class DeltaSectorTrackerPersonalBestTests(unittest.TestCase):
         self.assertEqual(shown["S1"].status, SECTOR_BETTER)
 
 
+    def test_archived_mode_never_falls_back_to_session_sector(self) -> None:
+        # Comparacao pessoal ligada sem volta arquivada (tupla vazia):
+        # o setor nao pode usar o melhor setor isolado da sessao,
+        # senao setor e linha do delta comparam referencias diferentes.
+        player = SimpleNamespace(
+            is_player=True, vehicle_class="LMGT3",
+            current_sector1_s=34.4, current_sector2_s=0.0, last_sector3_s=0.0,
+            best_sector1_s=30.0, best_sector2_s=30.0, best_sector3_s=30.0,
+        )
+        tracker = DeltaSectorTracker(tolerance_s=0.001)
+        tracker.update(
+            SimpleNamespace(drivers=[player]),
+            "silverstone-race",
+            personal_best_sectors=(None, None, None),
+        )
+        shown = {item.label: item for item in tracker._display}
+        self.assertIsNone(shown["S1"].delta_s)
+
+
 if __name__ == "__main__":
     unittest.main()

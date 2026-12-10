@@ -5,9 +5,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
+try:
+    from fastapi.testclient import TestClient
 
-from backend import main as api
+    from backend import main as api
+except ImportError as exc:  # backend opcional, fora do repositório do overlay
+    raise unittest.SkipTest(
+        f"backend de voltas indisponível ({exc}); teste opcional ignorado"
+    )
 
 
 def payload(scope: str, seconds: float, name: str, car: str = "Ferrari 296 GT3") -> dict:

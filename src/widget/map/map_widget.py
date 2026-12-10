@@ -46,8 +46,30 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.widget.base.classes import canonical_class
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    contrast_ratio,
+    draw_panel,
+    draw_text_legible,
+    legible_panel_opacity,
+    resolve_tokens,
+)
+
 from .map_builder import TrackMapBuilder
 from .map_models import MapPoint, TrackMapData
+from .map_motion import (
+    RepaintGate,
+    config_fingerprint,
+    interpolate_position,
+    is_teleport,
+    kept_point_indices,
+    leader_marker_kind,
+    nearest_index_by_distance,
+    normalize_map_fps,
+    normalized_leader_text,
+    static_layer_key,
+)
 
 
 PROJECT_ROOT = Path(
@@ -168,10 +190,32 @@ class TrackMapWidget(QWidget):
         self._vehicle_font_cache: dict[tuple[str, int], QFont] = {}
         self._track_distance_cache_key: int | None = None
         self._track_distances_cache: list[float] = []
+        self._pit_states: dict[tuple[str, str], bool] = {}
+        # Camada estatica (fundo + cabecalho + tracado) em pixmap: so e
+        # redesenhada quando a chave de map_motion muda; por quadro vai
+        # um blit + os marcadores. Brushes/pens/fontes em cache para nao
+        # alocar objetos Qt por carro/quadro.
+        self._config_fingerprint = config_fingerprint(config)
+        self._repaint_gate = RepaintGate(config.get("map_fps"))
+        self._static_pixmap: QPixmap | None = None
+        self._static_key: tuple[Any, ...] | None = None
+        self._static_projection: MapProjection | None = None
+        self._static_map_rect = QRectF()
+        self._static_circle_rect = QRectF()
+        self._static_data: TrackMapData | None = None
+        self._brush_cache: dict[tuple[Any, ...], QBrush] = {}
+        self._pen_cache: dict[tuple[Any, ...], QPen] = {}
+        self._leader_font_cache: dict[int, QFont] = {}
+        # FPS configuravel (map_fps, padrao 30) governa o timer de
+        # interpolacao e o RepaintGate; sem o timer fixo de 16 ms
+        # redesenhando mesmo parado/sem limite.
         self._motion_timer = QTimer(self)
-        self._motion_timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self._motion_timer.setInterval(16)
+        self._motion_timer.setTimerType(Qt.TimerType.CoarseTimer)
+        self._motion_timer.setInterval(self._motion_interval_ms())
         self._motion_timer.timeout.connect(self._animate_motion)
+        self._deferred_timer = QTimer(self)
+        self._deferred_timer.setSingleShot(True)
+        self._deferred_timer.timeout.connect(self._flush_deferred_repaint)
 
         self.setWindowTitle(
             "Sector Flow Drive - Track Map"
@@ -190,13 +234,132 @@ class TrackMapWidget(QWidget):
         )
         self.apply_config()
 
+    def _motion_interval_ms(self) -> int:
+        return max(1, round(1000.0 / normalize_map_fps(
+            self.config.get("map_fps")
+        )))
+
+    def _brush(self, color: QColor) -> QBrush:
+        key = (color.rgba(),)
+        brush = self._brush_cache.get(key)
+        if brush is None:
+            brush = QBrush(QColor(color))
+            self._brush_cache[key] = brush
+        return brush
+
+    def _pen(
+        self,
+        color: QColor,
+        width: float,
+        style: Qt.PenStyle = Qt.PenStyle.SolidLine,
+        *,
+        round_caps: bool = False,
+    ) -> QPen:
+        key = (color.rgba(), round(float(width), 3), style, round_caps)
+        pen = self._pen_cache.get(key)
+        if pen is None:
+            pen = QPen(QColor(color), float(width), style)
+            if round_caps:
+                pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+                pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            self._pen_cache[key] = pen
+        return pen
+
+    def _frame_signature(self, now: float) -> tuple[Any, ...]:
+        """Assinatura do quadro com epsilon de 1 m nas posicoes.
+
+        Igual a do ultimo quadro = nada se moveu o bastante para
+        redesenhar (carros parados no pit nao custam rasterizacao).
+        """
+        positions = self._positions_at(now)
+        cars = []
+        for driver in self._render_drivers:
+            key = self._driver_motion_key(driver)
+            pos = positions.get(key)
+            if pos is None:
+                pos = (
+                    self._float_attribute(driver, "world_x"),
+                    self._float_attribute(driver, "world_z"),
+                    self._float_attribute(driver, "lap_distance_m"),
+                )
+            cars.append((
+                key,
+                round(pos[0]),
+                round(pos[1]),
+                round(pos[2]),
+                bool(getattr(driver, "is_player", False)),
+                int(getattr(driver, "position", 0) or 0),
+                int(getattr(driver, "position_in_class", 0) or 0),
+                bool(getattr(driver, "in_pits", False))
+                or bool(getattr(driver, "in_garage", False)),
+                int(getattr(driver, "flag", 0) or 0),
+                bool(getattr(driver, "under_yellow", False)),
+                str(getattr(driver, "vehicle_class", "") or ""),
+            ))
+        data = self.map_data
+        return (
+            self._config_fingerprint,
+            self.width(),
+            self.height(),
+            self.edit_mode,
+            data.track_key,
+            data.complete,
+            int(round(data.coverage * 100.0)),
+            len(data.points),
+            tuple(cars),
+        )
+
+    def _request_repaint(self, *, force: bool = False) -> None:
+        """Pedido de redesenho filtrado pelo FPS e pela assinatura.
+
+        Pedido dentro da janela do FPS e adiado (timer de um tiro),
+        nao descartado: o estado final sempre aparece. Widget oculto
+        nao redesenha nem acorda timer (o aprendizado do tracado segue
+        no builder); ao reaparecer, showEvent forca um quadro.
+        """
+        if not self.isVisible() and not self.edit_mode:
+            return
+        now = time.monotonic()
+        decision = self._repaint_gate.request(
+            now,
+            None if force else self._frame_signature(now),
+            force=force,
+        )
+        if decision == "paint":
+            self.update()
+        elif decision == "defer" and not self._deferred_timer.isActive():
+            delay_ms = max(
+                1, round(self._repaint_gate.defer_delay_s(now) * 1000.0)
+            )
+            self._deferred_timer.start(delay_ms)
+
+    def _flush_deferred_repaint(self) -> None:
+        self._request_repaint()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - API do Qt
+        super().showEvent(event)
+        self._repaint_gate.invalidate()
+        self._request_repaint(force=True)
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - API do Qt
+        super().hideEvent(event)
+        self._motion_timer.stop()
+        self._deferred_timer.stop()
+
     def apply_config(self) -> None:
         self.builder.update_config(
             self.config
         )
+        self._config_fingerprint = config_fingerprint(self.config)
+        self._repaint_gate.set_fps(self.config.get("map_fps"))
+        self._repaint_gate.invalidate()
+        self._motion_timer.setInterval(self._motion_interval_ms())
         self._marker_pixmap_cache.clear()
         self._class_color_cache.clear()
         self._vehicle_font_cache.clear()
+        self._leader_font_cache.clear()
+        self._brush_cache.clear()
+        self._pen_cache.clear()
         self._refresh_render_drivers()
         request = int(
             self.config.get(
@@ -230,7 +393,7 @@ class TrackMapWidget(QWidget):
             )
         )
         self._update_scale()
-        self.update()
+        self._request_repaint(force=True)
 
     def update_config(
         self,
@@ -332,7 +495,7 @@ class TrackMapWidget(QWidget):
         self._capture_vehicle_positions(
             self._raw_drivers
         )
-        self.update()
+        self._request_repaint()
 
     def set_edit_mode(
         self,
@@ -349,7 +512,8 @@ class TrackMapWidget(QWidget):
             if self.edit_mode
             else Qt.CursorShape.ArrowCursor
         )
-        self.update()
+        self._repaint_gate.invalidate()
+        self._request_repaint(force=True)
 
     @staticmethod
     def _driver_motion_key(
@@ -398,12 +562,20 @@ class TrackMapWidget(QWidget):
             drivers,
             self._player_driver,
         )
-        self._render_drivers.sort(
-            key=lambda driver: (
-                bool(getattr(driver, "is_player", False)),
-                int(getattr(driver, "position", 999) or 999) == 1,
-            )
-        )
+        # Ordem de desenho: carros comuns, lider de classe, lider
+        # geral e por ultimo (por cima) o piloto.
+        def _draw_priority(driver: Any) -> tuple[int, bool]:
+            if int(getattr(driver, "position", 999) or 999) == 1:
+                leader = 2
+            elif int(
+                getattr(driver, "position_in_class", 999) or 999
+            ) == 1:
+                leader = 1
+            else:
+                leader = 0
+            return leader, bool(getattr(driver, "is_player", False))
+
+        self._render_drivers.sort(key=_draw_priority)
 
     def _capture_vehicle_positions(
         self,
@@ -430,6 +602,32 @@ class TrackMapWidget(QWidget):
             if previous_sample is not None
             else 0.0
         )
+        # Teleporte (pit/garagem/reset) ou mudanca de estado de pit nao
+        # interpola: o marcador salta direto, sem deslizar pelo mapa.
+        track_length = max(
+            0.0, self._float_attribute(self.session, "track_length_m")
+        )
+        pit_states = {
+            self._driver_motion_key(driver): (
+                bool(getattr(driver, "in_pits", False))
+                or bool(getattr(driver, "in_garage", False))
+            )
+            for driver in drivers
+        }
+        if previous_sample is not None and interval > 0.0:
+            for key, target in targets.items():
+                start = self._motion_start_positions.get(key)
+                if start is None:
+                    continue
+                pit_changed = (
+                    key in self._pit_states
+                    and self._pit_states[key] != pit_states.get(key, False)
+                )
+                if pit_changed or is_teleport(
+                    start, target, interval, track_length
+                ):
+                    self._motion_start_positions[key] = target
+        self._pit_states = pit_states
         smoothing_enabled = bool(
             self.config.get("smooth_vehicle_motion", True)
         )
@@ -454,7 +652,13 @@ class TrackMapWidget(QWidget):
             )
             for key, target_values in targets.items()
         )
-        if smoothing_enabled and self._motion_duration > 0.0 and moving:
+        # Oculto aprendendo o tracado nao acorda o timer de animacao.
+        if (
+            smoothing_enabled
+            and self._motion_duration > 0.0
+            and moving
+            and (self.isVisible() or self.edit_mode)
+        ):
             self._motion_timer.start()
         else:
             self._motion_timer.stop()
@@ -482,31 +686,12 @@ class TrackMapWidget(QWidget):
             return target
 
         start = self._motion_start_positions.get(key, target)
-        progress = max(
-            0.0,
-            min(
-                1.0,
-                (now - self._motion_start_time) / self._motion_duration,
-            ),
-        )
-        distance_delta = target[2] - start[2]
+        progress = (now - self._motion_start_time) / self._motion_duration
         track_length = max(
             0.0,
             self._float_attribute(self.session, "track_length_m"),
         )
-        if track_length > 0.0:
-            if distance_delta < -track_length * 0.5:
-                distance_delta += track_length
-            elif distance_delta > track_length * 0.5:
-                distance_delta -= track_length
-        distance = start[2] + distance_delta * progress
-        if track_length > 0.0:
-            distance %= track_length
-        return (
-            start[0] + (target[0] - start[0]) * progress,
-            start[1] + (target[1] - start[1]) * progress,
-            distance,
-        )
+        return interpolate_position(start, target, progress, track_length)
 
     def _interpolated_driver_position(
         self,
@@ -531,7 +716,9 @@ class TrackMapWidget(QWidget):
             or time.monotonic() >= self._motion_start_time + self._motion_duration
         ):
             self._motion_timer.stop()
-        self.update()
+        # Passa pelo gate: FPS configuravel + assinatura com epsilon
+        # (parado nao redesenha; pedido adiado nao e descartado).
+        self._request_repaint()
 
     def reset_session_state(self) -> None:
         self.builder.reset()
@@ -542,19 +729,27 @@ class TrackMapWidget(QWidget):
         self._motion_target_positions = {}
         self._motion_duration = 0.0
         self._last_motion_snapshot_time = None
+        self._pit_states = {}
+        self._deferred_timer.stop()
+        self._repaint_gate.invalidate()
         self._refresh_render_drivers()
         self._clear_map_geometry_cache()
-        self.update()
+        self._request_repaint(force=True)
 
     def _clear_map_geometry_cache(self) -> None:
         self._map_geometry_cache_key = None
         self._map_geometry_cache = None
+        self._static_pixmap = None
+        self._static_key = None
+        self._static_projection = None
+        self._static_data = None
 
     def resizeEvent(
         self,
         event: QResizeEvent,
     ) -> None:
         super().resizeEvent(event)
+        self._repaint_gate.invalidate()
         self._update_scale()
 
     def _update_scale(self) -> None:
@@ -597,14 +792,18 @@ class TrackMapWidget(QWidget):
                 * internal,
             ),
         )
-        self.update()
+        self._request_repaint(force=True)
 
     def paintEvent(
         self,
         event: QPaintEvent,
     ) -> None:
         del event
-
+        # Por quadro: blit da camada estatica (fundo + cabecalho +
+        # tracado/setores ou circulo temporario) + marcadores. Antes o
+        # paintEvent redesenhava painel/cabecalho/path 4x + ~40 carros
+        # a cada tick de telemetria, sem limite de FPS.
+        self._ensure_static_layer()
         painter = QPainter(self)
         painter.setRenderHint(
             QPainter.RenderHint.Antialiasing,
@@ -614,7 +813,87 @@ class TrackMapWidget(QWidget):
             QPainter.RenderHint.TextAntialiasing,
             True,
         )
+        if self._static_pixmap is not None:
+            painter.drawPixmap(0, 0, self._static_pixmap)
+        data = self._static_data
+        if data is not None and len(data.points) >= 3:
+            if self._static_projection is not None:
+                self._draw_vehicles_on_map(
+                    painter,
+                    self._static_projection,
+                    self._static_map_rect,
+                    data,
+                )
+        else:
+            self._draw_circle_vehicles(painter, self._static_circle_rect)
 
+    def _ensure_static_layer(self) -> None:
+        """(Re)desenha a camada estatica so quando a chave muda.
+
+        A chave (map_motion.static_layer_key) cobre pista, tamanho,
+        DPR, tema/config (fingerprint), escala e estado de criacao.
+        Sem thread de construcao: QPixmap/QPainter sao da GUI thread e
+        o desenho e unico e limitado (path decimado pelos vertices
+        mantidos), fora do caminho quente dos quadros.
+        """
+        data = (
+            self._preview_map()
+            if self.edit_mode
+            and len(self.map_data.points) < 3
+            else self.map_data
+        )
+        try:
+            dpr = float(self.devicePixelRatioF())
+        except Exception:
+            dpr = 1.0
+        key = static_layer_key(
+            width=self.width(),
+            height=self.height(),
+            device_pixel_ratio=dpr,
+            responsive_scale=self._responsive_scale,
+            edit_mode=self.edit_mode,
+            config_fingerprint_value=self._config_fingerprint,
+            track_key=(
+                f"{data.track_key}|{data.track_length_m:.1f}|"
+                + ",".join(
+                    f"{point.distance_m:.1f}"
+                    for point in data.sector_points
+                )
+            ),
+            track_name=f"{data.track_name}|{self.map_data.track_name}",
+            complete=data.complete,
+            loaded_from_cache=data.loaded_from_cache,
+            coverage_percent=(
+                100
+                if self.map_data.complete
+                else int(round(self.map_data.coverage * 100.0))
+            ),
+            points_id=id(data.points),
+            points_count=len(data.points),
+            sector_points_count=len(data.sector_points),
+        )
+        if key == self._static_key and self._static_pixmap is not None:
+            return
+        pixmap = QPixmap(
+            max(1, round(self.width() * dpr)),
+            max(1, round(self.height() * dpr)),
+        )
+        pixmap.setDevicePixelRatio(dpr)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        self._static_data = data
+        self._draw_static_layer(painter, data)
+        painter.end()
+        self._static_pixmap = pixmap
+        self._static_key = key
+
+    def _draw_static_layer(
+        self,
+        painter: QPainter,
+        data: TrackMapData,
+    ) -> None:
         colors = self.config.get(
             "colors",
             {},
@@ -637,34 +916,18 @@ class TrackMapWidget(QWidget):
                 True,
             )
         ):
-            painter.setPen(
-                QPen(
-                    QColor(
-                        colors.get(
-                            "border",
-                            "#344155",
-                        )
-                    ),
-                    max(
-                        1.0,
-                        1.4 * s,
-                    ),
-                )
-            )
-            painter.setBrush(
-                QBrush(
-                    QColor(
-                        colors.get(
-                            "background",
-                            "#0A0F17",
-                        )
-                    )
-                )
-            )
-            painter.drawRoundedRect(
+            # Moldura padrao da base (tokens do tema, raio uniforme) com
+            # piso de opacidade sobre o fundo claro do jogo.
+            tokens = resolve_tokens(self.config)
+            draw_panel(
+                painter,
                 outer,
-                radius,
-                radius,
+                tokens,
+                fill=colors.get("background", tokens.background),
+                opacity=legible_panel_opacity(
+                    self.config.get("background_opacity", 0.96)
+                ),
+                scale=s,
             )
 
         margin = max(
@@ -712,35 +975,25 @@ class TrackMapWidget(QWidget):
             - margin * 2.0
             - header_height,
         )
-
-        data = (
-            self._preview_map()
-            if self.edit_mode
-            and len(self.map_data.points) < 3
-            else self.map_data
-        )
+        self._static_map_rect = map_rect
 
         if len(data.points) >= 3:
-            projection = self._draw_real_map(
+            self._static_projection = self._draw_real_map(
                 painter,
                 data,
                 map_rect,
             )
-            self._draw_vehicles_on_map(
-                painter,
-                projection,
-                map_rect,
-                data,
-            )
+            self._static_circle_rect = QRectF()
         else:
-            self._draw_circle_map(
+            self._static_projection = None
+            self._static_circle_rect = self._draw_circle_map(
                 painter,
                 map_rect,
             )
 
         if self.edit_mode:
             painter.setPen(
-                QPen(
+                self._pen(
                     QColor(
                         colors.get(
                             "edit_border",
@@ -766,7 +1019,7 @@ class TrackMapWidget(QWidget):
                 Qt.PenStyle.NoPen
             )
             painter.setBrush(
-                QColor("#FFFFFF")
+                self._brush(QColor("#FFFFFF"))
             )
             painter.drawRect(
                 self._resize_handle_rect()
@@ -777,45 +1030,50 @@ class TrackMapWidget(QWidget):
         painter: QPainter,
         rect: QRectF,
     ) -> None:
+        """Cabecalho na linguagem da base: titulo em caixa alta, estado
+        a direita na cor semantica, filete de destaque embaixo. O
+        titulo elide com reticencias antes de encostar no estado —
+        nenhum dos dois corta nem sobrepoe o outro."""
         data = self.map_data
-        colors = self.config.get(
-            "colors",
-            {},
-        )
+        colors = self.config.get("colors", {})
+        tokens = resolve_tokens(self.config)
         s = self._responsive_scale
-        title_font = QFont(
-            str(
-                self.config.get(
-                    "font_name",
-                    "Arial",
-                )
-            )
+        font = QFont(
+            str(self.config.get("font_name", tokens.font_family))
         )
-        title_font.setBold(True)
-        title_font.setPixelSize(
+        font.setBold(True)
+        font.setPixelSize(
             max(
                 8,
                 round(
-                    float(
-                        self.config.get(
-                            "font_size",
-                            14,
-                        )
-                    )
-                    * 0.90
-                    * s
+                    float(self.config.get("font_size", 14)) * 0.90 * s
                 ),
             )
         )
-        painter.setFont(title_font)
-        painter.setPen(
-            QColor(
-                colors.get(
-                    "text",
-                    "#FFFFFF",
-                )
+        try:
+            font.setLetterSpacing(
+                QFont.SpacingType.AbsoluteSpacing, 1.0 * s
             )
-        )
+        except Exception:
+            pass
+        apply_tabular_numbers(font)
+        painter.setFont(font)
+
+        if data.complete:
+            status = (
+                "CACHE" if data.loaded_from_cache else "MAPA SALVO"
+            )
+            status_color = colors.get("status_ready", "#00FF88")
+        else:
+            status = (
+                f"CRIANDO MAPA {data.coverage * 100:.0f}%"
+                if data.points
+                else "AGUARDANDO VOLTA"
+            )
+            status_color = colors.get("status_recording", "#FFD21F")
+
+        metrics = painter.fontMetrics()
+        status_width = metrics.horizontalAdvance(status)
         title = (
             data.track_name
             or (
@@ -823,45 +1081,39 @@ class TrackMapWidget(QWidget):
                 if self.edit_mode
                 else "TRACK MAP"
             )
+        ).upper()
+        title_rect = QRectF(
+            rect.left(),
+            rect.top(),
+            max(1.0, rect.width() - status_width - 12.0 * s),
+            rect.height(),
         )
-        painter.drawText(
-            rect,
-            Qt.AlignmentFlag.AlignLeft
-            | Qt.AlignmentFlag.AlignVCenter,
+        title = metrics.elidedText(
+            title,
+            Qt.TextElideMode.ElideRight,
+            max(1, int(title_rect.width())),
+        )
+        painter.setPen(QColor(colors.get("text", tokens.text)))
+        draw_text_legible(
+            painter,
+            title_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             title,
         )
-
-        if data.complete:
-            status = (
-                "CACHE"
-                if data.loaded_from_cache
-                else "MAPA SALVO"
-            )
-            status_color = colors.get(
-                "status_ready",
-                "#3EDB91",
-            )
-        else:
-            status = (
-                f"GRAVANDO "
-                f"{data.coverage * 100:.0f}%"
-                if data.points
-                else "CÍRCULO TEMPORÁRIO"
-            )
-            status_color = colors.get(
-                "status_recording",
-                "#F1B84B",
-            )
-
-        painter.setPen(
-            QColor(status_color)
-        )
-        painter.drawText(
+        painter.setPen(QColor(status_color))
+        draw_text_legible(
+            painter,
             rect,
-            Qt.AlignmentFlag.AlignRight
-            | Qt.AlignmentFlag.AlignVCenter,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
             status,
         )
+        painter.setPen(
+            QPen(
+                QColor(colors.get("edit_border", tokens.accent)),
+                max(1.0, 2.0 * s),
+            )
+        )
+        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
 
     def _draw_real_map(
         self,
@@ -914,23 +1166,17 @@ class TrackMapWidget(QWidget):
                 rect,
             )
             path = QPainterPath()
-            screen_points = [
-                projection.project(
-                    point.world_x,
-                    point.world_y,
-                )
-                for point in data.points
-            ]
-            path.moveTo(screen_points[0])
-            for index, point in enumerate(
-                screen_points[1:],
-                start=1,
+            # So os vertices mantidos no nivel de detalhe sao
+            # projetados (antes projetava todos e descartava a maioria).
+            for position, index in enumerate(
+                kept_point_indices(len(data.points), skip)
             ):
-                if (
-                    index == len(screen_points) - 1
-                    or index % skip == 0
-                ):
-                    path.lineTo(point)
+                point = data.points[index]
+                screen = projection.project(point.world_x, point.world_y)
+                if position == 0:
+                    path.moveTo(screen)
+                else:
+                    path.lineTo(screen)
 
             first = data.points[0]
             last = data.points[-1]
@@ -973,27 +1219,18 @@ class TrackMapWidget(QWidget):
                     "#121821",
                 )
             )
-            fill.setAlpha(
-                max(
-                    0,
-                    min(
-                        255,
-                        int(
-                            float(
-                                self.config.get(
-                                    "map_background_opacity",
-                                    0.58,
-                                )
-                            )
-                            * 255
-                        ),
-                    ),
+            # Piso de opacidade do preenchimento: a 58% sobre asfalto
+            # claro o circuito lavava e os carros perdiam separacao.
+            fill.setAlphaF(
+                legible_panel_opacity(
+                    self.config.get("map_background_opacity", 0.58),
+                    minimum=0.72,
                 )
             )
             painter.setPen(
                 Qt.PenStyle.NoPen
             )
-            painter.setBrush(fill)
+            painter.setBrush(self._brush(fill))
             painter.drawPath(path)
 
         outline_width = max(
@@ -1017,44 +1254,38 @@ class TrackMapWidget(QWidget):
             * s,
         )
 
+        # Halo escuro sob o contorno: traco legivel sobre fundo claro
+        # mesmo se o contorno configurado for claro.
+        painter.setPen(
+            self._pen(
+                QColor(0, 0, 0, 170),
+                map_width + outline_width + max(2.0, 3.0 * s),
+                round_caps=True,
+            )
+        )
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+
         if outline_width > 0:
-            pen = QPen(
-                QColor(
-                    colors.get(
-                        "map_outline",
-                        "#05070B",
-                    )
-                ),
-                map_width + outline_width,
+            painter.setPen(
+                self._pen(
+                    QColor(colors.get("map_outline", "#05070B")),
+                    map_width + outline_width,
+                    round_caps=True,
+                )
             )
-            pen.setJoinStyle(
-                Qt.PenJoinStyle.RoundJoin
-            )
-            pen.setCapStyle(
-                Qt.PenCapStyle.RoundCap
-            )
-            painter.setPen(pen)
             painter.setBrush(
                 Qt.BrushStyle.NoBrush
             )
             painter.drawPath(path)
 
-        pen = QPen(
-            QColor(
-                colors.get(
-                    "map",
-                    "#D6DEE9",
-                )
-            ),
-            map_width,
+        painter.setPen(
+            self._pen(
+                QColor(colors.get("map", "#D6DEE9")),
+                map_width,
+                round_caps=True,
+            )
         )
-        pen.setJoinStyle(
-            Qt.PenJoinStyle.RoundJoin
-        )
-        pen.setCapStyle(
-            Qt.PenCapStyle.RoundCap
-        )
-        painter.setPen(pen)
         painter.setBrush(
             Qt.BrushStyle.NoBrush
         )
@@ -1172,20 +1403,19 @@ class TrackMapWidget(QWidget):
         px = -dy / norm
         py = dx / norm
         half = length / 2.0
+        line = QLineF(
+            p0.x() - px * half,
+            p0.y() - py * half,
+            p0.x() + px * half,
+            p0.y() + py * half,
+        )
+        # Halo escuro: linha branca/amarela nao some no fundo claro.
         painter.setPen(
-            QPen(
-                QColor(color),
-                max(1.0, width),
-            )
+            self._pen(QColor(0, 0, 0, 180), max(1.0, width) + 2.0)
         )
-        painter.drawLine(
-            QLineF(
-                p0.x() - px * half,
-                p0.y() - py * half,
-                p0.x() + px * half,
-                p0.y() + py * half,
-            )
-        )
+        painter.drawLine(line)
+        painter.setPen(self._pen(QColor(color), max(1.0, width)))
+        painter.drawLine(line)
 
     def _draw_vehicles_on_map(
         self,
@@ -1291,7 +1521,8 @@ class TrackMapWidget(QWidget):
         self,
         painter: QPainter,
         rect: QRectF,
-    ) -> None:
+    ) -> QRectF:
+        """Base estatica do circulo temporario (camada em pixmap)."""
         colors = self.config.get(
             "colors",
             {},
@@ -1321,16 +1552,19 @@ class TrackMapWidget(QWidget):
             )
             * 0.84,
         )
-        painter.setBrush(
-            QBrush(
-                QColor(
-                    colors.get(
-                        "map_background",
-                        "#121821",
-                    )
-                )
+        circle_fill = QColor(
+            colors.get(
+                "map_background",
+                "#121821",
             )
         )
+        circle_fill.setAlphaF(
+            legible_panel_opacity(
+                self.config.get("map_background_opacity", 0.58),
+                minimum=0.72,
+            )
+        )
+        painter.setBrush(self._brush(circle_fill))
         painter.setPen(
             QPen(
                 QColor(
@@ -1423,6 +1657,16 @@ class TrackMapWidget(QWidget):
                 )
             )
 
+        return circle
+
+    def _draw_circle_vehicles(
+        self,
+        painter: QPainter,
+        circle: QRectF,
+    ) -> None:
+        """Marcadores dinamicos sobre o circulo temporario."""
+        if circle.isEmpty():
+            return
         if self.edit_mode and self.session is None:
             track_length = 13626.0
         else:
@@ -1546,8 +1790,14 @@ class TrackMapWidget(QWidget):
             else None
         )
         painter.save()
+        # Halo escuro atras do marcador: a cor de classe/estado fica
+        # intacta e separada do traco e do fundo claro.
+        halo = max(1.5, 2.0 * s)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self._brush(QColor(0, 0, 0, 190)))
+        painter.drawEllipse(rect.adjusted(-halo, -halo, halo, halo))
         painter.setPen(
-            QPen(QColor(outline_color), outline_width)
+            self._pen(QColor(outline_color), outline_width)
             if outline_width > 0 and not is_player
             else Qt.PenStyle.NoPen
         )
@@ -1564,12 +1814,15 @@ class TrackMapWidget(QWidget):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(rect)
         else:
-            painter.setBrush(QBrush(fill))
+            painter.setBrush(self._brush(fill))
             painter.drawEllipse(rect)
 
         # Desenha o anel depois da imagem/preenchimento para que o destaque
         # do jogador nunca seja encoberto por um marcador personalizado.
         if is_player:
+            marker_color = QColor(
+                colors.get("vehicle_player_marker", "#FF54B8")
+            )
             ring_rect = rect.adjusted(
                 -outline_width / 2.0,
                 -outline_width / 2.0,
@@ -1578,17 +1831,56 @@ class TrackMapWidget(QWidget):
             )
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(
-                QPen(
-                    QColor(
-                        colors.get(
-                            "vehicle_player_marker",
-                            "#FF54B8",
-                        )
-                    ),
-                    max(0.5, outline_width),
-                )
+                self._pen(marker_color, max(0.5, outline_width))
             )
             painter.drawEllipse(ring_rect)
+            # Anel duplo: anel interno fino em contraste com a cor do
+            # marcador, legivel sobre classe clara ou escura.
+            inner_inset = max(1.0, outline_width * 0.9)
+            inner_color = (
+                QColor("#10151D")
+                if contrast_ratio("#10151D", marker_color.name())
+                >= contrast_ratio("#FFFFFF", marker_color.name())
+                else QColor("#FFFFFF")
+            )
+            painter.setPen(
+                self._pen(
+                    inner_color, max(0.8, outline_width * 0.45)
+                )
+            )
+            painter.drawEllipse(
+                rect.adjusted(
+                    inner_inset, inner_inset, -inner_inset, -inner_inset
+                )
+            )
+            # Mira vetorial: 4 marcas cardinais em codigo (sem emoji/
+            # fonte), com halo escuro para fundo claro.
+            radius = size / 2.0 + outline_width
+            gap = max(1.5, 2.0 * s)
+            tick = max(3.0, 4.5 * s)
+            for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+                line = QLineF(
+                    point.x() + dx * (radius + gap),
+                    point.y() + dy * (radius + gap),
+                    point.x() + dx * (radius + gap + tick),
+                    point.y() + dy * (radius + gap + tick),
+                )
+                painter.setPen(
+                    self._pen(
+                        QColor(0, 0, 0, 190),
+                        max(2.5, 3.5 * s),
+                        round_caps=True,
+                    )
+                )
+                painter.drawLine(line)
+                painter.setPen(
+                    self._pen(
+                        marker_color,
+                        max(1.5, 2.0 * s),
+                        round_caps=True,
+                    )
+                )
+                painter.drawLine(line)
 
         painter.restore()
 
@@ -1651,23 +1943,28 @@ class TrackMapWidget(QWidget):
                 font.setPixelSize(font_size)
                 self._vehicle_font_cache[font_key] = font
             painter.setFont(font)
-            painter.setPen(
-                QColor(
-                    colors.get(
-                        "vehicle_text_player"
-                        if is_player
-                        else "vehicle_text",
-                        "#FFFFFF",
-                    )
+            # Numero em UM desenho, na cor de maior contraste sobre a
+            # cor da classe/estado (antes: contorno em 8 direcoes + o
+            # texto = 9 desenhos por carro/quadro). A cor configurada
+            # entra como candidata e vence quando contrasta.
+            configured = str(
+                colors.get(
+                    "vehicle_text_player" if is_player else "vehicle_text",
+                    "#FFFFFF",
                 )
             )
-            painter.drawText(
-                rect,
-                Qt.AlignmentFlag.AlignCenter,
-                str(position)
-                if position > 0
-                else "",
+            fill_name = fill.name()
+            number_color = max(
+                (configured, "#FFFFFF", "#10151D"),
+                key=lambda candidate: contrast_ratio(candidate, fill_name),
             )
+            painter.setPen(QColor(number_color))
+            if position > 0:
+                painter.drawText(
+                    rect,
+                    Qt.AlignmentFlag.AlignCenter,
+                    str(position),
+                )
 
         self._draw_leader_markers(
             painter,
@@ -1705,31 +2002,9 @@ class TrackMapWidget(QWidget):
 
     @staticmethod
     def _class_marker_category(class_name: str) -> str:
-        normalized = str(class_name or "UNKNOWN").strip().upper()
-        aliases = {
-            "INV": "INV",
-            "INNOVATIVE": "INV",
-            "GARAGE 56": "INV",
-            "HENDRICK MOTORSPORT 2023 #24": "INV",
-            "HYPER": "HYPERCAR",
-            "HYPERCAR": "HYPERCAR",
-            "LMP2": "LMP2",
-            "LMP3": "LMP3",
-            "LMGT3": "LMGT3",
-            "GT3": "LMGT3",
-            "GTE": "GTE",
-        }
-        return aliases.get(
-            normalized,
-            next(
-                (
-                    target
-                    for marker, target in aliases.items()
-                    if marker in normalized
-                ),
-                normalized,
-            ),
-        )
+        # Sigla canonica compartilhada: Camaro/Innovative vira IC e o
+        # LMP2 do ELMS vira P2E, igual ao standings.
+        return canonical_class(class_name, {})[0]
 
     @staticmethod
     def _driver_class_name(driver: Any) -> str:
@@ -1737,7 +2012,14 @@ class TrackMapWidget(QWidget):
             getattr(driver, "vehicle_class", "UNKNOWN") or "UNKNOWN"
         )
         team_name = str(getattr(driver, "team_name", "") or "")
-        return f"{vehicle_class} {team_name}".strip()
+        vehicle_name = str(getattr(driver, "vehicle_name", "") or "")
+        vehicle_filename = str(
+            getattr(driver, "vehicle_filename", "") or ""
+        )
+        return (
+            f"{vehicle_class} {team_name} "
+            f"{vehicle_name} {vehicle_filename}"
+        ).strip()
 
     def _leader_marker_style(
         self,
@@ -1746,7 +2028,9 @@ class TrackMapWidget(QWidget):
     ) -> tuple[str, str, QColor]:
         if role == "overall":
             return (
-                str(self.config.get("leader_marker_text", "👑") or ""),
+                normalized_leader_text(
+                    self.config.get("leader_marker_text", "")
+                ),
                 str(self.config.get("leader_marker_image", "") or ""),
                 QColor(
                     self.config.get("colors", {}).get(
@@ -1758,8 +2042,8 @@ class TrackMapWidget(QWidget):
 
         vehicle_class = self._driver_class_name(driver)
         category = self._class_marker_category(vehicle_class)
-        text = str(
-            self.config.get("class_leader_marker_text", "🏆") or ""
+        text = normalized_leader_text(
+            self.config.get("class_leader_marker_text", "")
         )
         image = str(
             self.config.get("class_leader_marker_image", "") or ""
@@ -1778,10 +2062,11 @@ class TrackMapWidget(QWidget):
             category_image = str(image_overrides.get(category, "") or "")
             if category_image:
                 image = category_image
-            elif category_text:
+            elif category_text.strip():
                 # Um símbolo escolhido individualmente substitui a imagem
-                # global, em vez de ficar escondido por ela.
-                text = category_text
+                # global, em vez de ficar escondido por ela. Emoji
+                # legado normaliza para "" = emblema vetorial.
+                text = normalized_leader_text(category_text)
                 image = ""
 
         return text, image, self._class_color(vehicle_class)
@@ -1827,17 +2112,22 @@ class TrackMapWidget(QWidget):
                 badge_size * 0.72,
             )
 
+            kind = leader_marker_kind(icon_text, image_path)
             painter.save()
+            # Halo escuro: emblema legivel sobre fundo claro.
+            halo = max(1.0, badge_size * 0.10)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(self._brush(QColor(0, 0, 0, 180)))
+            painter.drawEllipse(badge.adjusted(-halo, -halo, halo, halo))
             painter.setPen(
-                QPen(
-                    QColor("#10151D"),
-                    max(1.0, badge_size * 0.07),
+                self._pen(
+                    QColor("#10151D"), max(1.0, badge_size * 0.07)
                 )
             )
-            painter.setBrush(QBrush(color))
+            painter.setBrush(self._brush(color))
             painter.drawEllipse(badge)
 
-            if image is not None:
+            if kind == "image" and image is not None:
                 clip = QPainterPath()
                 clip.addEllipse(inner)
                 painter.setClipPath(clip)
@@ -1846,10 +2136,16 @@ class TrackMapWidget(QWidget):
                     image,
                     QRectF(image.rect()),
                 )
-            elif icon_text:
-                font = QFont("Segoe UI Emoji")
-                font.setBold(True)
-                font.setPixelSize(max(7, round(badge_size * 0.72)))
+            elif kind == "text":
+                # Simbolo personalizado respeitado; fonte em cache
+                # (antes um QFont novo por carro/quadro).
+                pixel_size = max(7, round(badge_size * 0.72))
+                font = self._leader_font_cache.get(pixel_size)
+                if font is None:
+                    font = QFont("Segoe UI Emoji")
+                    font.setBold(True)
+                    font.setPixelSize(pixel_size)
+                    self._leader_font_cache[pixel_size] = font
                 painter.setFont(font)
                 painter.setPen(QColor("#FFFFFF"))
                 painter.drawText(
@@ -1857,7 +2153,54 @@ class TrackMapWidget(QWidget):
                     Qt.AlignmentFlag.AlignCenter,
                     icon_text,
                 )
+            else:
+                # Padrao vetorial desenhado em codigo: coroa para o
+                # lider geral, chevron duplo para o lider de classe;
+                # glifo na cor de contraste sobre o emblema. Sem
+                # depender da fonte de emoji do sistema.
+                glyph_color = (
+                    QColor("#10151D")
+                    if contrast_ratio("#10151D", color.name())
+                    >= contrast_ratio("#FFFFFF", color.name())
+                    else QColor("#FFFFFF")
+                )
+                self._draw_leader_glyph(
+                    painter, inner, role, glyph_color
+                )
             painter.restore()
+
+    def _draw_leader_glyph(
+        self,
+        painter: QPainter,
+        rect: QRectF,
+        role: str,
+        color: QColor,
+    ) -> None:
+        x, y, w, h = rect.left(), rect.top(), rect.width(), rect.height()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self._brush(color))
+        if role == "overall":
+            crown = QPainterPath()
+            crown.moveTo(x + w * 0.08, y + h * 0.82)
+            crown.lineTo(x + w * 0.02, y + h * 0.30)
+            crown.lineTo(x + w * 0.30, y + h * 0.52)
+            crown.lineTo(x + w * 0.50, y + h * 0.14)
+            crown.lineTo(x + w * 0.70, y + h * 0.52)
+            crown.lineTo(x + w * 0.98, y + h * 0.30)
+            crown.lineTo(x + w * 0.92, y + h * 0.82)
+            crown.closeSubpath()
+            painter.drawPath(crown)
+        else:
+            for offset in (0.10, 0.46):
+                chevron = QPainterPath()
+                chevron.moveTo(x + w * 0.14, y + h * (offset + 0.26))
+                chevron.lineTo(x + w * 0.50, y + h * offset)
+                chevron.lineTo(x + w * 0.86, y + h * (offset + 0.26))
+                chevron.lineTo(x + w * 0.86, y + h * (offset + 0.42))
+                chevron.lineTo(x + w * 0.50, y + h * (offset + 0.16))
+                chevron.lineTo(x + w * 0.14, y + h * (offset + 0.42))
+                chevron.closeSubpath()
+                painter.drawPath(chevron)
 
     def _vehicle_color(
         self,
@@ -1991,30 +2334,8 @@ class TrackMapWidget(QWidget):
             {},
         )
 
-        normalized = class_name.strip().upper()
-        aliases = {
-            "INV": "INV",
-            "INNOVATIVE": "INV",
-            "GARAGE 56": "INV",
-            "HENDRICK MOTORSPORT 2023 #24": "INV",
-            "HYPER": "HYPERCAR",
-            "HYPERCAR": "HYPERCAR",
-            "LMP2": "LMP2",
-            "LMP3": "LMP3",
-            "LMGT3": "LMGT3",
-            "GT3": "LMGT3",
-            "GTE": "GTE",
-        }
-        category = aliases.get(
-            normalized,
-            next(
-                (
-                    target
-                    for marker, target in aliases.items()
-                    if marker in normalized
-                ),
-                normalized,
-            ),
+        category, _display, default_color = canonical_class(
+            class_name, self.config
         )
 
         if category in user_colors:
@@ -2024,8 +2345,8 @@ class TrackMapWidget(QWidget):
             self._class_color_cache[cache_key] = color
             return QColor(color)
 
-        if category == "INV":
-            color = QColor("#5a5b5d")
+        if category in {"IC", "P2E", "HYPERCAR", "LMP2", "LMP3", "GTE", "LMGT3", "LMGT4"}:
+            color = QColor(default_color)
             self._class_color_cache[cache_key] = color
             return QColor(color)
 
@@ -2124,54 +2445,25 @@ class TrackMapWidget(QWidget):
         )
         cosine = math.cos(angle)
         sine = math.sin(angle)
-        rotated: list[
-            tuple[float, float]
-        ] = []
-
+        # Passada unica pelos pontos para os limites rotacionados
+        # (sem materializar a lista de todos os pontos rotacionados).
+        min_x = min_y = math.inf
+        max_x = max_y = -math.inf
         for point in points:
-            rotated.append(
-                (
-                    cosine * point.world_x
-                    - sine * point.world_y,
-                    sine * point.world_x
-                    + cosine * point.world_y,
-                )
-            )
-
-        min_x = min(
-            item[0]
-            for item in rotated
-        )
-        max_x = max(
-            item[0]
-            for item in rotated
-        )
-        min_y = min(
-            item[1]
-            for item in rotated
-        )
-        max_y = max(
-            item[1]
-            for item in rotated
-        )
-        width = max(
-            1.0,
-            max_x - min_x,
-        )
-        height = max(
-            1.0,
-            max_y - min_y,
-        )
+            rotated_x = cosine * point.world_x - sine * point.world_y
+            rotated_y = sine * point.world_x + cosine * point.world_y
+            min_x = min(min_x, rotated_x)
+            max_x = max(max_x, rotated_x)
+            min_y = min(min_y, rotated_y)
+            max_y = max(max_y, rotated_y)
+        width = max(1.0, max_x - min_x)
+        height = max(1.0, max_y - min_y)
         scale = min(
             rect.width() / width,
             rect.height() / height,
         )
-        center_x = (
-            min_x + max_x
-        ) / 2.0
-        center_y = (
-            min_y + max_y
-        ) / 2.0
+        center_x = (min_x + max_x) / 2.0
+        center_y = (min_y + max_y) / 2.0
         flip_vertical = bool(
             self.config.get(
                 "flip_vertical",
@@ -2220,17 +2512,23 @@ class TrackMapWidget(QWidget):
             world_center_y=center_y,
         )
 
-    @staticmethod
     def _nearest_point_index(
+        self,
         points: list[MapPoint],
         distance_m: float,
     ) -> int:
-        return min(
-            range(len(points)),
-            key=lambda index: abs(
-                points[index].distance_m
-                - distance_m
-            ),
+        # Busca binaria sobre as distancias cacheadas; antes era
+        # varredura linear O(N) por linha de setor a cada quadro.
+        if not points:
+            return 0
+        cache_key = id(points)
+        if cache_key != self._track_distance_cache_key:
+            self._track_distance_cache_key = cache_key
+            self._track_distances_cache = [
+                point.distance_m for point in points
+            ]
+        return nearest_index_by_distance(
+            self._track_distances_cache, distance_m
         )
 
     def _preview_map(self) -> TrackMapData:

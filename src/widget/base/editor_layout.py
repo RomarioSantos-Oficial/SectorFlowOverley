@@ -2,17 +2,25 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from PySide6.QtWidgets import QScrollArea, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFrame, QScrollArea, QTabWidget, QVBoxLayout, QWidget
+
+from src.widget.base.style import SPACING_MD
 
 
 def add_editor_tab(tabs: QTabWidget, title: str) -> QVBoxLayout:
     """Create one scrollable settings page, matching the Telemetry editor."""
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    # Em janela pequena o conteúdo rola em vez de ser cortado.
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
     page = QWidget()
     layout = QVBoxLayout(page)
-    layout.setContentsMargins(12, 12, 12, 12)
-    layout.setSpacing(10)
+    margin = int(SPACING_MD)
+    layout.setContentsMargins(margin, margin, margin, margin)
+    layout.setSpacing(margin)
     scroll.setWidget(page)
     tabs.addTab(scroll, title)
     return layout

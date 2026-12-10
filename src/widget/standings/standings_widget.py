@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QLineF, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPaintEvent, QPainter, QPen, QResizeEvent, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPaintEvent, QPainter, QPainterPath, QPen, QResizeEvent, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from .standings_assets import (
@@ -35,6 +35,15 @@ from .standings_assets import (
 )
 from .delta_history_store import DeltaHistoryStore
 from .lmu_online_client import LMUOnlineIdentityClient
+from .standings_layout import (
+    allocate_column_widths,
+    column_alignment,
+    column_specs as _layout_column_specs,
+    minimum_panel_width as _layout_minimum_panel_width,
+    preferred_panel_width as _layout_preferred_panel_width,
+    proportional_widths,
+    resize_scale as _layout_resize_scale,
+)
 from .standings_logic import StandingsLogic, canonical_class, format_driver_name
 from .standings_models import (
     CategoryBlock,
@@ -44,6 +53,18 @@ from .standings_models import (
     normalize_identity,
 )
 from .standings_online import LocalStandingsEnrichment
+from src.widget.base.config_defaults import (
+    config_bool,
+    standings_default,
+)
+from src.widget.base.style import (
+    BADGE_RADIUS,
+    SPACING_SM,
+    apply_tabular_numbers,
+    draw_class_stripe,
+    draw_panel,
+    resolve_tokens,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -66,7 +87,10 @@ class StandingsWidget(QWidget):
         ("change", 60.0),
         ("flag", 62.5),
         ("badge", 60.0),
-        ("driver", 105.0),
+        # Mesmo padrão do editor (180px): com 105 aqui, abrir o editor
+        # e tocar no controle fazia a largura saltar da base para o
+        # valor exibido, e o nome nascia truncado sem largura manual.
+        ("driver", 180.0),
         ("pit", 90.0),
         ("brand", 72.0),
         ("number", 58.0),
@@ -105,6 +129,7 @@ class StandingsWidget(QWidget):
         super().__init__(parent)
         self.widget_id = widget_id
         self.config = config
+        self._tokens = resolve_tokens(config)
         delta_history_store = None
         if widget_id == "standings":
             configured_history_path = config.get("_delta_history_path")
@@ -147,6 +172,12 @@ class StandingsWidget(QWidget):
         self._resize_height = 0
         self._fitting_height = False
         self._fitting_width = False
+        self._fitted_column_keys: tuple[str, ...] | None = None
+        # Fator do arraste de redimensionamento: 1.0 = painel na
+        # largura de referência (soma das colunas na escala interna).
+        # Arrastar multiplica fonte/linhas/colunas/ícones junto.
+        self._resize_factor = 1.0
+        self._drag_reference_width = 0.0
         self.setWindowTitle("Sector Flow Drive - Standings")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         # O limite antigo de 800x280 impedia o redimensionamento pelo puxador.
@@ -158,51 +189,56 @@ class StandingsWidget(QWidget):
         self.timer.start(120)
         self.apply_config()
 
+    @property
+    def _is_relative(self) -> bool:
+        return self.widget_id == "relative" or config_bool(
+            self.config.get("relative_mode", False)
+        )
+
+    def _default(self, key: str) -> Any:
+        return standings_default(key, self._is_relative)
+
+    def _value(self, key: str) -> Any:
+        return self.config.get(key, self._default(key))
+
+    def _bool(self, key: str, default: Any = None) -> bool:
+        fallback = self._default(key) if default is None else default
+        return config_bool(self.config.get(key, fallback), bool(fallback))
+
     def apply_config(self, *, fit_width: bool = True) -> None:
+        # Tokens genéricos da base visual (moldura/destaque); as cores
+        # semânticas continuam lidas direto de config["colors"].
+        self._tokens = resolve_tokens(self.config)
         self.logic.update_config(self.config)
-        self.enrichment.update_config(self.config)
-        self.online_client.update_config(self.config)
+        # Fonte única: o pipeline compartilhado é alimentado pela
+        # config do Standings. O Relative não sobrescreve o serviço
+        # com a config dele (antes quem editava por último vencia).
+        if self.widget_id == "standings" or (
+            self._owns_enrichment and self._owns_online_client
+        ):
+            self.enrichment.update_config(self.config)
+            self.online_client.update_config(self.config)
         self.logos.update_config(self.config)
         self.badge_images.update_config(self.config)
         self.flags.update_config(self.config)
-        self.setWindowOpacity(max(0.10, min(1.0, float(self.config.get("opacity", 0.98)))))
+        self.setWindowOpacity(max(0.10, min(1.0, float(self._value("opacity")))))
         self._update_scale()
         self._rebuild(force=True)
         if fit_width:
             self._fit_width_to_columns()
 
     def update_config(self, config: dict[str, Any]) -> None:
-        width_delta = type(self).configured_flexible_width_delta(
-            self.config,
-            config,
-        )
-        previous_width = self.width()
         if "column_width_reference_total" not in config:
             config["column_width_reference_total"] = self.column_width_total()
         self.config = config
-        # No STR, a largura automática é necessária ao criar o painel, mas
-        # não em cada alteração do editor: o tamanho manual deve permanecer.
-        # O Relative conserva o comportamento anterior.
-        self.apply_config(fit_width=self.widget_id != "standings")
-        if abs(width_delta) > 0.01:
-            minimum_for_update = self.minimumWidth()
-            if self.widget_id != "standings":
-                minimum_for_update = max(
-                    minimum_for_update,
-                    self._minimum_panel_width(),
-                )
-            target = max(
-                minimum_for_update,
-                round(
-                    previous_width
-                    + width_delta
-                    * max(0.40, float(config.get("internal_scale", 1.0)))
-                ),
-            )
-            screen = self.screen()
-            if screen is not None:
-                target = min(target, screen.availableGeometry().width())
-            self.resize(target, self.height())
+        # A largura do painel é a soma das colunas (manuais exatas +
+        # automáticas medidas) vezes a escala efetiva, no Standings e
+        # no Relative, preservando o fator do arraste. Antes o painel
+        # tinha largura própria e a diferença era despejada na coluna
+        # do nome: alterar a largura manual só mudava o espaço ao
+        # redor do nome. Ajustar o painel a cada config faz o editor
+        # gravar X e a célula ser desenhada com X*escala_efetiva.
+        self.apply_config(fit_width=True)
 
     @classmethod
     def configured_flexible_width_delta(
@@ -232,63 +268,40 @@ class StandingsWidget(QWidget):
         position = self.config.get("position", {})
         size = self.config.get("size", {})
         external_scale = max(0.35, float(self.config.get("scale", 1.0)))
-        base_width = (
+        self._update_scale()
+        # A fração de largura salva é o tamanho que a usuária deixou
+        # ao arrastar: ela vira fator de escala sobre a referência
+        # (soma das colunas na escala interna), e o conteúdo inteiro
+        # — fonte, linhas, colunas manuais/automáticas, ícones —
+        # escala na proporção para preencher esse tamanho, em
+        # qualquer resolução. Sem fração salva, fator 1 (referência).
+        reference = self._reference_panel_width()
+        saved_width = (
             screen_geometry.width()
-            * float(size.get("width", 0.74))
+            * float(size.get("width", 0.0) or 0.0)
             * external_scale
         )
-        # Cada largura acrescenta espaco ao painel em vez de comprimir as
-        # outras colunas para continuar cabendo na largura anterior.
-        configured = self.config.get("column_widths", {})
-        enabled = self._enabled_columns()
-        # A referência considera todas as colunas habilitadas para manter
-        # a largura externa coerente com o conteúdo visível.
-        configured_total = 0.0
-        for key, value in self.BASE_COLUMNS:
-            if not enabled.get(key, True):
-                continue
-            configured_total += self._effective_column_width(
-                key,
-                float(configured.get(key, value)),
+        if saved_width > 0.0:
+            self._set_resize_factor_for_width(
+                min(saved_width, screen_geometry.width()), reference
             )
-        horizontal_margin = max(
-            2.0,
-            float(self.config.get("panel_margin", 8.0)) * self._scale,
-        )
-        content_width = max(1.0, base_width - 2.0 * horizontal_margin)
-        reference_total = max(
-            1.0,
-            float(
-                self.config.get(
-                    "column_width_reference_total",
-                    configured_total,
-                )
-                or configured_total
-            ),
-        )
-        if self.widget_id == "standings":
-            # Ao recriar o STR numa troca de perfil, a geometria salva pelo
-            # usuário é autoritativa. Recalcular pela soma das colunas fazia
-            # a largura mudar quando outras colunas alteravam o
-            # total em relação à referência gravada anteriormente.
-            width = max(self.minimumWidth(), int(base_width))
-        else:
-            width = max(
-                self.minimumWidth(),
-                int(
-                    content_width * configured_total / reference_total
-                    + 2.0 * horizontal_margin
-                ),
-                self._minimum_panel_width(),
+        width = self._preferred_panel_width()
+        width = min(width, max(320, screen_geometry.width()))
+        _internal, minimum_scale, _maximum = self._scale_bounds()
+        self.setMinimumWidth(
+            min(
+                self._minimum_panel_width(minimum_scale),
+                max(320, screen_geometry.width()),
             )
-        width = min(width, max(self.minimumWidth(), screen_geometry.width()))
-        height = max(self.minimumHeight(), int(screen_geometry.height() * float(size.get("height", 0.72)) * external_scale))
-        x = int(screen_geometry.left() + screen_geometry.width() * float(position.get("x", 0.01)))
+        )
+        self._fitted_column_keys = self._visible_column_keys()
+        height = max(self.minimumHeight(), int(screen_geometry.height() * float(size.get("height", self._default("size")["height"])) * external_scale))
+        x = int(screen_geometry.left() + screen_geometry.width() * float(position.get("x", self._default("position")["x"])))
         x = max(
             screen_geometry.left(),
             min(x, screen_geometry.right() - width + 1),
         )
-        y = int(screen_geometry.top() + screen_geometry.height() * float(position.get("y", 0.02)))
+        y = int(screen_geometry.top() + screen_geometry.height() * float(position.get("y", self._default("position")["y"])))
         self.resize(width, height)
         self.move(x, y)
         self._update_scale()
@@ -346,6 +359,24 @@ class StandingsWidget(QWidget):
                     live_samples.append(str(row.interval_text or "--"))
                 elif key == "delta":
                     live_samples.append(str(row.rolling_delta_text or "--"))
+                elif key == "gap":
+                    live_samples.append(str(row.gap_text or "--"))
+                elif key == "position":
+                    live_samples.append(str(row.class_position or 0))
+                elif key == "change":
+                    live_samples.append(f"{abs(int(row.position_change or 0))} ▲")
+                elif key == "laps":
+                    live_samples.append(f"{int(row.display_lap or 0):02d}")
+                elif key == "pit":
+                    live_samples.append(
+                        row.pit_status_label
+                        if row.pit_status_label in {"GAR", "DNF"}
+                        else f"{float(row.pit_time_s or 0.0):.0f} s"
+                    )
+                elif key == "track_limits":
+                    live_samples.append(str(row.track_limits_text or "--"))
+                elif key == "penalty":
+                    live_samples.append(str(row.penalty_text or ""))
                 elif key == "energy":
                     if row.fuel_liters is not None:
                         prefix = "~" if row.fuel_is_estimated else ""
@@ -360,13 +391,13 @@ class StandingsWidget(QWidget):
         # precisa medir o texto com esse tamanho integral, sem os antigos
         # multiplicadores individuais de cada coluna.
         multiplier = 1.0
-        row_height = max(14.0, float(self.config.get("row_height", 54.0)))
+        row_height = max(14.0, float(self._value("row_height")))
         row_scale = max(.70, min(1.55, (row_height / 54.0) ** .5))
         pixel_size = min(
-            float(self.config.get("font_size", 26)) * multiplier * row_scale,
+            float(self._value("font_size")) * multiplier * row_scale,
             row_height * .68,
         )
-        font = QFont(str(self.config.get("font_name", "Bahnschrift Condensed")))
+        font = QFont(str(self._value("font_name")))
         font.setBold(True)
         font.setPixelSize(max(3, round(pixel_size)))
         metrics = QFontMetrics(font)
@@ -492,6 +523,15 @@ class StandingsWidget(QWidget):
             # que recebem o mesmo quadro de sessao.
             setattr(self.session, "split_label", snapshot.split_label)
         self._update_scale()
+        # Colunas que dependem da sessão (INT/DELTA só em corrida)
+        # entram/saem sem passar pelo editor: reajustar o painel à
+        # nova soma, senão a coluna nova rouba largura do nome e a
+        # largura manual deixa de ser a desenhada.
+        if (
+            self._fitted_column_keys is not None
+            and self._visible_column_keys() != self._fitted_column_keys
+        ):
+            self._fit_width_to_columns()
         self._fit_height_to_content()
         self.update()
 
@@ -545,19 +585,43 @@ class StandingsWidget(QWidget):
             )
         return metadata
 
-    def _update_scale(self) -> None:
-        internal = max(0.40, float(self.config.get("internal_scale", 1.0)))
+    def _scale_bounds(self) -> tuple[float, float, float]:
+        internal = max(0.40, float(self._value("internal_scale")))
         minimum = max(0.20, float(self.config.get("responsive_min_scale", 0.22)))
         maximum = max(minimum, float(self.config.get("responsive_max_scale", 2.25)))
-        # A largura distribui apenas as colunas. Ela nao deve engrossar linhas,
-        # cabecalhos ou fonte verticalmente; isso fica sob controle explicito
-        # de row_height, alturas de cabecalho e escala interna.
-        self._scale = max(minimum, min(maximum, internal))
+        return internal, minimum, maximum
+
+    def _update_scale(self) -> None:
+        internal, minimum, maximum = self._scale_bounds()
+        # Escala efetiva = escala interna do editor vezes o fator do
+        # arraste. Tudo que desenha (fonte, altura das linhas,
+        # cabeçalhos, colunas, ícones/badges) multiplica por _scale,
+        # então redimensionar o widget escala o conteúdo junto, na
+        # proporção, em vez de só redistribuir espaço entre colunas.
+        self._scale = max(
+            minimum, min(maximum, internal * self._resize_factor)
+        )
+
+    def _set_resize_factor_for_width(
+        self, target_width: float, reference_width: float
+    ) -> None:
+        internal, minimum, maximum = self._scale_bounds()
+        self._resize_factor, self._scale = _layout_resize_scale(
+            target_width,
+            reference_width,
+            internal_scale=internal,
+            minimum_scale=minimum,
+            maximum_scale=maximum,
+        )
+
+    def _row_height(self) -> float:
+        """Altura uniforme da linha (Standings e Relative)."""
+        return max(14.0, float(self._value("row_height")) * self._scale)
 
     def _desired_content_height(self) -> int:
         margin = max(
             2.0,
-            float(self.config.get("panel_margin", 8.0)) * self._scale,
+            float(self._value("panel_margin")) * self._scale,
         )
         height = 2.0 * margin + 2.0
         if self._header_items():
@@ -565,12 +629,12 @@ class StandingsWidget(QWidget):
             height += max(2.0, 4.0 * self._scale)
         if not self.view.categories:
             return max(self.minimumHeight(), round(max(100.0, height)))
-        if bool(self.config.get("show_column_legend", False)):
+        if self._bool("show_column_legend"):
             height += self._legend_height()
         category_height = self._category_header_height()
         row_height = max(
             14.0,
-            float(self.config.get("row_height", 54.0)) * self._scale,
+            float(self._value("row_height")) * self._scale,
         )
         for category in self.view.categories:
             height += category_height + len(category.rows) * row_height
@@ -578,9 +642,7 @@ class StandingsWidget(QWidget):
         return max(self.minimumHeight(), round(height))
 
     def _fit_height_to_content(self) -> None:
-        if self._fitting_height or not bool(
-            self.config.get("auto_fit_height", True)
-        ):
+        if self._fitting_height or not self._bool("auto_fit_height"):
             return
         desired = self._desired_content_height()
         if abs(self.height() - desired) <= 1:
@@ -592,17 +654,29 @@ class StandingsWidget(QWidget):
             self._fitting_height = False
 
     def _fit_width_to_columns(self) -> None:
-        """Aplica a menor largura que preserva as colunas numericas."""
+        """Painel com a largura exata da soma das colunas visíveis.
+
+        Manuais entram com o valor do editor vezes a escala efetiva
+        (interna vezes fator de arraste) e as automáticas com a
+        largura medida do texto/altura da linha, como promete o
+        editor. O mínimo do arraste é o conteúdo na menor escala
+        responsiva: encolher o painel escala o conteúdo para baixo
+        em vez de travar na largura atual; abaixo disso o nome
+        trunca antes dos números, sem cortar dados.
+        """
         if self._fitting_width:
             return
-        desired = self._minimum_panel_width()
+        desired = self._preferred_panel_width()
+        _internal, minimum_scale, _maximum = self._scale_bounds()
+        minimum = self._minimum_panel_width(minimum_scale)
         screen = self.screen()
         if screen is not None:
-            desired = min(desired, screen.availableGeometry().width())
-        desired = max(420, desired)
-        # A largura calculada serve como ponto inicial, não como trava. Depois
-        # disso o usuário pode redimensionar e todo o conteúdo escala junto.
-        self.setMinimumWidth(420)
+            available = screen.availableGeometry().width()
+            desired = min(desired, available)
+            minimum = min(minimum, available)
+        desired = max(320, desired)
+        self.setMinimumWidth(max(320, minimum))
+        self._fitted_column_keys = self._visible_column_keys()
         if abs(self.width() - desired) <= 1:
             return
         self._fitting_width = True
@@ -610,6 +684,15 @@ class StandingsWidget(QWidget):
             self.resize(desired, self.height())
         finally:
             self._fitting_width = False
+
+    def _visible_column_keys(self) -> tuple[str, ...]:
+        enabled = self._enabled_columns()
+        detach = self._bool("detach_penalty_column")
+        return tuple(
+            key
+            for key, _width in self.BASE_COLUMNS
+            if enabled.get(key, True) and not (detach and key == "penalty")
+        )
 
     @staticmethod
     def _format_rank_percent(value: float, signed: bool = False) -> str:
@@ -626,7 +709,7 @@ class StandingsWidget(QWidget):
         return formatted + "%"
 
     def _header_items(self) -> list[tuple[str, float, str]]:
-        if not bool(self.config.get("show_global_header", True)):
+        if not self._bool("show_global_header"):
             self._header_value_cache.clear()
             return []
         definitions = (
@@ -637,6 +720,7 @@ class StandingsWidget(QWidget):
             ("show_header_grip", self.view.grip_text, 0.145, "pista.png"),
             ("show_header_track_limits", self.view.track_limits_text, 0.20, "⚠"),
             ("show_header_split", self._split_text(), 0.13, ""),
+            ("show_header_source", self.view.source_text, 0.10, ""),
         )
         now = time.monotonic()
         hold_seconds = max(
@@ -645,7 +729,7 @@ class StandingsWidget(QWidget):
         )
         items: list[tuple[str, float, str]] = []
         for key, text, fraction, icon in definitions:
-            if not bool(self.config.get(key, True)):
+            if not self._bool(key, True):
                 continue
             value = str(text).strip()
             placeholders = {
@@ -656,6 +740,7 @@ class StandingsWidget(QWidget):
                 "show_header_grip": {"", "--"},
                 "show_header_track_limits": {"", "-- / --"},
                 "show_header_split": {""},
+                "show_header_source": {""},
             }
             is_placeholder = value in placeholders.get(key, {""})
             if value and not is_placeholder:
@@ -666,7 +751,7 @@ class StandingsWidget(QWidget):
                     value = cached[0]
             # Split so existe quando a sessao realmente o fornece. Os demais
             # campos configurados conservam a celula e usam marcador neutro.
-            if not value and key == "show_header_split":
+            if not value and key in {"show_header_split", "show_header_source"}:
                 continue
             items.append((value or "--", fraction, icon))
         return items
@@ -702,14 +787,14 @@ class StandingsWidget(QWidget):
             background = colors.get("row_background", "#12171D")
         return self._color_with_opacity(
             background,
-            self.config.get("row_opacity", 0.78),
+            self._value("row_opacity"),
         )
 
     def _row_surface_color(self, row: StandingRow, colors: dict[str, Any]) -> QColor:
         if row.is_player:
             return self._color_with_opacity(
                 colors.get("player_background", "#B51B69"),
-                self.config.get("player_opacity", 1.0),
+                self._value("player_opacity"),
             )
         return self._normal_row_surface_color(row, colors)
 
@@ -727,16 +812,48 @@ class StandingsWidget(QWidget):
         popup_reserve = self._penalty_popup_reserve()
         visual_outer = QRectF(outer)
         visual_outer.setRight(max(outer.left(), outer.right() - popup_reserve))
-        if bool(self.config.get("background_enabled", True)):
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(
-                self._color_with_opacity(
-                    colors.get("background", "#090D12"),
-                    self.config.get("panel_opacity", 0.25),
-                )
+        background_enabled = self._bool("background_enabled")
+        if background_enabled:
+            # Moldura padrão da base: painel arredondado com borda do token.
+            # O conteúdo é recortado no mesmo raio para as faixas quadradas
+            # não vazarem pelos cantos; a coluna externa de avisos (popup)
+            # fica fora do recorte arredondado.
+            try:
+                panel_opacity = float(self._value("panel_opacity"))
+            except (TypeError, ValueError):
+                panel_opacity = 0.25
+            draw_panel(
+                painter,
+                visual_outer,
+                self._tokens,
+                fill=colors.get("background", self._tokens.background),
+                opacity=panel_opacity,
+                # Borda legível mesmo com fundo bem transparente, mas
+                # opacidade zero continua significando fundo invisível.
+                border_opacity=(
+                    max(0.35, panel_opacity) if panel_opacity > 0 else 0.0
+                ),
+                scale=self._scale,
             )
-            painter.drawRect(visual_outer)
-        margin = max(2.0, float(self.config.get("panel_margin", 8.0)) * self._scale)
+            clip = QPainterPath()
+            radius = min(
+                self._tokens.border_radius * self._scale,
+                visual_outer.width() / 2.0,
+                visual_outer.height() / 2.0,
+            )
+            clip.addRoundedRect(visual_outer, radius, radius)
+            if popup_reserve > 0:
+                clip.addRect(
+                    QRectF(
+                        visual_outer.right(),
+                        outer.top(),
+                        popup_reserve + 2.0,
+                        outer.height(),
+                    )
+                )
+            painter.save()
+            painter.setClipPath(clip)
+        margin = max(2.0, float(self._value("panel_margin")) * self._scale)
         content = visual_outer.adjusted(margin, margin, -margin, -margin)
         y = content.top()
         if self._header_items():
@@ -752,13 +869,21 @@ class StandingsWidget(QWidget):
                 Qt.AlignmentFlag.AlignCenter,
                 "AGUARDANDO O LMU\nSTANDINGS SEM SIMHUB",
             )
+        if background_enabled:
+            painter.restore()
         if self.edit_mode:
-            painter.setPen(QPen(QColor(colors.get("edit_border", "#9B5CFF")), max(1.0, 2.0 * self._scale), Qt.PenStyle.DashLine))
+            painter.setPen(QPen(QColor(colors.get("edit_border", self._tokens.accent)), max(1.0, 2.0 * self._scale), Qt.PenStyle.DashLine))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(visual_outer)
+            radius = min(
+                self._tokens.border_radius * self._scale,
+                visual_outer.width() / 2.0,
+                visual_outer.height() / 2.0,
+            )
+            painter.drawRoundedRect(visual_outer, radius, radius)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#FFFFFF"))
-            painter.drawRect(self._resize_handle_rect())
+            painter.setBrush(QColor(colors.get("edit_border", self._tokens.accent)))
+            handle = self._resize_handle_rect()
+            painter.drawRoundedRect(handle, 3.0 * self._scale, 3.0 * self._scale)
 
     def _draw_global_header(self, painter: QPainter, rect: QRectF) -> None:
         colors = self.config.get("colors", {})
@@ -766,7 +891,7 @@ class StandingsWidget(QWidget):
         painter.setBrush(
             self._color_with_opacity(
                 colors.get("header_background", "#080B10"),
-                self.config.get("row_opacity", 0.78),
+                self._value("row_opacity"),
             )
         )
         painter.drawRect(rect)
@@ -842,7 +967,7 @@ class StandingsWidget(QWidget):
                     QPen(
                         self._color_with_opacity(
                             colors.get("header_separator", "#2A3540"),
-                            self.config.get("row_opacity", 0.78),
+                            self._value("row_opacity"),
                         ),
                         max(0.7, 1.0 * self._scale),
                     )
@@ -901,15 +1026,12 @@ class StandingsWidget(QWidget):
             return 0.0
 
         original_scale = self._scale
-        show_legend = bool(self.config.get("show_column_legend", False))
+        show_legend = self._bool("show_column_legend")
         minimum_scale_factor = 0.12
 
         def dimensions(scale_factor: float) -> tuple[float, float, float, float]:
             self._scale = original_scale * scale_factor
-            row_height = max(
-                14.0,
-                float(self.config.get("row_height", 54.0)) * self._scale,
-            )
+            row_height = self._row_height()
             category_height = self._category_header_height()
             legend_height = self._legend_height() if show_legend else 0.0
             category_gap = max(2.0, 7.0 * self._scale)
@@ -1006,35 +1128,50 @@ class StandingsWidget(QWidget):
             0.70,
             min(
                 1.60,
-                (float(self.config.get("category_header_height", 50.0)) / 50.0)
+                (float(self._value("category_header_height")) / 50.0)
                 ** 0.5,
             ),
         )
         color = QColor(category.color)
         colors = self.config.get("colors", {})
         gap = max(3.0, 6.0 * self._scale)
-        # Categoria, pilotos e volta dividem a faixa em blocos iguais.
-        equal_width_weight = 1.0
-        definitions: list[tuple[str, float, str]] = [
-            ("class", equal_width_weight, category.class_name)
-        ]
+        definitions: list[tuple[str, str]] = [("class", category.class_name)]
         if category.show_count:
             definitions.append(
-                ("count", equal_width_weight, f"{category.started}/{category.total}")
+                ("count", f"{category.started}/{category.total}")
             )
         lap_label = f"🏁  {category.current_lap}/{category.total_laps_text}"
-        definitions.append(("lap", equal_width_weight, lap_label))
-        available = max(
-            1.0,
-            rect.width() - gap * max(0, len(definitions) - 1),
+        definitions.append(("lap", lap_label))
+        base_category_font = self._section_font(
+            "category_header_font_size", 18.0, rect
         )
-        weight_total = sum(weight for _key, weight, _text in definitions) or 1.0
+        base_category_font.setBold(True)
+        # Blocos proporcionais ao texto medido (antes eram tercos iguais:
+        # "HYPERCAR" cortava em painel estreito enquanto a contagem
+        # sobrava). A fonte e uniforme e encolhe ate todos caberem;
+        # nenhum bloco sobrepoe o vizinho nem corta o nome da classe.
+        padding = 16.0 * self._scale
+        icon_extra = 0.0
+        if category.show_count:
+            icon_extra = min(rect.height() * 0.68, 28.0 * self._scale) + 3.0 * self._scale
+        font = QFont(base_category_font)
+        while True:
+            metrics = QFontMetrics(font)
+            needs = [
+                metrics.horizontalAdvance(text) + padding
+                + (icon_extra if key == "count" else 0.0)
+                for key, text in definitions
+            ]
+            widths = proportional_widths(needs, rect.width(), gap=gap)
+            fits = all(
+                need <= width + 1.0 for need, width in zip(needs, widths)
+            )
+            if fits or font.pixelSize() <= 7:
+                break
+            font.setPixelSize(font.pixelSize() - 1)
         boxes: list[tuple[QRectF, str]] = []
         x = rect.left()
-        for index, (key, weight, text) in enumerate(definitions):
-            width = available * weight / weight_total
-            if index == len(definitions) - 1:
-                width = rect.right() - x
+        for (key, text), width in zip(definitions, widths):
             box = QRectF(
                 x,
                 rect.top(),
@@ -1043,34 +1180,27 @@ class StandingsWidget(QWidget):
             )
             boxes.append((box, text))
             x += width + gap
-        base_category_font = self._section_font(
-            "category_header_font_size", 18.0, rect
-        )
-        base_category_font.setBold(True)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(
             self._color_with_opacity(
                 colors.get("category_header_background", "#151C24"),
-                self.config.get("row_opacity", 0.78),
+                self._value("row_opacity"),
             )
         )
         painter.drawRect(rect.adjusted(0.0, 0.0, 0.0, -3.0 * self._scale))
-        for index, ((key, _weight, _label), (box, text)) in enumerate(
+        for index, ((key, _label), (box, text)) in enumerate(
             zip(definitions, boxes)
         ):
-            painter.setFont(QFont(base_category_font))
             if key == "class":
-                accent_width = max(3.0, 4.0 * self._scale)
-                painter.fillRect(
-                    QRectF(box.left(), box.top(), accent_width, box.height()),
-                    color,
+                draw_class_stripe(
+                    painter, box, color.name(), scale=self._scale
                 )
             if index > 0:
                 painter.setPen(
                     QPen(
                         self._color_with_opacity(
                             colors.get("header_separator", "#2A3540"),
-                            self.config.get("row_opacity", 0.78),
+                            self._value("row_opacity"),
                         ),
                         max(0.7, 1.0 * self._scale),
                     )
@@ -1078,7 +1208,7 @@ class StandingsWidget(QWidget):
                 painter.drawLine(box.topLeft(), box.bottomLeft())
             painter.setPen(QColor(colors.get("text", "#F4F6F8")))
             target = box.adjusted(8 * self._scale, 0, -8 * self._scale, 0)
-            if category.show_count and text == f"{category.started}/{category.total}":
+            if key == "count":
                 size = min(target.height() * .68, target.width() * .26)
                 pixmap = self._static_icon_pixmap(
                     PROJECT_ROOT / "images" / "incos01" / "piloto.png",
@@ -1088,16 +1218,16 @@ class StandingsWidget(QWidget):
                 if pixmap is not None:
                     painter.drawPixmap(int(target.left()), int(target.center().y() - pixmap.height() / 2), pixmap)
                     target.setLeft(target.left() + size + 3 * self._scale)
-            font = painter.font()
-            font.setBold(True)
-            while (
-                font.pixelSize() > 7
-                and QFontMetrics(font).horizontalAdvance(text)
-                > max(1.0, target.width())
-            ):
-                font.setPixelSize(font.pixelSize() - 1)
             painter.setFont(font)
-            painter.drawText(target, Qt.AlignmentFlag.AlignCenter, text)
+            label = painter.fontMetrics().elidedText(
+                text,
+                Qt.TextElideMode.ElideRight,
+                max(1, int(target.width())),
+            )
+            painter.save()
+            painter.setClipRect(box)
+            painter.drawText(target, Qt.AlignmentFlag.AlignCenter, label)
+            painter.restore()
         painter.setPen(QPen(color, max(1.5, 2.0 * self._scale)))
         painter.drawLine(rect.bottomLeft(), rect.bottomRight())
         self._column_content_scale = previous_content_scale
@@ -1138,7 +1268,7 @@ class StandingsWidget(QWidget):
         painter.setBrush(
             self._color_with_opacity(
                 colors.get("legend_background", "#0E1319"),
-                self.config.get("row_opacity", 0.78),
+                self._value("row_opacity"),
             )
         )
         painter.drawRect(rect)
@@ -1168,26 +1298,41 @@ class StandingsWidget(QWidget):
             )
             painter.save()
             painter.setClipRect(cell)
-            painter.setFont(self._section_font("column_legend_font_size", 12.0, rect))
-            painter.setPen(QColor(colors.get("muted", "#A7AFBA")))
+            legend_font = self._section_font("column_legend_font_size", 12.0, rect, letter_spacing=1.0)
             label = labels.get(key, key.upper())
+            while (
+                legend_font.pixelSize() > 6
+                and QFontMetrics(legend_font).horizontalAdvance(label)
+                > max(1.0, cell.width() - 2)
+            ):
+                legend_font.setPixelSize(legend_font.pixelSize() - 1)
+            painter.setFont(legend_font)
+            painter.setPen(QColor(colors.get("muted", "#A7AFBA")))
             label = painter.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, max(1, int(cell.width()-2)))
-            painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, label)
+            if column_alignment(key) == "left":
+                # Cabecalho do piloto acompanha o nome: esquerda, mesmo recuo.
+                painter.drawText(
+                    cell.adjusted(8 * self._scale, 0, -6 * self._scale, 0),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    label,
+                )
+            else:
+                painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, label)
             painter.restore()
             if key != first_column_key:
                 painter.setPen(
                     QPen(
                         self._color_with_opacity(
                             colors.get("header_separator", "#2A3540"),
-                            self.config.get("row_opacity", 0.78),
+                            self._value("row_opacity"),
                         ),
                         max(0.7, 1.0 * self._scale),
                     )
                 )
                 painter.drawLine(cell.topLeft(), cell.bottomLeft())
         if (
-            bool(self.config.get("detach_penalty_column", True))
-            and bool(self.config.get("show_penalty_column", True))
+            self._bool("detach_penalty_column")
+            and self._bool("show_penalty_column", True)
         ):
             popup_gap = max(
                 0.0,
@@ -1215,11 +1360,11 @@ class StandingsWidget(QWidget):
             painter.setBrush(
                 self._color_with_opacity(
                     colors.get("legend_background", "#0E1319"),
-                    self.config.get("row_opacity", 0.78),
+                    self._value("row_opacity"),
                 )
             )
             painter.drawRect(popup)
-            painter.setFont(self._section_font("column_legend_font_size", 12.0, rect))
+            painter.setFont(self._section_font("column_legend_font_size", 12.0, rect, letter_spacing=1.0))
             painter.setPen(QColor(colors.get("muted", "#A7AFBA")))
             painter.drawText(
                 popup,
@@ -1234,7 +1379,7 @@ class StandingsWidget(QWidget):
         cells = self._column_rects(rect)
         draw_cells = type(self)._row_cells_with_pit_borrow(cells, row)
         penalty_cell = next((cell for key, cell in cells if key == "penalty"), None)
-        detached_penalty = bool(self.config.get("detach_penalty_column", True))
+        detached_penalty = self._bool("detach_penalty_column")
         penalty_gap = max(
             0.0,
             float(self.config.get("penalty_column_gap", 0.0)) * self._scale,
@@ -1288,7 +1433,7 @@ class StandingsWidget(QWidget):
                     QPen(
                         self._color_with_opacity(
                             colors.get("column_separator", "#26303A"),
-                            float(self.config.get("row_opacity", 0.78)) * 0.55,
+                            float(self._value("row_opacity")) * 0.55,
                         ),
                         max(0.5, 0.7 * self._scale),
                     )
@@ -1296,7 +1441,7 @@ class StandingsWidget(QWidget):
                 painter.drawLine(cell.topLeft(), cell.bottomLeft())
         if (
             detached_penalty
-            and bool(self.config.get("show_penalty_column", True))
+            and self._bool("show_penalty_column", True)
         ):
             popup_gap = max(
                 0.0,
@@ -1327,30 +1472,21 @@ class StandingsWidget(QWidget):
             painter.restore()
         self._column_content_scale = 1.0
         row_color = self._row_class_color(row, category)
-        painter.fillRect(
-            QRectF(
-                main_rect.left(),
-                main_rect.top(),
-                max(2.0, 3.0 * self._scale),
-                main_rect.height(),
-            ),
-            row_color,
-        )
+        draw_class_stripe(painter, main_rect, row_color.name(), scale=self._scale)
         if row.is_player:
-            painter.fillRect(
-                QRectF(
-                    main_rect.right() - max(2.0, 3.0 * self._scale),
-                    main_rect.top(),
-                    max(2.0, 3.0 * self._scale),
-                    main_rect.height(),
-                ),
-                QColor(colors.get("player_accent", "#FF54B8")),
+            # Destaque do piloto na cor de destaque já configurada.
+            draw_class_stripe(
+                painter,
+                main_rect,
+                colors.get("player_accent", self._tokens.accent),
+                side="right",
+                scale=self._scale,
             )
         painter.setPen(
             QPen(
                 self._color_with_opacity(
                     colors.get("row_separator", "#35404A"),
-                    self.config.get("row_opacity", 0.78),
+                    self._value("row_opacity"),
                 ),
                 max(0.7, 1.0 * self._scale),
             )
@@ -1474,7 +1610,9 @@ class StandingsWidget(QWidget):
                 color = QColor(badge_color(row.badge, colors))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(color)
-                painter.drawRect(target)
+                painter.drawRoundedRect(
+                    target, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+                )
                 self._text(painter, target, label, 0.42, True)
         elif key == "driver":
             target = rect.adjusted(8 * self._scale, 0, -6 * self._scale, 0)
@@ -1482,7 +1620,7 @@ class StandingsWidget(QWidget):
             painter.setPen(self._driver_name_color(row, colors))
             display_name = format_driver_name(
                 row.driver_name,
-                str(self.config.get("driver_name_format", "full")),
+                str(self._value("driver_name_format")),
             )
             text = painter.fontMetrics().elidedText(display_name, Qt.TextElideMode.ElideRight, max(1, int(target.width())))
             painter.drawText(target, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
@@ -1533,13 +1671,15 @@ class StandingsWidget(QWidget):
             )
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(row_color)
-            painter.drawRect(
+            painter.drawRoundedRect(
                 rect.adjusted(
                     horizontal_inset,
                     vertical_inset,
                     -horizontal_inset,
                     -vertical_inset,
-                )
+                ),
+                BADGE_RADIUS * self._scale,
+                BADGE_RADIUS * self._scale,
             )
             self._row_text_fitted(
                 painter,
@@ -1549,7 +1689,7 @@ class StandingsWidget(QWidget):
                 QColor(colors.get("text", "#FFFFFF")),
             )
         elif key == "laps":
-            self._text(painter, rect, f"{row.display_lap:02d}", 0.70, True)
+            self._text(painter, rect, f"{row.display_lap:02d}", 0.70, True, alignment=Qt.AlignmentFlag.AlignCenter)
         elif key == "pit":
             if not row.pit_status_visible:
                 return
@@ -1572,7 +1712,9 @@ class StandingsWidget(QWidget):
                     "#FF54B8" if row.is_class_fastest and row.in_pits else "#D95B00"
                 )
             painter.setBrush(background)
-            painter.drawRect(cell)
+            painter.drawRoundedRect(
+                cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+            )
             self._text(
                 painter,
                 cell,
@@ -1589,18 +1731,18 @@ class StandingsWidget(QWidget):
             else:
                 color = QColor(colors.get("last_lap", "#FFFFFF"))
             self._row_text_fitted(
-                painter, rect, format_lap(row.best_lap_s), True, color
+                painter, rect, format_lap(row.best_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignCenter
             )
         elif key == "last":
             if (
                 row.last_lap_invalidated
-                and bool(self.config.get("show_invalid_lap_status", True))
+                and self._bool("show_invalid_lap_status", True)
             ):
                 color = QColor(
                     colors.get("invalid_lap", "#FF3B45")
                 )
                 text = format_lap(row.last_lap_s)
-                self._row_text_fitted(painter, rect, text, True, color)
+                self._row_text_fitted(painter, rect, text, True, color, alignment=Qt.AlignmentFlag.AlignCenter)
                 return
             if row.last_lap_s <= 0:
                 color = QColor(colors.get("muted", "#A7AFBA"))
@@ -1613,10 +1755,10 @@ class StandingsWidget(QWidget):
             else:
                 color = QColor(colors.get("last_lap", "#FFFFFF"))
             self._row_text_fitted(
-                painter, rect, format_lap(row.last_lap_s), True, color
+                painter, rect, format_lap(row.last_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignCenter
             )
         elif key == "interval":
-            self._text(painter, rect, row.interval_text, 0.68, True)
+            self._text(painter, rect, row.interval_text, 0.68, True, alignment=Qt.AlignmentFlag.AlignCenter)
         elif key == "delta":
             value = row.rolling_delta_s
             if value is None:
@@ -1637,21 +1779,23 @@ class StandingsWidget(QWidget):
                     )
                 )
                 background.setAlphaF(
-                    max(0.0, min(1.0, float(self.config.get("delta_background_opacity", 0.85))))
+                    max(0.0, min(1.0, float(self._value("delta_background_opacity"))))
                 )
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(background)
-                painter.drawRect(
+                painter.drawRoundedRect(
                     rect.adjusted(
                         3 * self._scale,
                         3 * self._scale,
                         -3 * self._scale,
                         -3 * self._scale,
-                    )
+                    ),
+                    BADGE_RADIUS * self._scale,
+                    BADGE_RADIUS * self._scale,
                 )
             self._text(painter, rect, row.rolling_delta_text, 0.68, True)
         elif key == "gap":
-            self._text(painter, rect, row.gap_text, 0.68, True)
+            self._text(painter, rect, row.gap_text, 0.68, True, alignment=Qt.AlignmentFlag.AlignCenter)
         elif key == "penalty":
             # Esta coluna nao herda o fundo da linha: quando nao ha aviso ela
             # fica realmente transparente, inclusive nas linhas vizinhas.
@@ -1663,8 +1807,8 @@ class StandingsWidget(QWidget):
             painter.restore()
             status = type(self)._automatic_status_kind(
                 row,
-                bool(self.config.get("show_invalid_lap_status", True))
-                and not bool(self.config.get("detach_penalty_column", True)),
+                self._bool("show_invalid_lap_status", True)
+                and not self._bool("detach_penalty_column"),
             )
             cell = rect.adjusted(
                 3 * self._scale,
@@ -1700,7 +1844,9 @@ class StandingsWidget(QWidget):
                 background = QColor("#FF54B8")
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(background)
-                painter.drawRect(cell)
+                painter.drawRoundedRect(
+                    cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+                )
                 clock_path = PROJECT_ROOT / "images" / "incos01" / "relogio.png"
                 clock = self._static_icon_pixmap(
                     clock_path,
@@ -1733,7 +1879,9 @@ class StandingsWidget(QWidget):
                 return
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(background)
-            painter.drawRect(cell)
+            painter.drawRoundedRect(
+                cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+            )
             self._text(
                 painter,
                 cell,
@@ -1750,6 +1898,7 @@ class StandingsWidget(QWidget):
                 0.58,
                 True,
                 QColor(colors.get("muted", "#A7AFBA")),
+                alignment=Qt.AlignmentFlag.AlignCenter,
             )
         elif key == "tyre":
             compounds = row.tyre_compounds or (
@@ -1768,7 +1917,7 @@ class StandingsWidget(QWidget):
                     color = QColor(colors.get("energy_mid", "#E49127"))
                 else:
                     color = QColor(colors.get("energy_high", "#FFFFFF"))
-                self._text(painter, rect, f"{prefix}{value:.1f} L", 0.62, True, color)
+                self._text(painter, rect, f"{prefix}{value:.1f} L", 0.62, True, color, alignment=Qt.AlignmentFlag.AlignCenter)
             else:
                 self._draw_percent(painter, rect, row.energy_percent, "energy")
         elif key == "damage":
@@ -1787,11 +1936,18 @@ class StandingsWidget(QWidget):
         source_width: int,
         source_height: int,
     ) -> QRectF:
-        """Ocupa toda a largura da célula sem deformar o logo."""
+        """Ocupa toda a largura da célula sem deformar o logo.
+
+        Logos altos demais para a célula encolhem proporcionalmente em
+        vez de serem cortados nas bordas.
+        """
         width = max(1.0, rect.width())
         height = width * max(1, source_height) / max(1, source_width)
+        if height > rect.height() and height > 0:
+            width *= rect.height() / height
+            height = rect.height()
         return QRectF(
-            rect.left(),
+            rect.center().x() - width / 2.0,
             rect.center().y() - height / 2.0,
             width,
             height,
@@ -1905,7 +2061,7 @@ class StandingsWidget(QWidget):
             status, color = "DQ", "#E5222B"
         elif (
             row.current_lap_invalidated
-            and bool(self.config.get("show_invalid_lap_status", True))
+            and self._bool("show_invalid_lap_status", True)
         ):
             status = "INV"
             color = str(
@@ -1947,7 +2103,7 @@ class StandingsWidget(QWidget):
                 color = colors.get("damage_mid", "#E87531")
             else:
                 color = colors.get("damage_low", "#FFFFFF")
-        self._text(painter, rect, f"{value:.1f}%" if kind == "energy" else f"{value:.0f}%", 0.68, True, QColor(color))
+        self._text(painter, rect, f"{value:.1f}%" if kind == "energy" else f"{value:.0f}%", 0.68, True, QColor(color), alignment=Qt.AlignmentFlag.AlignCenter)
 
     def _draw_tyre(
         self, painter: QPainter, rect: QRectF, compounds: tuple[str, ...]
@@ -1965,7 +2121,7 @@ class StandingsWidget(QWidget):
             return
 
         fallback_color = self.config.get("colors", {}).get("tyre", "#C7B87A")
-        icon_fill = tyre_icon_fill(self.config.get("tyre_icon_scale", 1.25))
+        icon_fill = tyre_icon_fill(self._value("tyre_icon_scale"))
 
         def draw_wheel(wheel_rect: QRectF, token: str) -> None:
             size = min(wheel_rect.width(), wheel_rect.height())
@@ -2062,62 +2218,32 @@ class StandingsWidget(QWidget):
             max(0.0, float(self.config.get("penalty_column_gap", 0.0)))
             * self._scale
             if (
-                bool(self.config.get("detach_penalty_column", True))
-                and any(key == "penalty" for key, _width, _minimum in columns)
+                self._bool("detach_penalty_column")
+                and any(key == "penalty" for key, _w, _m, _f in columns)
             )
             else 0.0
         )
         usable_width = max(1.0, rect.width() - penalty_gap)
-        preferred = [width * self._scale for _key, width, _minimum in columns]
-        minimums = [minimum * self._scale for _key, _width, minimum in columns]
-        preferred_total = sum(preferred)
-        minimum_total = sum(minimums)
-
-        if usable_width >= preferred_total:
-            actual_widths = list(preferred)
-            extra = usable_width - preferred_total
-            driver_index = next(
-                (
-                    index
-                    for index, (key, _width, _minimum) in enumerate(columns)
-                    if key == "driver"
-                ),
-                len(columns) - 1,
-            )
-            if actual_widths:
-                # A sobra aumenta o nome do piloto, sem criar grandes vazios
-                # entre todas as colunas numericas.
-                actual_widths[driver_index] += extra
-            self._layout_width_scale = self._scale
-        elif usable_width >= minimum_total:
-            shrink_needed = preferred_total - usable_width
-            capacities = [
-                max(0.0, width - minimum)
-                for width, minimum in zip(preferred, minimums)
-            ]
-            capacity_total = sum(capacities)
-            if capacity_total > 0.0:
-                actual_widths = [
-                    width - shrink_needed * capacity / capacity_total
-                    for width, capacity in zip(preferred, capacities)
-                ]
-            else:
-                actual_widths = list(minimums)
-            # Os dados mantiveram sua largura natural e usam a fonte padrao.
-            self._layout_width_scale = self._scale
-        else:
-            # Se o usuario deixar o painel extremamente compacto, todas as
-            # colunas e a fonte diminuem juntas, sem recortes independentes.
-            factor = usable_width / max(1.0, minimum_total)
-            actual_widths = [width * factor for width in minimums]
-            self._layout_width_scale = max(
-                0.20,
-                min(3.0, self._scale * factor),
-            )
+        # Largura manual é a largura real da célula vezes a escala;
+        # automáticas acompanham o texto medido. Só com painel mais
+        # estreito que a soma (tela/arraste) entra a prioridade de
+        # encolhimento: nome trunca com reticências antes de qualquer
+        # número ceder; imagens cedem depois; abaixo dos mínimos tudo
+        # (fonte incluída) encolhe pelo mesmo fator.
+        scaled_specs = [
+            (key, width * self._scale, minimum * self._scale, manual)
+            for key, width, minimum, manual in columns
+        ]
+        actual_widths, factor = allocate_column_widths(
+            scaled_specs, usable_width
+        )
+        self._layout_width_scale = max(
+            0.20, min(3.0, self._scale * factor)
+        )
 
         x = rect.left()
         result: list[tuple[str, QRectF]] = []
-        for index, ((key, _preferred, _minimum), actual) in enumerate(
+        for index, ((key, _preferred, _minimum, _manual), actual) in enumerate(
             zip(columns, actual_widths)
         ):
             if key == "penalty":
@@ -2128,61 +2254,85 @@ class StandingsWidget(QWidget):
             x += actual
         return result
 
-    def _column_width_specs(self) -> list[tuple[str, float, float]]:
-        """Retorna (coluna, largura preferida, largura minima)."""
-        enabled = self._enabled_columns()
-        configured_widths = self.config.get("column_widths", {})
-        columns: list[tuple[str, float, float]] = []
-        for key, default_width in self.BASE_COLUMNS:
-            if not enabled.get(key, True):
-                continue
-            if key == "penalty" and bool(
-                self.config.get("detach_penalty_column", True)
-            ):
-                continue
-            preferred = self._effective_column_width(
-                key,
-                float(configured_widths.get(key, default_width)),
-            )
-            preferred = max(24.0, preferred)
-            if key == "driver":
-                # A largura escolhida para o nome é contratual: aumentar 50 px
-                # desloca PIT e todas as colunas seguintes nos mesmos 50 px.
-                # Em painéis menores, o redimensionamento global ainda pode
-                # reduzir tudo proporcionalmente pelo último ramo de layout.
-                minimum = preferred
-            elif key in self.FLEXIBLE_COLUMNS:
-                minimum = min(
-                    preferred,
-                    float(self.FLEXIBLE_MIN_WIDTHS.get(key, 24.0)),
-                )
-            else:
-                minimum = preferred
-            columns.append((key, preferred, minimum))
-        return columns
+    def _column_width_specs(self) -> list[tuple[str, float, float, bool]]:
+        """(coluna, largura preferida, mínima, manual) na escala 1.0.
 
-    def _minimum_panel_width(self) -> int:
-        minimum_content = sum(
-            minimum for _key, _preferred, minimum in self._column_width_specs()
-        ) * self._scale
+        Manual = valor gravado pelo editor em ``column_widths`` para
+        coluna flexível (bandeira/badge/nome/marca/pneus): vale como
+        px da célula na escala do widget, inclusive valores já salvos
+        em configs antigas. Automáticas medem o texto/altura da linha.
+        """
+        configured_widths = self.config.get("column_widths", {}) or {}
+        measured = {
+            key: self._effective_column_width(
+                key, float(configured_widths.get(key, default_width))
+            )
+            for key, default_width in self.BASE_COLUMNS
+            if key not in self.FLEXIBLE_COLUMNS
+        }
+        exclude = (
+            ("penalty",)
+            if self._bool("detach_penalty_column")
+            else ()
+        )
+        return _layout_column_specs(
+            self.BASE_COLUMNS,
+            configured_widths,
+            measured,
+            flexible_columns=self.FLEXIBLE_COLUMNS,
+            flexible_minimums=self.FLEXIBLE_MIN_WIDTHS,
+            enabled=self._enabled_columns(),
+            exclude=exclude,
+        )
+
+    def _minimum_panel_width(self, scale: float | None = None) -> int:
+        """Menor largura sem cortar dado, calculada das colunas visiveis."""
+        effective = self._scale if scale is None else scale
         margin = max(
             2.0,
-            float(self.config.get("panel_margin", 8.0)) * self._scale,
+            float(self._value("panel_margin")) * effective,
+        )
+        return _layout_minimum_panel_width(
+            self._column_width_specs(),
+            scale=effective,
+            margin=margin,
+            reserve=self._penalty_popup_reserve(effective),
+        )
+
+    def _preferred_panel_width(self, scale: float | None = None) -> int:
+        """Largura do painel = soma das colunas na escala dada."""
+        effective = self._scale if scale is None else scale
+        margin = max(
+            2.0,
+            float(self._value("panel_margin")) * effective,
         )
         return max(
-            420,
-            round(
-                minimum_content
-                + 2.0 * margin
-                + self._penalty_popup_reserve()
-                + 2.0
+            self._minimum_panel_width(effective),
+            _layout_preferred_panel_width(
+                self._column_width_specs(),
+                scale=effective,
+                margin=margin,
+                reserve=self._penalty_popup_reserve(effective),
             ),
         )
 
-    def _penalty_popup_reserve(self) -> float:
+    def _reference_panel_width(self) -> int:
+        """Largura de referência: soma das colunas na escala interna.
+
+        É o denominador do fator de arraste — painel nesta largura
+        desenha fonte/linhas/colunas exatamente como configurado
+        (largura manual em px vezes a escala interna).
+        """
+        internal, minimum, maximum = self._scale_bounds()
+        return self._preferred_panel_width(
+            max(minimum, min(maximum, internal))
+        )
+
+    def _penalty_popup_reserve(self, scale: float | None = None) -> float:
+        effective = self._scale if scale is None else scale
         if not (
-            bool(self.config.get("detach_penalty_column", True))
-            and bool(self.config.get("show_penalty_column", True))
+            self._bool("detach_penalty_column")
+            and self._bool("show_penalty_column", True)
         ):
             return 0.0
         configured = float(
@@ -2192,43 +2342,41 @@ class StandingsWidget(QWidget):
         )
         width = max(
             18.0,
-            self._effective_column_width("penalty", configured) * self._scale,
+            self._effective_column_width("penalty", configured) * effective,
         )
         gap = max(
             0.0,
-            float(self.config.get("penalty_column_gap", 0.0)) * self._scale,
+            float(self.config.get("penalty_column_gap", 0.0)) * effective,
         )
         return width + gap
 
     def _enabled_columns(self) -> dict[str, bool]:
         return {
-            "change": bool(self.config.get("show_position_change", True)),
-            "flag": bool(self.config.get("show_country_flag", True)),
-            "badge": bool(self.config.get("show_badge", True)),
-            "brand": bool(self.config.get("show_brand_logo", True)),
-            "number": bool(self.config.get("show_car_number", True)),
-            "laps": bool(self.config.get("show_laps", True)),
-            "pit": bool(self.config.get("show_pit_status", True)),
-            "best": bool(self.config.get("show_best_lap", True)),
-            "last": bool(self.config.get("show_last_lap", True)),
+            "change": self._bool("show_position_change", True),
+            "flag": self._bool("show_country_flag", True),
+            "badge": self._bool("show_badge", True),
+            "brand": self._bool("show_brand_logo", True),
+            "number": self._bool("show_car_number", True),
+            "laps": self._bool("show_laps", True),
+            "pit": self._bool("show_pit_status", True),
+            "best": self._bool("show_best_lap", True),
+            "last": self._bool("show_last_lap", True),
             "interval": (
-                bool(self.config.get("show_interval", True))
-                and not bool(self.config.get("relative_mode", False))
+                self._bool("show_interval", True)
+                and not self._is_relative
                 and self.view.session_type == "Race"
             ),
             "delta": (
-                bool(self.config.get("show_delta", False))
-                and not bool(self.config.get("relative_mode", False))
+                self._bool("show_delta", False)
+                and not self._is_relative
                 and self.view.session_type == "Race"
             ),
-            "gap": bool(self.config.get("show_gap", True)),
-            "penalty": bool(self.config.get("show_penalty_column", True)),
-            "track_limits": bool(
-                self.config.get("show_track_limits_column", True)
-            ),
-            "tyre": bool(self.config.get("show_tyre", True)),
-            "energy": bool(self.config.get("show_energy", True)),
-            "damage": bool(self.config.get("show_damage", True)),
+            "gap": self._bool("show_gap", True),
+            "penalty": self._bool("show_penalty_column", True),
+            "track_limits": self._bool("show_track_limits_column", True),
+            "tyre": self._bool("show_tyre", True),
+            "energy": self._bool("show_energy", True),
+            "damage": self._bool("show_damage", True),
         }
 
     def _has_penalties(self) -> bool:
@@ -2248,13 +2396,25 @@ class StandingsWidget(QWidget):
         color: QColor | None = None,
         alignment: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignCenter,
     ) -> None:
-        painter.setFont(
+        font = (
             self._row_font(bold)
             if self._drawing_driver_row
             else self._font(multiplier, bold)
         )
+        if alignment & Qt.AlignmentFlag.AlignRight:
+            rect = rect.adjusted(0, 0, -SPACING_SM * self._scale, 0)
+        # Ultima garantia contra corte: valor ao vivo mais largo que a
+        # amostra medida encolhe a fonte desta celula, nunca recorta.
+        value = str(text)
+        while (
+            font.pixelSize() > 6
+            and QFontMetrics(font).horizontalAdvance(value)
+            > max(1.0, rect.width())
+        ):
+            font.setPixelSize(font.pixelSize() - 1)
+        painter.setFont(font)
         painter.setPen(color or QColor(self.config.get("colors", {}).get("text", "#FFFFFF")))
-        painter.drawText(rect, alignment, str(text))
+        painter.drawText(rect, alignment, value)
 
     def _row_text_fitted(
         self,
@@ -2263,6 +2423,7 @@ class StandingsWidget(QWidget):
         text: str,
         bold: bool,
         color: QColor,
+        alignment: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignCenter,
     ) -> None:
         """Desenha dados com a mesma fonte uniforme de toda a linha."""
         font = self._row_font(bold)
@@ -2271,14 +2432,26 @@ class StandingsWidget(QWidget):
             3.0
             * getattr(self, "_layout_width_scale", 1.0),
         )
-        target = rect.adjusted(padding, 0, -padding, 0)
+        right_padding = (
+            SPACING_SM * self._scale
+            if alignment & Qt.AlignmentFlag.AlignRight
+            else padding
+        )
+        target = rect.adjusted(padding, 0, -right_padding, 0)
+        value = str(text)
+        while (
+            font.pixelSize() > 6
+            and QFontMetrics(font).horizontalAdvance(value)
+            > max(1.0, target.width())
+        ):
+            font.setPixelSize(font.pixelSize() - 1)
         painter.setFont(font)
         painter.setPen(color)
-        painter.drawText(target, Qt.AlignmentFlag.AlignCenter, str(text))
+        painter.drawText(target, alignment, value)
 
     def _row_font(self, bold: bool) -> QFont:
         """Fonte uniforme em negrito para todas as linhas de pilotos."""
-        font = QFont(str(self.config.get("font_name", "Bahnschrift Condensed")))
+        font = QFont(str(self._value("font_name")))
         # O argumento e mantido por compatibilidade com os chamadores antigos,
         # mas STR e Relative usam sempre peso em negrito para letras e numeros.
         font.setBold(True)
@@ -2286,15 +2459,15 @@ class StandingsWidget(QWidget):
             0.70,
             min(
                 1.55,
-                (float(self.config.get("row_height", 54.0)) / 54.0) ** 0.5,
+                (float(self._value("row_height")) / 54.0) ** 0.5,
             ),
         )
         base_row_height = max(
             14.0,
-            float(self.config.get("row_height", 54.0)),
+            float(self._value("row_height")),
         )
         base_size = min(
-            float(self.config.get("font_size", 26)) * row_scale,
+            float(self._value("font_size")) * row_scale,
             base_row_height * 0.68,
         )
         font.setPixelSize(
@@ -2306,36 +2479,43 @@ class StandingsWidget(QWidget):
                 ),
             )
         )
-        return font
+        return apply_tabular_numbers(font)
 
     def _font(self, multiplier: float, bold: bool, emoji: bool = False) -> QFont:
-        family = "Segoe UI Emoji" if emoji else str(self.config.get("font_name", "Bahnschrift Condensed"))
+        family = "Segoe UI Emoji" if emoji else str(self._value("font_name"))
         font = QFont(family)
         # Mantem todas as informacoes do painel em negrito, inclusive chamadas
         # que historicamente pediam fonte normal (ex.: textos auxiliares).
         font.setBold(True)
         row_scale = max(
             0.70,
-            min(1.55, (float(self.config.get("row_height", 54.0)) / 54.0) ** 0.5),
+            min(1.55, (float(self._value("row_height")) / 54.0) ** 0.5),
         )
         # Em layouts compactos, o piso antigo de 6 px fazia várias
         # alterações de largura parecerem não afetar o texto. Um piso menor
         # preserva a escala linear; o recorte da célula evita sobreposição.
         requested = (
-            float(self.config.get("font_size", 26))
+            float(self._value("font_size"))
             * multiplier * self._scale * row_scale
             * getattr(self, "_column_content_scale", 1.0)
         )
         row_height = max(
             14.0,
-            float(self.config.get("row_height", 54.0)) * self._scale,
+            float(self._value("row_height")) * self._scale,
         )
         font.setPixelSize(max(3, round(min(requested, row_height * .68))))
-        return font
+        return apply_tabular_numbers(font)
 
-    def _section_font(self, config_key: str, default_size: float, rect: QRectF, multiplier: float = 1.0) -> QFont:
-        """Fonte independente para cada faixa do cabeçalho."""
-        font = QFont(str(self.config.get("font_name", "Bahnschrift Condensed")))
+    def _section_font(self, config_key: str, default_size: float, rect: QRectF, multiplier: float = 1.0, letter_spacing: float = 0.0) -> QFont:
+        """Fonte independente para cada faixa do cabeçalho.
+
+        Sem a chave na config, vale o default de fábrica do widget
+        (Standings e Relative têm tamanhos diferentes).
+        """
+        table_default = self._default(config_key)
+        if table_default is not None:
+            default_size = float(table_default)
+        font = QFont(str(self._value("font_name")))
         font.setBold(True)
         requested = (
             float(self.config.get(config_key, default_size))
@@ -2344,27 +2524,35 @@ class StandingsWidget(QWidget):
             * getattr(self, "_column_content_scale", 1.0)
         )
         font.setPixelSize(max(3, round(min(requested, max(3.0, rect.height() * .78)))))
-        return font
+        if letter_spacing:
+            try:
+                font.setLetterSpacing(
+                    QFont.SpacingType.AbsoluteSpacing,
+                    letter_spacing * self._scale,
+                )
+            except Exception:
+                pass
+        return apply_tabular_numbers(font)
 
     def _global_header_height(self) -> float:
         return max(
             18.0,
-            float(self.config.get("global_header_height", 58.0)) * self._scale,
-            float(self.config.get("global_header_font_size", 20.0)) * self._scale * 1.35,
+            float(self._value("global_header_height")) * self._scale,
+            float(self._value("global_header_font_size")) * self._scale * 1.35,
         )
 
     def _category_header_height(self) -> float:
         return max(
             14.0,
-            float(self.config.get("category_header_height", 50.0)) * self._scale,
-            float(self.config.get("category_header_font_size", 18.0)) * self._scale * 1.35,
+            float(self._value("category_header_height")) * self._scale,
+            float(self._value("category_header_font_size")) * self._scale * 1.35,
         )
 
     def _legend_height(self) -> float:
         return max(
             12.0,
             30.0 * self._scale,
-            float(self.config.get("column_legend_font_size", 12.0)) * self._scale * 1.45,
+            float(self._value("column_legend_font_size")) * self._scale * 1.45,
         )
 
     def _resize_handle_rect(self) -> QRectF:
@@ -2381,6 +2569,11 @@ class StandingsWidget(QWidget):
             self._resize_origin = event.globalPosition().toPoint()
             self._resize_width = self.width()
             self._resize_height = self.height()
+            # Referência fixa durante o arraste: fator = largura
+            # alvo / referência, sem realimentação a cada movimento.
+            self._drag_reference_width = float(
+                self._reference_panel_width()
+            )
             self.setCursor(Qt.CursorShape.SizeFDiagCursor)
         else:
             self._dragging = True
@@ -2395,7 +2588,15 @@ class StandingsWidget(QWidget):
         if self._resizing:
             delta = event.globalPosition().toPoint() - self._resize_origin
             width = max(self.minimumWidth(), self._resize_width + delta.x())
-            if bool(self.config.get("auto_fit_height", True)):
+            # Arrastar escala o conteúdo junto: fonte, altura das
+            # linhas, colunas (manuais em px da referência vezes o
+            # fator) e ícones acompanham a nova largura. A altura
+            # automática segue a escala via resizeEvent.
+            reference = self._drag_reference_width or float(
+                self._reference_panel_width()
+            )
+            self._set_resize_factor_for_width(width, reference)
+            if self._bool("auto_fit_height"):
                 self.resize(width, self.height())
             else:
                 self.resize(

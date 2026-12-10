@@ -41,6 +41,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    draw_text_legible,
+    legible_panel_opacity,
+    opaque_enough,
+    resolve_tokens,
+    rgba_css,
+)
+
 from .battery_models import (
     BatteryViewData,
 )
@@ -247,6 +256,22 @@ class BatteryGauge(QWidget):
             2.0 * s,
         )
 
+        body_rect = QRectF(body_x, body_y, body_w, body_h)
+        # Interior do medidor com piso de opacidade (trilho uniforme da
+        # base) e halo escuro sob a borda: a silhueta da bateria nao
+        # some sobre fundo claro, e a faixa de carga continua semantica.
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(
+            opaque_enough(
+                str(self.colors.get("bar_background", "#191F26"))
+            )
+        )
+        painter.drawRoundedRect(body_rect, radius, radius)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(
+            QPen(QColor(0, 0, 0, 170), border_width + max(1.5, 2.0 * s))
+        )
+        painter.drawRoundedRect(body_rect, radius, radius)
         painter.setPen(
             QPen(
                 QColor(
@@ -258,23 +283,9 @@ class BatteryGauge(QWidget):
                 border_width,
             )
         )
-        painter.setBrush(
-            Qt.BrushStyle.NoBrush
-        )
-        painter.drawRoundedRect(
-            QRectF(
-                body_x,
-                body_y,
-                body_w,
-                body_h,
-            ),
-            radius,
-            radius,
-        )
+        painter.drawRoundedRect(body_rect, radius, radius)
 
-        painter.setPen(
-            Qt.PenStyle.NoPen
-        )
+        painter.setPen(QPen(QColor(0, 0, 0, 170), max(1.0, 1.2 * s)))
         painter.setBrush(
             QBrush(
                 QColor(
@@ -319,16 +330,21 @@ class BatteryGauge(QWidget):
                     self._fill_color()
                 )
             )
+            fill_rect = QRectF(
+                body_x + pad,
+                body_y + body_h - pad - fill_h,
+                body_w - pad * 2.0,
+                fill_h,
+            )
             painter.drawRoundedRect(
-                QRectF(
-                    body_x + pad,
-                    body_y
-                    + body_h
-                    - pad
-                    - fill_h,
-                    body_w - pad * 2.0,
-                    fill_h,
-                ),
+                fill_rect,
+                max(1.0, 3.0 * s),
+                max(1.0, 3.0 * s),
+            )
+            painter.setPen(QPen(QColor(0, 0, 0, 150), max(1.0, 1.2 * s)))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(
+                fill_rect,
                 max(1.0, 3.0 * s),
                 max(1.0, 3.0 * s),
             )
@@ -348,7 +364,7 @@ class BatteryGauge(QWidget):
                 round(18 * s),
             )
         )
-        painter.setFont(font)
+        painter.setFont(apply_tabular_numbers(font))
         painter.setPen(
             QPen(
                 QColor(
@@ -359,13 +375,9 @@ class BatteryGauge(QWidget):
                 )
             )
         )
-        painter.drawText(
-            QRectF(
-                0,
-                battery_area_h,
-                w,
-                h - battery_area_h,
-            ),
+        draw_text_legible(
+            painter,
+            QRectF(0, battery_area_h, w, h - battery_area_h),
             Qt.AlignmentFlag.AlignCenter,
             f"{self.charge_pct:.0f}%",
         )
@@ -444,17 +456,13 @@ class ComparisonBar(QWidget):
             4.0 * self.scale,
         )
 
-        painter.setPen(
-            Qt.PenStyle.NoPen
-        )
+        # Trilho uniforme com piso de opacidade e contorno escuro.
         painter.setBrush(
-            QColor(
-                self.colors.get(
-                    "bar_background",
-                    "#191F26",
-                )
+            opaque_enough(
+                str(self.colors.get("bar_background", "#191F26"))
             )
         )
+        painter.setPen(QPen(QColor(0, 0, 0, 170), max(1.0, 1.2 * self.scale)))
         painter.drawRoundedRect(
             rect,
             radius,
@@ -462,6 +470,11 @@ class ComparisonBar(QWidget):
         )
 
         center = rect.center().x()
+        # Halo sob a linha central (amarela some sobre fundo claro).
+        painter.setPen(
+            QPen(QColor(0, 0, 0, 190), max(2.0, 3.5 * self.scale))
+        )
+        painter.drawLine(QLineF(center, rect.top(), center, rect.bottom()))
         painter.setPen(
             QPen(
                 QColor(
@@ -532,10 +545,8 @@ class ComparisonBar(QWidget):
                 )
             )
 
-        painter.setPen(
-            Qt.PenStyle.NoPen
-        )
         painter.setBrush(color)
+        painter.setPen(QPen(QColor(0, 0, 0, 150), max(1.0, 1.2 * self.scale)))
         painter.drawRoundedRect(
             fill,
             radius,
@@ -1365,13 +1376,14 @@ class BatteryWidget(QWidget):
             "colors",
             {},
         )
+        tokens = resolve_tokens(self.config)
         background = colors.get(
             "background",
-            "#090D12",
+            tokens.background,
         )
-        panel = colors.get(
-            "panel",
-            "#151C24",
+        panel = rgba_css(
+            colors.get("panel", tokens.panel),
+            legible_panel_opacity(0.94),
         )
         border = colors.get(
             "border",
@@ -1434,11 +1446,11 @@ class BatteryWidget(QWidget):
         )
         radius = max(
             4,
-            round(10 * scale),
+            round(tokens.border_radius * scale),
         )
         card_radius = max(
             3,
-            round(6 * scale),
+            round((tokens.border_radius - 4) * scale),
         )
         border_width = max(
             1,
@@ -1448,6 +1460,11 @@ class BatteryWidget(QWidget):
             2,
             round(4 * scale),
         )
+
+        for label in self.findChildren(QLabel):
+            font = label.font()
+            font.setFamily(font_name)
+            label.setFont(apply_tabular_numbers(font))
 
         self.setStyleSheet(
             f"""

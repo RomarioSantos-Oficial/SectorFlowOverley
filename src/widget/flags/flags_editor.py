@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
+from src.widget.base.style import apply_editor_style
 
 
 class FlagsEditor(QDialog):
@@ -68,6 +69,7 @@ class FlagsEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        self._tokens = apply_editor_style(self, self.config)
 
     def _build_behavior(self) -> None:
         group = QGroupBox(

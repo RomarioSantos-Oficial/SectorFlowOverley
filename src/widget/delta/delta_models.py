@@ -3,6 +3,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+try:
+    from ..base.config_defaults import config_bool
+except ImportError:  # carregado direto do arquivo pelos testes puros
+    import importlib.util as _ilu
+
+    _spec = _ilu.spec_from_file_location(
+        "sectorflow_config_defaults",
+        Path(__file__).resolve().parents[1] / "base" / "config_defaults.py",
+    )
+    _defaults = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_defaults)
+    config_bool = _defaults.config_bool
+
 
 SECTOR_NEUTRAL = "neutral"
 SECTOR_BETTER = "better"
@@ -41,10 +54,18 @@ class FastestLapData:
 @dataclass(slots=True)
 class DeltaViewData:
     delta_s: float = 0.0
+    # False = sem volta de referencia valida para comparar (mostra
+    # "--.---" neutro em vez de um numero errado ou do delta do jogo).
+    delta_available: bool = True
     session_time_text: str = "--:--:--"
     session_name: str = "Waiting"
     track_state: str = "Unknown"
     split_label: str = ""
+    # Temperaturas/hora do dia da MESMA sessao que o widget ja recebe
+    # (ambient_temp_c/track_temp_c/time_of_day); None/0 = sem dado.
+    air_temp_c: float | None = None
+    track_temp_c: float | None = None
+    time_of_day_s: float | None = None
 
     # Valores de limites de pista, independentes da contagem de punições.
     penalties: int = 0
@@ -64,3 +85,155 @@ class DeltaViewData:
     fastest_alpha: float = 0.0
     sector_visible: bool = False
     session_key: str = ""
+
+
+# Roxo classico de volta mais rapida: e a cor que o programa ja usava na
+# borda da secao fastest_lap (#6036AE) — contraste ~8:1 com texto branco.
+FASTEST_LAP_PURPLE = "#6036AE"
+
+# Accents dos temas: colors.fastest ja foi recoloreado para um destes pela
+# troca de tema (antes de a cor virar semantica), entao esse valor nao e
+# personalizacao do usuario e nao deve pintar a faixa de amarelo/ciano.
+_THEME_ACCENTS = {"#FFD21F", "#8B4DFF", "#00C2FF", "#FFFFFF"}
+
+
+def fastest_strip_color(colors: object, section_style: object = None) -> str:
+    """Cor da faixa do anuncio de volta mais rapida.
+
+    Personalizacao explicita vence: ``colors.fastest`` fora dos accents
+    de tema, ou o fundo da secao alterado do padrao antigo (#0E1319).
+    Valor igual ao accent de um tema e resto da recoloreacao antiga e
+    cai no roxo semantico (borda configurada da secao ou o padrao).
+    """
+    palette = colors if isinstance(colors, dict) else {}
+    custom = str(palette.get("fastest", "") or "").strip()
+    if custom and custom.upper() not in _THEME_ACCENTS:
+        return custom
+    style = section_style if isinstance(section_style, dict) else {}
+    background = str(style.get("background", "") or "").strip()
+    if background and background.upper() not in ("#0E1319", "#000000"):
+        return background
+    border = str(style.get("border", "") or "").strip()
+    if border and border.upper() not in _THEME_ACCENTS:
+        return border
+    return FASTEST_LAP_PURPLE
+
+
+def format_temperature_c(value: float | None) -> str:
+    """Temperatura do cabecalho: ``20°``; sem dado (None/0) vira ``--°``."""
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return "--°"
+    if number == 0.0:
+        return "--°"
+    return f"{number:.0f}°"
+
+
+def format_day_time(seconds: float | None) -> str:
+    """Hora do dia da sessao: ``12:04``; sem dado vira ``--:--``."""
+    try:
+        number = float(seconds)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return "--:--"
+    if number <= 0:
+        return "--:--"
+    total = int(number) % 86400
+    return f"{total // 3600:02d}:{(total % 3600) // 60:02d}"
+
+
+def announcement_kind(
+    sector_visible: bool,
+    fastest_visible: bool,
+) -> str | None:
+    """Quem ocupa a linha de anúncio do Delta.
+
+    Melhor setor e melhor volta dividem a MESMA linha (sem fundo
+    colorido, indicação na cor das letras). Quando os dois apareceriam
+    juntos, o setor tem prioridade e a volta espera o setor sair —
+    os tempos de exibição/fade de cada um não mudam.
+    """
+    if sector_visible:
+        return "sector"
+    if fastest_visible:
+        return "fastest"
+    return None
+
+
+def gain_loss_enabled(config: object) -> bool:
+    """Exibição de ganho/perda do delta (barra, número e histórico).
+
+    Chave nova ``show_gain_loss``, ligada por padrão: config antiga sem
+    a chave mantém o comportamento atual. Desligada, o desenho mantém
+    painel/trilho/linha central e omite preenchimento, marcador,
+    número e linhas do histórico.
+    """
+    if not isinstance(config, dict):
+        return True
+    return config_bool(config.get("show_gain_loss", True), True)
+
+
+def _hex_to_rgb(value: str) -> tuple[int, int, int] | None:
+    text = value.strip().lstrip("#")
+    if len(text) == 3:
+        text = "".join(char * 2 for char in text)
+    if len(text) == 8:
+        text = text[2:]
+    if len(text) != 6:
+        return None
+    try:
+        return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+    except ValueError:
+        return None
+
+
+def _luminance(rgb: tuple[int, int, int]) -> float:
+    channels = []
+    for value in rgb:
+        channel = value / 255.0
+        channels.append(
+            channel / 12.92
+            if channel <= 0.04045
+            else ((channel + 0.055) / 1.055) ** 2.4
+        )
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def _contrast(first: str, second: str) -> float:
+    rgb_a = _hex_to_rgb(first)
+    rgb_b = _hex_to_rgb(second)
+    if rgb_a is None or rgb_b is None:
+        return 1.0
+    lum_a, lum_b = _luminance(rgb_a), _luminance(rgb_b)
+    lighter, darker = max(lum_a, lum_b), min(lum_a, lum_b)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def fastest_text_color(
+    colors: object,
+    section_style: object = None,
+    background: str = "#000000",
+) -> str:
+    """Cor das LETRAS do anúncio de melhor volta (sem fundo colorido).
+
+    Parte da cor semântica roxa (:func:`fastest_strip_color`, que já
+    resolve personalização) e clareia em direção ao branco até ler
+    sobre o fundo — o roxo clássico #6036AE sobre preto tem contraste
+    baixo demais para ser a cor do texto. Cor personalizada já legível
+    é preservada exatamente.
+    """
+    base = fastest_strip_color(colors, section_style)
+    rgb = _hex_to_rgb(base)
+    if rgb is None:
+        return FASTEST_LAP_PURPLE
+    if _contrast(base, background) >= 4.5:
+        return base
+    for step in range(1, 21):
+        factor = step / 20.0
+        mixed = tuple(
+            round(channel + (255 - channel) * factor) for channel in rgb
+        )
+        candidate = "#{:02X}{:02X}{:02X}".format(*mixed)
+        if _contrast(candidate, background) >= 4.5:
+            return candidate
+    return "#FFFFFF"

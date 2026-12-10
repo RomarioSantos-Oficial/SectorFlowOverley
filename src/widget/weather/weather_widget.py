@@ -32,6 +32,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QFrame,
+    QGraphicsDropShadowEffect,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -41,8 +42,19 @@ from PySide6.QtWidgets import (
 )
 
 from src.i18n import tr
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    legible_panel_opacity,
+    resolve_tokens,
+    rgba_css,
+)
 
 from .weather_icons import WeatherIconManager
+from .weather_layout import (
+    unified_weather_layout,
+    weather_background_enabled,
+    weather_panel_color,
+)
 from .weather_models import (
     WeatherForecast,
     WeatherSample,
@@ -153,7 +165,34 @@ class WeatherWidget(QWidget):
             0,
             0,
         )
-        self.main_layout.setSpacing(4)
+        self.main_layout.setSpacing(0)
+
+        # Painel UNICO atras de todos os blocos (atual, previsao e
+        # indicadores): um fundo continuo, blocos proximos e alinhados,
+        # em vez de cada bloco com seu fundo solto e espacado.
+        self.root_panel = QFrame()
+        self.root_panel.setObjectName(
+            "WeatherRootPanel"
+        )
+        # Garante que o fundo do painel unico da stylesheet seja
+        # pintado de verdade (sem isso o QFrame pode nao pintar).
+        self.root_panel.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True,
+        )
+        self.root_layout = QVBoxLayout(
+            self.root_panel
+        )
+        self.root_layout.setContentsMargins(
+            0,
+            0,
+            0,
+            0,
+        )
+        self.root_layout.setSpacing(2)
+        self.main_layout.addWidget(
+            self.root_panel
+        )
 
         self.top_layout = QHBoxLayout()
         self.top_layout.setContentsMargins(
@@ -162,8 +201,8 @@ class WeatherWidget(QWidget):
             0,
             0,
         )
-        self.top_layout.setSpacing(4)
-        self.main_layout.addLayout(
+        self.top_layout.setSpacing(2)
+        self.root_layout.addLayout(
             self.top_layout
         )
 
@@ -408,7 +447,7 @@ class WeatherWidget(QWidget):
         self.wet_status.hide()
         self.rain_indicator.hide()
         self.wet_indicator.hide()
-        self.main_layout.addWidget(
+        self.root_layout.addWidget(
             self.status_panel
         )
         self.status_panel.hide()
@@ -835,6 +874,12 @@ class WeatherWidget(QWidget):
         fallback_state: str,
     ) -> None:
         configured = str(self.config.get(config_key, default_path) or "").strip()
+        if not configured or configured == default_path:
+            # Padrao: imagem de images/tempo (gotas/Pista_molhada) via
+            # WeatherIconManager, sobre o painel/pilula escura. Imagem
+            # propria configurada no editor continua sendo usada abaixo.
+            self._set_icon(label, fallback_state)
+            return
         path = Path(configured)
         if not path.is_absolute():
             path = PROJECT_ROOT / path
@@ -914,42 +959,28 @@ class WeatherWidget(QWidget):
         )
         s = self._responsive_scale
 
-        gap = max(
-            2,
-            round(
-                float(
-                    self.config.get(
-                        "bar_gap",
-                        4,
-                    )
-                )
-                * s
-            ),
+        metrics = unified_weather_layout(
+            s,
+            float(self.config.get("bar_gap", 4) or 4),
         )
-        self.main_layout.setSpacing(gap)
+        gap = metrics.gap
+        pad = metrics.padding
+        # Um painel so: respiro nas bordas do conjunto, blocos
+        # proximos com o mesmo gap pequeno em todas as direcoes.
+        self.root_layout.setSpacing(gap)
+        self.root_layout.setContentsMargins(pad, pad, pad, pad)
         self.top_layout.setSpacing(gap)
         self.status_layout.setSpacing(gap)
-        self.current_grid.setContentsMargins(
-            0,
-            0,
-            0,
-            0,
-        )
+        self.status_layout.setContentsMargins(0, 0, 0, 0)
+        self.current_grid.setContentsMargins(0, 0, 0, 0)
         self.current_grid.setHorizontalSpacing(
-            max(8, round(12 * s))
+            metrics.current_spacing
         )
         self.current_grid.setVerticalSpacing(
             max(1, round(2 * s))
         )
-        self.forecast_layout.setContentsMargins(
-            gap,
-            0,
-            0,
-            0,
-        )
-        self.forecast_layout.setSpacing(
-            max(2, round(5 * s))
-        )
+        self.forecast_layout.setContentsMargins(0, 0, 0, 0)
+        self.forecast_layout.setSpacing(gap)
 
         icon_size = max(
             28,
@@ -974,7 +1005,7 @@ class WeatherWidget(QWidget):
                 icon_size,
             )
 
-        metric_icon_size = max(30, round(icon_size * 1.25))
+        metric_icon_size = icon_size
         for icon in (self.rain_metric_icon, self.wet_metric_icon):
             icon.setProperty("weather_icon_size", metric_icon_size)
             icon.setFixedSize(metric_icon_size, metric_icon_size)
@@ -990,12 +1021,9 @@ class WeatherWidget(QWidget):
             )
 
         for card in self.forecast_cards:
-            forecast_icon = max(
-                30,
-                round(
-                    icon_size * 1.25
-                ),
-            )
+            # Mesmo tamanho do icone atual: previsao legivel de relance,
+            # sem icones maiores que o clima corrente.
+            forecast_icon = icon_size
             card["icon"].setProperty(
                 "weather_icon_size", forecast_icon
             )
@@ -1003,11 +1031,12 @@ class WeatherWidget(QWidget):
                 forecast_icon,
                 forecast_icon,
             )
+            card_pad = unified_weather_layout(s).card_padding
             card["layout"].setContentsMargins(
-                0,
-                0,
-                0,
-                0,
+                card_pad,
+                card_pad,
+                card_pad,
+                card_pad,
             )
             card["layout"].setSpacing(
                 0
@@ -1065,10 +1094,11 @@ class WeatherWidget(QWidget):
             "colors",
             {},
         )
+        tokens = resolve_tokens(self.config)
         font_name = str(
             self.config.get(
                 "font_name",
-                "Arial",
+                tokens.font_family,
             )
         )
         base_font = max(
@@ -1102,65 +1132,101 @@ class WeatherWidget(QWidget):
         )
         radius = max(
             3,
-            round(5 * scale),
+            round(tokens.border_radius * scale),
         )
-        padding = max(
-            1,
-            round(2 * scale),
-        )
-        wet_padding = max(
+        card_radius = max(
             3,
-            round(6 * scale),
-        )
-        wet_font_size = max(
-            8,
-            round(
-                base_font
-                * 0.90
-                * scale
-            ),
+            round((tokens.border_radius - 4) * scale),
         )
         border = max(
             1,
             round(1 * scale),
         )
+        # Painel ligado nunca fica transparente demais: era o bug do
+        # Weather (fundo transparente, numeros brancos e icones amarelos
+        # sumindo sobre asfalto claro/arquibancada). Fundo desligado
+        # explicitamente (show_background=False) e respeitado; ai os
+        # rotulos ganham pilula escura e os icones tem halo.
+        show_background = weather_background_enabled(self.config)
+        panel_opacity = legible_panel_opacity(0.94)
+        # Cor principal/geral do painel unico = cor do fundo dos
+        # blocos (cinza-azulado), nao outra cor de painel.
+        panel = rgba_css(
+            weather_panel_color(colors, tokens.panel),
+            panel_opacity,
+        )
+        border_color = colors.get(
+            "border",
+            tokens.border,
+        )
+        if show_background:
+            # Fundo unificado: um painel continuo (cor de painel atual,
+            # cinza-azulado) atras de todos os blocos juntos; blocos e
+            # cartoes internos sem fundo proprio.
+            root_style = (
+                f"background-color: {panel};"
+                f" border: {border}px solid {border_color};"
+                f" border-radius: {radius}px;"
+            )
+            frame_style = "background: transparent; border: none;"
+            card_style = "background: transparent; border: none;"
+            label_pill = "background: transparent; border: none;"
+        else:
+            root_style = "background: transparent; border: none;"
+            frame_style = "background: transparent; border: none;"
+            card_style = "background: transparent; border: none;"
+            # Desligado = sem fundo nenhum, nem pilula atras do texto.
+            label_pill = "background: transparent; border: none;"
+        # Icones PNG de images/tempo (sol amarelo etc.) tambem precisam
+        # de separacao do cenario quando o pano de fundo esta desligado.
+        icon_pill = "background: transparent; border: none;"
 
-        background = colors.get(
-            "background",
-            "#0A0F17",
-        )
-        panel = colors.get(
-            "panel",
-            "#161616",
-        )
         track = colors.get(
             "track_temp",
             "#FFAA00",
         )
         air = colors.get(
             "air_temp",
-            "#FFFFFF",
+            tokens.text,
         )
         muted = colors.get(
             "muted",
-            "#999999",
+            tokens.muted,
         )
         forecast_text = colors.get(
             "forecast_text",
-            "#E0E0E0",
+            tokens.text,
         )
-        wet_background = colors.get(
-            "wet_background",
-            "#0C274A",
+        wet_background = rgba_css(
+            colors.get("wet_background", "#0C274A"),
+            panel_opacity,
         )
         wet_text = colors.get(
             "wet_text",
             "#00AAFF",
         )
-        border_color = colors.get(
-            "border",
-            "#344155",
+        # Indicador tambem perde o fundo quando o pano esta desligado.
+        metric_style = (
+            f"background-color: {wet_background};"
+            f" border: {border}px solid {wet_text};"
+            f" border-radius: {card_radius}px;"
+            if show_background
+            else "background: transparent; border: none;"
         )
+        self._apply_text_shadow(not show_background)
+
+        # Temperaturas/minutos alinhados: algarismos tabulares nos rotulos
+        # numericos (a stylesheet cuida de tamanho/peso/cor).
+        for label in (
+            [self.track_temp, self.air_temp,
+             self.rain_metric_value, self.wet_metric_value]
+            + [card["time"] for card in self.forecast_cards]
+            + [card["temp"] for card in self.forecast_cards]
+            + [card["rain"] for card in self.forecast_cards]
+        ):
+            font = label.font()
+            font.setFamily(font_name)
+            label.setFont(apply_tabular_numbers(font))
 
         self.setStyleSheet(
             f"""
@@ -1170,93 +1236,103 @@ class WeatherWidget(QWidget):
                 font-family: "{font_name}";
             }}
 
+            QFrame#WeatherRootPanel {{
+                {root_style}
+            }}
+
             QFrame#CurrentWeatherPanel,
             QFrame#ForecastPanel,
             QFrame#WeatherStatusPanel {{
-                background: transparent;
-                border: none;
+                {frame_style}
             }}
 
             QLabel#TrackTemp {{
-                background: transparent;
+                {label_pill}
                 color: {track};
-                border: none;
-                padding: 0px;
                 font-size: {value_size}px;
                 font-weight: 900;
             }}
 
             QLabel#AirTemp {{
-                background: transparent;
+                {label_pill}
                 color: {air};
-                border: none;
-                padding: 0px;
                 font-size: {value_size}px;
                 font-weight: 900;
             }}
 
-            QLabel#WetStatus {{
-                background-color: {wet_background};
-                color: {wet_text};
-                border: {border}px solid {wet_text};
-                border-radius: {radius}px;
-                padding: {wet_padding}px;
-                font-size: {wet_font_size}px;
-                font-weight: 900;
+            QLabel#CurrentIcon,
+            QLabel#ForecastIcon,
+            QLabel#WeatherMetricIcon {{
+                {icon_pill}
+                color: {forecast_text};
+                font-size: {time_size}px;
+                font-weight: bold;
             }}
 
             QFrame#WeatherMetric {{
-                background: transparent;
-                border: none;
-            }}
-
-            QLabel#WeatherMetricIcon {{
-                background: transparent;
-                border: none;
+                {metric_style}
             }}
 
             QLabel#WeatherMetricValue {{
                 background: transparent;
-                color: {wet_text};
                 border: none;
-                padding: 0px;
+                color: {wet_text};
+                padding: 0px {max(2, round(4 * scale))}px;
                 font-size: {forecast_size}px;
                 font-weight: 900;
             }}
 
             QFrame#ForecastCard {{
-                background: transparent;
-                border: none;
+                {card_style}
             }}
 
             QLabel#ForecastTime {{
+                {label_pill}
                 color: {muted};
                 font-size: {time_size}px;
                 font-weight: 900;
             }}
 
             QLabel#ForecastTemp {{
-                background: transparent;
+                {label_pill}
                 color: {forecast_text};
-                border: none;
-                padding: 0px;
                 font-size: {forecast_size}px;
                 font-weight: 900;
             }}
 
             QLabel#ForecastRain {{
+                {label_pill}
                 color: {wet_text};
-                font-size: {time_size}px;
-                font-weight: bold;
-            }}
-
-            QLabel#ForecastIcon {{
-                color: {forecast_text};
                 font-size: {time_size}px;
                 font-weight: bold;
             }}
             """
         )
+
+
+    def _apply_text_shadow(self, enabled: bool) -> None:
+        """Contorno/sombra nos textos e icones sem fundo atras.
+
+        Com o pano desligado nao ha fundo nenhum; a sombra mantem a
+        leitura sobre cenario claro sem virar um bloco de fundo.
+        """
+        labels = (
+            [self.track_icon, self.weather_icon, self.track_temp,
+             self.air_temp, self.rain_metric_icon,
+             self.rain_metric_value, self.wet_metric_icon,
+             self.wet_metric_value]
+            + [card[key] for card in self.forecast_cards
+               for key in ("time", "icon", "temp", "rain")]
+        )
+        for label in labels:
+            if enabled:
+                effect = QGraphicsDropShadowEffect(label)
+                effect.setBlurRadius(4)
+                effect.setOffset(1, 1)
+                effect.setColor(QColor(0, 0, 0, 220))
+                label.setGraphicsEffect(effect)
+            else:
+                label.setGraphicsEffect(None)
 
     def set_edit_mode(
         self,

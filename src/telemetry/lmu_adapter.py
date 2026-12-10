@@ -345,6 +345,12 @@ class LMUAdapter:
                                 getattr(score, "mTimeIntoLap", 0.0)
                             ),
                             "lap_start_event_time_s": lap_start_et,
+                            "vehicle_elapsed_time_s": safe_float(
+                                getattr(raw_vehicle, "mElapsedTime", 0.0)
+                            ) if raw_vehicle is not None else 0.0,
+                            "telemetry_lap_start_event_time_s": safe_float(
+                                getattr(raw_vehicle, "mLapStartET", 0.0)
+                            ) if raw_vehicle is not None else 0.0,
                             "gap_ahead_s": safe_float(score.mTimeBehindNext),
                             "gap_leader_s": safe_float(score.mTimeBehindLeader),
                             "laps_behind_ahead": safe_int(
@@ -439,6 +445,14 @@ class LMUAdapter:
                             radar_pos is not None and radar_forward is not None
                         ),
                         is_player=bool(score.mIsPlayer),
+                        vehicle_elapsed_time_s=(
+                            safe_float(getattr(raw_vehicle, "mElapsedTime", 0.0))
+                            if raw_vehicle is not None else 0.0
+                        ),
+                        telemetry_lap_start_event_time_s=(
+                            safe_float(getattr(raw_vehicle, "mLapStartET", 0.0))
+                            if raw_vehicle is not None else 0.0
+                        ),
                     )
                 )
 
@@ -848,6 +862,7 @@ class LMUAdapter:
                 ),
             ),
             current_lap_invalidated=current_invalid,
+            tc_active=bool(getattr(raw, "mTCActive", False)),
             last_lap_invalidated=last_invalid,
             regen_kw=safe_float(
                 getattr(raw, "mRegen", 0.0)

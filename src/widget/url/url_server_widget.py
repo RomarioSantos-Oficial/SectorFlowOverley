@@ -13,6 +13,8 @@ from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QPoint, QTimer, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from .url_page import index_html
+
 try:
     from zeroconf import ServiceInfo, Zeroconf
 except ImportError:  # Permite executar o código-fonte sem a dependência opcional.
@@ -214,24 +216,7 @@ class UrlServerWidget(QWidget):
     def closeEvent(self, event) -> None: self.stop_server(); event.accept()
 
     def _index_html(self) -> str:
-        rows = "".join(
-            f'<li><a href="/widget/{html.escape(key, quote=True)}">'
-            f'{html.escape(key.replace("_", " ").title())}</a></li>'
-            for key in sorted(self.sources)
-        )
-        if not rows:
-            rows = "<li>Nenhum widget foi publicado ainda.</li>"
-        return (
-            '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            '<title>SectorFlow · Compartilhamento</title>'
-            '<style>body{font:16px Arial;background:#090d15;color:#fff;max-width:720px;'
-            'margin:0 auto;padding:24px}a{color:#67e8f9;font-size:18px}li{margin:14px 0}'
-            '.hint{color:#aab6c7}</style>'
-            '<h1>SectorFlow</h1><h2>Widgets compartilhados</h2>'
-            '<p class="hint">Abra um dos links abaixo neste dispositivo ou use-o '
-            'como fonte de navegador no OBS.</p><ul>' + rows + '</ul></html>'
-        )
+        return index_html(self.sources, self.config)
 
     def _widget_html(self, widget_id: str) -> str:
         if widget_id not in self.sources: return '<!doctype html><meta charset="utf-8"><body>Widget não publicado</body>'

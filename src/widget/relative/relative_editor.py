@@ -1,9 +1,14 @@
 from __future__ import annotations
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QSpinBox
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel,
+    QSpinBox,
+)
+from src.widget.base.style import section_label
 from src.widget.standings.standings_editor import StandingsEditor
 
 
 class RelativeEditor(StandingsEditor):
+    IS_RELATIVE = True
     COLUMN_WIDTHS = (
         ("position", "Posição", 46.0),
         ("change", "Mudança de posição", 60.0),
@@ -24,6 +29,8 @@ class RelativeEditor(StandingsEditor):
     )
 
     def __init__(self, config, parent=None):
+        config = dict(config)
+        config["relative_mode"] = True
         super().__init__(config, parent)
         self.setWindowTitle("Editar Relative")
 
@@ -34,6 +41,7 @@ class RelativeEditor(StandingsEditor):
             "A ordem usa a posição física circular na pista. O jogador fica "
             "no centro; carros à frente aparecem acima e carros atrás abaixo."
         )
+        note.setObjectName("mutedNote")
         note.setWordWrap(True)
         form.addRow(note)
         for key, label, default in (
@@ -44,15 +52,15 @@ class RelativeEditor(StandingsEditor):
             control.setValue(int(self.config.get(key, default)))
             control.valueChanged.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, control)
-        for key, label, default in (
-            ("show_global_header", "Cabeçalho global:", False),
-            ("show_column_legend", "Legenda das colunas:", False),
+        for key, label in (
+            ("show_global_header", "Cabeçalho global:"),
+            ("show_column_legend", "Legenda das colunas:"),
+            ("position_change_in_class", "Mudança na categoria:"),
         ):
-            check = QCheckBox(); check.setChecked(bool(self.config.get(key, default)))
+            check = QCheckBox(); check.setChecked(self._checked(key))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
-        header_label = QLabel("Informações do cabeçalho")
-        header_label.setStyleSheet("font-weight: 700; margin-top: 8px;")
+        header_label = section_label("INFORMAÇÕES DO CABEÇALHO")
         form.addRow(header_label)
         for key, label in (
             ("show_header_session_type", "Tipo da sessão:"),
@@ -65,7 +73,7 @@ class RelativeEditor(StandingsEditor):
             ("show_header_source", "Fonte dos dados:"),
         ):
             check = QCheckBox()
-            check.setChecked(bool(self.config.get(key, True)))
+            check.setChecked(self._checked(key, True))
             check.toggled.connect(
                 lambda value, current=key: self._set(current, value)
             )
@@ -76,6 +84,8 @@ class RelativeEditor(StandingsEditor):
         group = QGroupBox("Colunas")
         form = QFormLayout(group)
         note = QLabel("Posição, piloto e gap relativo são obrigatórios.")
+        note.setObjectName("mutedNote")
+        note.setWordWrap(True)
         form.addRow(note)
         options = (
             ("show_position_change", "Mudança de posição:", True),
@@ -90,18 +100,38 @@ class RelativeEditor(StandingsEditor):
             ("show_pit_status", "Tempo/status do pit:", True),
             ("show_track_limits_column", "Punição:", True),
             ("show_penalty_column", "Informação:", True),
+            ("detach_penalty_column", "Informação fora do bloco:", True),
             ("show_energy", "Bateria/Energia:", True),
             ("show_damage", "Dano:", True),
         )
         for key, label, default in options:
-            check = QCheckBox(); check.setChecked(bool(self.config.get(key, default)))
+            check = QCheckBox(); check.setChecked(self._checked(key, default))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
-        widths = self.config.setdefault("column_widths", {})
-        form.addRow(QLabel("Largura individual das colunas"))
-        note_width = QLabel(
-            "As outras colunas acompanham automaticamente o texto e a altura da linha."
+        name_format = QComboBox()
+        name_format.addItem("Nome completo (Romario Santos)", "full")
+        name_format.addItem(
+            "Nome + sobrenome abreviado (Romario S.)", "first_last_initial"
         )
+        name_format.addItem(
+            "Nome abreviado + sobrenome (R. Santos)", "first_initial_last"
+        )
+        selected_index = name_format.findData(str(self._value("driver_name_format")))
+        name_format.setCurrentIndex(max(0, selected_index))
+        name_format.currentIndexChanged.connect(
+            lambda _index: self._set(
+                "driver_name_format", str(name_format.currentData())
+            )
+        )
+        form.addRow("Formato do nome do piloto:", name_format)
+        widths = self.config.setdefault("column_widths", {})
+        form.addRow(section_label("LARGURA INDIVIDUAL DAS COLUNAS"))
+        note_width = QLabel(
+            "Cada largura vale em px na escala do widget e o painel acompanha "
+            "a soma das colunas. As outras acompanham automaticamente o "
+            "texto e a altura da linha."
+        )
+        note_width.setObjectName("mutedNote")
         note_width.setWordWrap(True)
         form.addRow(note_width)
         for key, label, default in self.COLUMN_WIDTHS:
@@ -112,4 +142,21 @@ class RelativeEditor(StandingsEditor):
             control.setValue(float(widths.get(key, default)))
             control.valueChanged.connect(lambda value, current=key: self._set_column_width(current, value))
             form.addRow(label + ":", control)
+        self.layout_content.addWidget(group)
+
+
+    def _build_local_source(self) -> None:
+        # Fonte única: o pipeline compartilhado Standings/Relative é
+        # alimentado pela config do Standings. Mostrar os mesmos
+        # controles aqui fazia um editor sobrescrever o outro.
+        group = QGroupBox("Fontes de dados do LMU")
+        form = QFormLayout(group)
+        note = QLabel(
+            "Standings e Relative usam o mesmo pipeline de dados. "
+            "REST local, consulta externa e split são configurados "
+            "no editor do Standings e valem para os dois."
+        )
+        note.setObjectName("mutedNote")
+        note.setWordWrap(True)
+        form.addRow(note)
         self.layout_content.addWidget(group)

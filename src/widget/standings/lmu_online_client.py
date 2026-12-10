@@ -20,6 +20,7 @@ except ImportError:  # pragma: no cover - somente Windows possui o LMU
     winreg = None
 
 from .standings_models import OnlineDriverIdentity, OnlineSnapshot
+from src.widget.base.config_defaults import STANDINGS_DEFAULTS, config_bool
 
 
 _EVENT_ID_PATTERN = re.compile(
@@ -140,9 +141,9 @@ class LMUOnlineIdentityClient:
             with self._lock:
                 self._snapshot.split_label = ""
                 self._snapshot.event_id = ""
-        if not bool(self.config.get("online_enrichment", False)):
+        if not config_bool(self.config.get("online_enrichment", STANDINGS_DEFAULTS["online_enrichment"]), STANDINGS_DEFAULTS["online_enrichment"]):
             return
-        if not bool(self.config.get("use_cloud_profiles", False)):
+        if not config_bool(self.config.get("use_cloud_profiles", STANDINGS_DEFAULTS["use_cloud_profiles"]), STANDINGS_DEFAULTS["use_cloud_profiles"]):
             return
         now = time.monotonic()
         interval = max(
@@ -304,7 +305,7 @@ class LMUOnlineIdentityClient:
         )
 
     def _collect_snapshot(self, session: Any | None) -> OnlineSnapshot:
-        timeout = max(0.5, float(self.config.get("online_timeout_seconds", 2.5)))
+        timeout = max(0.5, float(self.config.get("online_timeout_seconds", 3)))
         configured_base = str(self.config.get("local_api_base", "")).strip()
         if configured_base:
             local_base = configured_base.rstrip("/")
@@ -355,7 +356,7 @@ class LMUOnlineIdentityClient:
         cloud_split_label = ""
         cloud_error = ""
         cloud_available = False
-        if bool(self.config.get("use_cloud_profiles", False)) and event_id:
+        if config_bool(self.config.get("use_cloud_profiles", STANDINGS_DEFAULTS["use_cloud_profiles"]), STANDINGS_DEFAULTS["use_cloud_profiles"]) and event_id:
             try:
                 cloud_split_label = self._fetch_cloud_split(
                     local_base=local_base,
@@ -372,7 +373,7 @@ class LMUOnlineIdentityClient:
         # conserva `splitLabel` da sala anterior durante a transicao; usar o
         # fallback `cloud_split_label or split_label` ressuscitava exatamente
         # esse valor obsoleto quando a sessao atual nao possuia divisao.
-        if bool(self.config.get("use_cloud_profiles", False)):
+        if config_bool(self.config.get("use_cloud_profiles", STANDINGS_DEFAULTS["use_cloud_profiles"]), STANDINGS_DEFAULTS["use_cloud_profiles"]):
             split_label = cloud_split_label
         if not split_allowed:
             split_label = ""

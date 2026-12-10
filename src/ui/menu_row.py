@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QCheckBox,
+    QSizePolicy,
 )
 from src.i18n import tr
 
@@ -35,11 +36,23 @@ class MenuRow(QFrame):
 
         self.title_label = QLabel(title)
         self.title_label.setObjectName("rowTitle")
+        self.title_label.setWordWrap(True)
+        self.title_label.setMinimumWidth(0)
+        self.title_label.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        self.setMinimumWidth(0)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
 
         self.status_label = QLabel()
         self.status_label.setObjectName("rowStatus")
 
         self.toggle = QCheckBox()
+        self.toggle.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+        )
         self.toggle.setChecked(enabled)
         self.toggle.setCursor(Qt.CursorShape.PointingHandCursor)
         self.toggle.toggled.connect(
@@ -49,6 +62,9 @@ class MenuRow(QFrame):
         # Sempre guarde o texto-base. O tradutor de runtime aplica o idioma
         # quando a linha aparece e consegue retornar ao português depois.
         self.edit_button = QPushButton("Editar")
+        self.edit_button.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+        )
         self.edit_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.edit_button.setEnabled(editable and implemented)
         self.edit_button.clicked.connect(

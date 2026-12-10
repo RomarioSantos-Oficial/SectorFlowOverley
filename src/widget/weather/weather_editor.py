@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
+from src.widget.base.style import apply_editor_style
 
 from src.i18n import tr
 
@@ -91,6 +92,9 @@ class WeatherEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        # Mesma linguagem do menu principal (tokens do tema resolvido da
+        # config), controles >=32px e rolagem sem corte em janela pequena.
+        self._tokens = apply_editor_style(self, self.config)
 
     def _build_content(self) -> None:
         group = QGroupBox(
@@ -134,15 +138,21 @@ class WeatherEditor(QDialog):
                 "Chuva nos blocos futuros:",
                 False,
             ),
+            (
+                # Ligado por padrao: sem fundo, os numeros brancos e os
+                # icones amarelos somem sobre asfalto claro.
+                "show_background",
+                "Pano de fundo do clima:",
+                True,
+            ),
         ):
             check = QCheckBox()
+            raw_value = self.config.get(key, default)
             check.setChecked(
-                bool(
-                    self.config.get(
-                        key,
-                        default,
-                    )
-                )
+                raw_value.strip().casefold()
+                not in {"false", "0", "no", "nao", "não", "off", ""}
+                if isinstance(raw_value, str)
+                else bool(raw_value)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -584,8 +594,8 @@ class WeatherEditor(QDialog):
         )
 
         labels = {
-            "background": "Fundo dos blocos",
-            "panel": "Fundo das temperaturas",
+            "background": "Fundo principal do clima",
+            "panel": "Fundo das temperaturas (legado)",
             "track_temp": "Temperatura da pista",
             "air_temp": "Temperatura do ar",
             "muted": "Texto dos minutos",

@@ -1,12 +1,22 @@
 from __future__ import annotations
 
+import importlib.util
+import sys
 import unittest
+from pathlib import Path
 
-from src.widget.delta.delta_personal_best import (
-    DeltaPositionSynchronizer,
-    interpolate_trace_elapsed,
-)
 from src.laps.timing import resolve_live_lap_elapsed
+
+ROOT = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location(
+    "delta_personal_best_pure", ROOT / "src/widget/delta/delta_personal_best.py"
+)
+_pb = importlib.util.module_from_spec(_spec)
+sys.modules["delta_personal_best_pure"] = _pb
+_spec.loader.exec_module(_pb)
+DeltaPositionSynchronizer = _pb.DeltaPositionSynchronizer
+interpolate_trace_elapsed = _pb.interpolate_trace_elapsed
+completed_lap_delta = _pb.completed_lap_delta
 
 
 class DeltaPersonalBestTests(unittest.TestCase):
@@ -22,11 +32,21 @@ class DeltaPersonalBestTests(unittest.TestCase):
 
     def test_clamps_to_trace_boundaries(self) -> None:
         trace = [
+            {"distance": 0.0, "elapsed_s": 0.0},
+            {"distance": 0.5, "elapsed_s": 50.0},
+            {"distance": 1.0, "elapsed_s": 100.0},
+        ]
+        self.assertEqual(interpolate_trace_elapsed(trace, -0.1), 0.0)
+        self.assertEqual(interpolate_trace_elapsed(trace, 1.1), 100.0)
+
+    def test_partial_trace_is_not_a_reference(self) -> None:
+        # Traço sem começo/fim da volta não serve de referência: melhor
+        # mostrar sem referência do que ganho/perda errado na posição.
+        trace = [
             {"distance": 0.1, "elapsed_s": 5.0},
             {"distance": 0.9, "elapsed_s": 95.0},
         ]
-        self.assertEqual(interpolate_trace_elapsed(trace, -0.1), 5.0)
-        self.assertEqual(interpolate_trace_elapsed(trace, 1.1), 95.0)
+        self.assertIsNone(interpolate_trace_elapsed(trace, 0.5))
 
     def test_ignores_invalid_samples_and_orders_points(self) -> None:
         trace = [
@@ -39,8 +59,6 @@ class DeltaPersonalBestTests(unittest.TestCase):
         self.assertAlmostEqual(interpolate_trace_elapsed(trace, 0.25), 25.0)
 
     def test_completed_lap_delta_uses_full_lap_times(self) -> None:
-        from src.widget.delta.delta_personal_best import completed_lap_delta
-
         self.assertAlmostEqual(completed_lap_delta(56.0, 52.0), 4.0)
         self.assertAlmostEqual(completed_lap_delta(50.0, 52.0), -2.0)
         self.assertIsNone(completed_lap_delta(56.0, 52.0, invalidated=True))

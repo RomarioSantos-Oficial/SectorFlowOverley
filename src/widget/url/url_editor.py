@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import tr
 from src.widget.base.editor_layout import add_editor_tab
+from src.widget.base.style import apply_editor_style
 
 AVAILABLE = tuple(
     definition.widget_id for definition in WIDGET_DEFINITIONS
@@ -53,11 +54,13 @@ class UrlEditor(QDialog):
         root.addWidget(tabs, 1)
 
         connection_page = add_editor_tab(tabs, "Rede local")
-        connection_page.addWidget(QLabel(
+        intro = QLabel(
             "Este servidor compartilha os overlays com celulares e computadores "
             "conectados à mesma rede Wi-Fi ou por cabo. Abra o link do painel no "
             "outro dispositivo para escolher um widget."
-        ))
+        )
+        intro.setWordWrap(True)
+        connection_page.addWidget(intro)
         connection = QGroupBox("Servidor de compartilhamento")
         form = QFormLayout(connection)
         host = QLineEdit(str(self.config.get("bind_host", "0.0.0.0")))
@@ -90,18 +93,22 @@ class UrlEditor(QDialog):
         dashboard_layout.addWidget(self.dashboard_copy)
         links_form.addRow("Painel compartilhado:", dashboard_row)
         connection_page.addWidget(links)
-        connection_page.addWidget(QLabel(
+        hint = QLabel(
             "Se o link não abrir, confira se os dispositivos estão na mesma rede, "
             "se o firewall do Windows permitiu o SectorFlow e se a rede não está "
             "com isolamento de clientes ativado."
-        ))
+        )
+        hint.setWordWrap(True)
+        connection_page.addWidget(hint)
         connection_page.addStretch(1)
 
         widgets_page = add_editor_tab(tabs, "Widgets compartilhados")
-        widgets_page.addWidget(QLabel(
+        widgets_hint = QLabel(
             "Ative os widgets que deseja compartilhar. Cada link pode ser aberto "
             "separadamente no celular, em outro PC ou como fonte de navegador no OBS."
-        ))
+        )
+        widgets_hint.setWordWrap(True)
+        widgets_page.addWidget(widgets_hint)
         group = QGroupBox("Publicação individual")
         widgets_form = QFormLayout(group)
         chosen = set(self.config.get("published_widgets", []))
@@ -135,6 +142,7 @@ class UrlEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        self._tokens = apply_editor_style(self, self.config)
         self._refresh_links()
 
     def _set(self, key: str, value: Any) -> None:

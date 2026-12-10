@@ -72,24 +72,36 @@ class DeltaSectorTracker:
             self._positive(getattr(player_row, "best_sector2_s", 0.0)),
             self._positive(getattr(player_row, "best_sector3_s", 0.0)),
         ]
+        # Tupla (mesmo vazia) = comparacao contra a volta arquivada,
+        # a mesma referencia da linha do delta. Nesse modo o melhor
+        # setor isolado da sessao NUNCA substitui um setor arquivado
+        # ausente: era uma das causas de "setor verde, linha perdendo"
+        # (duas referencias diferentes). None = comparacao pessoal
+        # desligada, e ai vale o melhor setor pessoal da sessao.
+        archived_mode = isinstance(personal_best_sectors, (list, tuple))
         archived_personal_best = (
             [self._positive(value) for value in personal_best_sectors[:3]]
-            if isinstance(personal_best_sectors, (list, tuple))
+            if archived_mode
             else [None, None, None]
         )
         if len(archived_personal_best) < 3:
             archived_personal_best.extend([None] * (3 - len(archived_personal_best)))
         personal_best = [
-            archived_personal_best[index] or session_personal_best[index]
+            archived_personal_best[index]
+            if archived_mode
+            else session_personal_best[index]
             for index in range(3)
         ]
         for index, value in enumerate(personal_best):
-            if value is not None:
-                # O traçado arquivado e a referencia fixa; nao o substituimos
-                # por um setor isolado mais rapido obtido em outra volta.
+            if archived_mode:
+                # Referencia fixa e exatamente a arquivada; setor
+                # ausente limpa qualquer valor antigo em cache.
                 self._personal_best_values[index] = value
-            elif self._personal_best_values[index] is None and session_personal_best[index] is not None:
-                self._personal_best_values[index] = session_personal_best[index]
+            elif value is not None and (
+                self._personal_best_values[index] is None
+                or value < self._personal_best_values[index]
+            ):
+                self._personal_best_values[index] = value
         session_best = self._session_best_sectors(
             session,
             str(getattr(player_row, "vehicle_class", "") or ""),
@@ -155,12 +167,9 @@ class DeltaSectorTracker:
                 time_s=current,
                 status=status,
             )
-            if (
-                archived_personal_best[index] is None
-                and (
-                    self._personal_best_values[index] is None
-                    or current < self._personal_best_values[index]
-                )
+            if not archived_mode and (
+                self._personal_best_values[index] is None
+                or current < self._personal_best_values[index]
             ):
                 self._personal_best_values[index] = current
             self.last_changed_index = index

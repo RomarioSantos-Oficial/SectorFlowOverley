@@ -8,6 +8,14 @@ from typing import Any, Sequence
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen
 from src.i18n import tr
+from .graph_logic import graph_plot_rect, tc_highlight_enabled, tc_segment_indexes
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    contrast_ratio,
+    draw_text_legible,
+    legible_panel_opacity,
+    opaque_enough,
+)
 
 
 @dataclass(slots=True)
@@ -89,6 +97,7 @@ class DriverPanelRenderer:
         config: dict[str, Any], edit_mode: bool = False,
         reference_throttle_history: Sequence[float] = (),
         reference_brake_history: Sequence[float] = (),
+        tc_history: Sequence[bool] = (),
     ) -> None:
         del rpm_history, steering_history, speed_history
         painter.save()
@@ -97,7 +106,7 @@ class DriverPanelRenderer:
 
         color_cfg = config.get("colors", {})
         outer_bg = QColor(color_cfg.get("background", "#10151D"))
-        outer_bg.setAlphaF(max(0.0, min(1.0, float(config.get("background_opacity", 0.88)))))
+        outer_bg.setAlphaF(legible_panel_opacity(config.get("background_opacity", 1.0)))
         outer_border = QColor(color_cfg.get("border", "#424B56"))
         text = QColor(color_cfg.get("text", "#FFFFFF"))
         muted = QColor(color_cfg.get("muted", "#AAB2BD"))
@@ -114,6 +123,9 @@ class DriverPanelRenderer:
             "steering": QColor(color_cfg.get("steering_graph", "#C084FC")),
             "throttle_reference": QColor(color_cfg.get("personal_best_throttle", "#37B9FF")),
             "brake_reference": QColor(color_cfg.get("personal_best_brake", "#FFB547")),
+            # Amarelo do trecho com TC atuando (mesmo amarelo dos
+            # pontos de destaque do grafico).
+            "tc_highlight": QColor(color_cfg.get("tc_highlight", "#FFD21F")),
         }
 
         scale = max(0.12, min(2.5, min(bounds.width() / 1600.0, bounds.height() / 650.0)))
@@ -210,7 +222,7 @@ class DriverPanelRenderer:
             }
             self._graph(
                 painter, section_rects["graph"], graph_series, colors,
-                text, muted, config, scale,
+                text, muted, config, scale, tc_history,
             )
 
         if "pedals" in section_rects:
@@ -243,8 +255,8 @@ class DriverPanelRenderer:
         painter: QPainter, rect: QRectF, background: QColor,
         border: QColor, scale: float, radius: float = 8.0,
     ) -> None:
-        painter.setPen(QPen(border, max(0.8, 1.0 * scale)))
-        painter.setBrush(background)
+        painter.setPen(QPen(border, max(1.0, 1.0 * scale)))
+        painter.setBrush(opaque_enough(background))
         if radius > 0.0:
             painter.drawRoundedRect(rect, radius, radius)
         else:
@@ -281,7 +293,7 @@ class DriverPanelRenderer:
             value_width,
             value_height,
         )
-        value_bg = QColor(color_cfg.get("rpm_value_background", "#050505"))
+        value_bg = opaque_enough(str(color_cfg.get("rpm_value_background", "#050505")))
         value_border = QColor(color_cfg.get("rpm_value_border", "#292929"))
         painter.setPen(QPen(value_border, max(0.8, 1.0 * scale)))
         painter.setBrush(value_bg)
@@ -293,7 +305,7 @@ class DriverPanelRenderer:
             7.0, True,
         ))
         painter.setPen(text)
-        painter.drawText(value_rect, Qt.AlignmentFlag.AlignCenter, value)
+        draw_text_legible(painter, value_rect, Qt.AlignmentFlag.AlignCenter, value)
 
         # Três luzes centralizadas, grupo limitado a 35% da largura do overlay.
         max_group_width = max(0.0, bounds.width() * 0.35)
@@ -324,8 +336,8 @@ class DriverPanelRenderer:
                 fill = purple if data.rpm_flash_phase else red
             else:
                 fill = red if active else QColor("#321014")
-            painter.setPen(QPen(value_border, max(0.8, 1.0 * scale)))
-            painter.setBrush(fill)
+            painter.setPen(QPen(value_border, max(1.0, 1.0 * scale)))
+            painter.setBrush(opaque_enough(fill))
             painter.drawRect(light)
 
     def _rpm(
@@ -381,7 +393,7 @@ class DriverPanelRenderer:
             1.0,
             (bar.width() - block_gap * (block_count - 1)) / block_count,
         )
-        painter.setPen(Qt.PenStyle.NoPen)
+        block_border = QColor(color_cfg.get("rpm_border", color_cfg.get("border", "#FFFFFF")))
         for index, base_color in enumerate(cell_colors):
             cell = QRectF(
                 bar.left() + index * (block_width + block_gap),
@@ -391,13 +403,17 @@ class DriverPanelRenderer:
             threshold = bar_thresholds[stage]
             active = ratio + 1e-9 >= threshold
             fill = flash_color if raw_ratio >= flash_at and active else base_color if active else QColor("#171717")
-            painter.setBrush(fill)
+            # Borda fina em todos os blocos: estágio inativo (#171717 sobre
+            # preto) continua localizado sem trocar as cores do RPM.
+            painter.setPen(QPen(block_border, max(0.8, 1.0 * scale)))
+            painter.setBrush(opaque_enough(fill))
             painter.drawRect(cell)
 
     def _graph(
         self, painter: QPainter, rect: QRectF,
         series: dict[str, Sequence[float]], colors: dict[str, QColor],
         text: QColor, muted: QColor, config: dict[str, Any], scale: float,
+        tc_history: Sequence[bool] = (),
     ) -> None:
         color_cfg = config.get("colors", {})
         panel = QColor(color_cfg.get("graph_background", "#000000"))
@@ -408,40 +424,9 @@ class DriverPanelRenderer:
         if graph.width() <= 4 or graph.height() <= 4:
             return
 
-        if bool(config.get("graph_show_grid", False)):
-            grid = QColor(color_cfg.get("grid", "#242424"))
-            grid_pen = QPen(grid, max(0.5, 0.65 * scale))
-            grid_pen.setStyle(Qt.PenStyle.DotLine)
-            painter.setPen(grid_pen)
-            for index in range(1, 4):
-                y = graph.bottom() - graph.height() * index / 4
-                painter.drawLine(QPointF(graph.left(), y), QPointF(graph.right(), y))
-            vertical_count = max(2, min(40, int(config.get("graph_vertical_lines", 8))))
-            for index in range(1, vertical_count):
-                x = graph.left() + graph.width() * index / vertical_count
-                painter.drawLine(QPointF(x, graph.top()), QPointF(x, graph.bottom()))
-
-        # Linha horizontal fina que representa o topo da escala (100%).
-        reference = QColor(color_cfg.get("graph_reference", "#AAB2BD"))
-        painter.setPen(QPen(reference, max(0.6, 0.8 * scale)))
-        painter.drawLine(QPointF(graph.left(), graph.top()), QPointF(graph.right(), graph.top()))
-
-        if bool(config.get("graph_show_scale_labels", False)):
-            painter.setFont(self._font(config, max(6.5, 8.0 * scale), False))
-            painter.setPen(muted)
-            for percent in (100, 75, 50, 25, 0):
-                y = graph.bottom() - graph.height() * percent / 100.0
-                label_rect = QRectF(rect.left(), y - 5 * scale, 25 * scale, 10 * scale)
-                painter.drawText(
-                    label_rect,
-                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                    f"{percent}",
-                )
-
         enabled = config.get("pedal_elements", {})
-        painter.save()
-        painter.setClipRect(graph)
         glow = bool(config.get("graph_curve_glow", True))
+        drawn: list[tuple[str, Sequence[float], float, bool]] = []
         for name, values in series.items():
             base_name = name.removesuffix("_reference")
             if not bool(enabled.get(base_name, True)):
@@ -454,9 +439,67 @@ class DriverPanelRenderer:
                 global_width = max(0.5, min(12.0, float(config.get("graph_line_width", 3.6))))
                 width = individual_width * (global_width / 3.6)
                 dashed = False
+            drawn.append((
+                name, values,
+                max(0.5, min(12.0, width * (1.35 if not dashed else 1.0) * scale)),
+                dashed,
+            ))
+        # Area util com margem interna: a linha em 0% e em 100% fica
+        # inteira dentro do grafico, sem colar/cortar na borda.
+        max_line_width = max((item[2] for item in drawn), default=3.0)
+        plot_left, plot_top, plot_width, plot_height = graph_plot_rect(
+            graph.left(), graph.top(), graph.width(), graph.height(),
+            max_line_width,
+        )
+        plot = QRectF(plot_left, plot_top, plot_width, plot_height)
+        if plot.width() <= 4 or plot.height() <= 4:
+            return
+
+        if bool(config.get("graph_show_grid", False)):
+            grid = QColor(color_cfg.get("grid", "#242424"))
+            grid_pen = QPen(grid, max(0.5, 0.65 * scale))
+            grid_pen.setStyle(Qt.PenStyle.DotLine)
+            painter.setPen(grid_pen)
+            for index in range(1, 4):
+                y = plot.bottom() - plot.height() * index / 4
+                painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            vertical_count = max(2, min(40, int(config.get("graph_vertical_lines", 8))))
+            for index in range(1, vertical_count):
+                x = plot.left() + plot.width() * index / vertical_count
+                painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+
+        # Linha horizontal fina que representa o topo da escala (100%),
+        # alinhada ao topo da area util (onde a curva de 100% passa).
+        reference = QColor(color_cfg.get("graph_reference", "#AAB2BD"))
+        painter.setPen(QPen(reference, max(0.6, 0.8 * scale)))
+        painter.drawLine(QPointF(plot.left(), plot.top()), QPointF(plot.right(), plot.top()))
+
+        if bool(config.get("graph_show_scale_labels", False)):
+            painter.setFont(self._font(config, max(6.5, 8.0 * scale), False))
+            painter.setPen(muted)
+            for percent in (100, 75, 50, 25, 0):
+                y = plot.bottom() - plot.height() * percent / 100.0
+                label_rect = QRectF(rect.left(), y - 5 * scale, 25 * scale, 10 * scale)
+                draw_text_legible(painter,
+                    label_rect,
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                    f"{percent}",
+                )
+
+        painter.save()
+        painter.setClipRect(graph)
+        highlight_tc = tc_highlight_enabled(config)
+        for name, values, width, dashed in drawn:
+            segments = (
+                tc_segment_indexes(values, tc_history)
+                if highlight_tc and not dashed
+                else []
+            )
             self._draw_curve(
-                painter, graph, values, colors[name],
-                max(0.5, min(12.0, width * (1.35 if not dashed else 1.0) * scale)), dashed, glow and not dashed,
+                painter, plot, values, colors[name], width, dashed,
+                glow and not dashed,
+                tc_segments=segments,
+                tc_color=colors["tc_highlight"],
             )
         painter.restore()
 
@@ -485,8 +528,8 @@ class DriverPanelRenderer:
             for index in marker_indices:
                 x_ratio, value = normalized[index]
                 point = QPointF(
-                    graph.left() + graph.width() * x_ratio,
-                    graph.bottom() - graph.height() * value,
+                    plot.left() + plot.width() * x_ratio,
+                    plot.bottom() - plot.height() * value,
                 )
                 painter.drawEllipse(point, marker_radius, marker_radius)
             painter.restore()
@@ -496,17 +539,19 @@ class DriverPanelRenderer:
                                  84 * scale, 12 * scale)
             painter.setFont(self._font(config, max(6.5, 7.0 * scale), False))
             painter.setPen(muted)
-            painter.drawText(legend_rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            draw_text_legible(painter, legend_rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                              tr("PB tracejada"))
 
     @staticmethod
     def _draw_curve(
         painter: QPainter, rect: QRectF, values: Sequence[float],
         color: QColor, width: float, dashed: bool = False, glow: bool = False,
+        tc_segments: Sequence[tuple[int, int]] = (),
+        tc_color: QColor | None = None,
     ) -> None:
         if len(values) < 2:
             return
-        path = QPainterPath()
+        points: list[QPointF] = []
         for index, raw in enumerate(values):
             if isinstance(raw, (tuple, list)) and len(raw) >= 2:
                 x_ratio, value = float(raw[0]), float(raw[1])
@@ -514,14 +559,14 @@ class DriverPanelRenderer:
                 x_ratio, value = index / (len(values) - 1), float(raw)
             x_ratio = max(0.0, min(1.0, x_ratio))
             value = max(0.0, min(1.0, value))
-            point = QPointF(
+            points.append(QPointF(
                 rect.left() + rect.width() * x_ratio,
                 rect.bottom() - rect.height() * value,
-            )
-            if index == 0:
-                path.moveTo(point)
-            else:
-                path.lineTo(point)
+            ))
+        path = QPainterPath()
+        path.moveTo(points[0])
+        for point in points[1:]:
+            path.lineTo(point)
 
         if glow and not dashed:
             glow_color = QColor(color)
@@ -541,6 +586,35 @@ class DriverPanelRenderer:
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(path)
+
+        # Trechos com o TC atuando: mesma linha, em amarelo, por cima
+        # da cor normal. Ao desativar, os segmentos seguintes voltam
+        # a cor do pedal; o historico guarda onde o TC atuou.
+        if tc_segments and tc_color is not None:
+            tc_pen = QPen(tc_color, width)
+            tc_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            tc_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(tc_pen)
+            run_start: int | None = None
+            run_end: int | None = None
+            for start_index, end_index in tc_segments:
+                if run_start is None:
+                    run_start, run_end = start_index, end_index
+                elif start_index == run_end:
+                    run_end = end_index
+                else:
+                    tc_path = QPainterPath()
+                    tc_path.moveTo(points[run_start])
+                    for point in points[run_start + 1:run_end + 1]:
+                        tc_path.lineTo(point)
+                    painter.drawPath(tc_path)
+                    run_start, run_end = start_index, end_index
+            if run_start is not None and run_end is not None:
+                tc_path = QPainterPath()
+                tc_path.moveTo(points[run_start])
+                for point in points[run_start + 1:run_end + 1]:
+                    tc_path.lineTo(point)
+                painter.drawPath(tc_path)
 
     def _pedals(
         self, painter: QPainter, rect: QRectF, data: DriverPanelViewData,
@@ -590,14 +664,17 @@ class DriverPanelRenderer:
                 7.5, True,
             ))
             painter.setPen(text)
-            painter.drawText(value_rect, Qt.AlignmentFlag.AlignCenter, value_text)
+            draw_text_legible(painter, value_rect, Qt.AlignmentFlag.AlignCenter, value_text)
 
             bar = QRectF(
                 x, bar_top, bar_width,
                 max(6.0 * scale, bar_bottom - bar_top),
             )
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(track_color)
+            painter.setPen(QPen(
+                QColor(color_cfg.get("pedals_border", color_cfg.get("border", "#FFFFFF"))),
+                max(0.8, 1.0 * scale),
+            ))
+            painter.setBrush(opaque_enough(track_color))
             painter.drawRect(bar)
 
             fill_height = max(0.0, min(1.0, value)) * bar.height()
@@ -628,7 +705,7 @@ class DriverPanelRenderer:
                 )
                 painter.setFont(self._font(config, max(6.5, 8.0 * scale), True))
                 painter.setPen(muted)
-                painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, tr(_short_label))
+                draw_text_legible(painter, label_rect, Qt.AlignmentFlag.AlignCenter, tr(_short_label))
 
     def _gear(
         self, painter: QPainter, rect: QRectF, data: DriverPanelViewData,
@@ -658,7 +735,7 @@ class DriverPanelRenderer:
             gear_preferred = min(inner.height() * 0.68, gear_rect.width() * 0.88) * gear_scale
             painter.setFont(self._fit(config, gear_rect, gear, gear_preferred, 8.0, True))
             painter.setPen(gear_color)
-            painter.drawText(gear_rect, Qt.AlignmentFlag.AlignCenter, gear)
+            draw_text_legible(painter, gear_rect, Qt.AlignmentFlag.AlignCenter, gear)
 
             unit = str(config.get("speed_unit", "km/h"))
             speed_value = data.speed_kmh * 0.621371 if unit == "mph" else data.speed_kmh
@@ -667,7 +744,7 @@ class DriverPanelRenderer:
             speed_preferred = min(inner.height() * 0.58, speed_rect.width() * 0.45) * speed_scale
             painter.setFont(self._fit(config, speed_rect, speed_text, speed_preferred, 7.0, True))
             painter.setPen(QColor(config.get("colors", {}).get("speed", "#FFFFFF")))
-            painter.drawText(speed_rect, Qt.AlignmentFlag.AlignCenter, speed_text)
+            draw_text_legible(painter, speed_rect, Qt.AlignmentFlag.AlignCenter, speed_text)
         elif speed_below:
             gear_rect = QRectF(
                 inner.left(), inner.top(), inner.width(), inner.height() * 0.58
@@ -679,7 +756,7 @@ class DriverPanelRenderer:
             gear_preferred = min(gear_rect.height() * 0.82, gear_rect.width() * 0.88) * gear_scale
             painter.setFont(self._fit(config, gear_rect, gear, gear_preferred, 8.0, True))
             painter.setPen(gear_color)
-            painter.drawText(gear_rect, Qt.AlignmentFlag.AlignCenter, gear)
+            draw_text_legible(painter, gear_rect, Qt.AlignmentFlag.AlignCenter, gear)
 
             unit = str(config.get("speed_unit", "km/h"))
             speed_value = data.speed_kmh * 0.621371 if unit == "mph" else data.speed_kmh
@@ -688,12 +765,12 @@ class DriverPanelRenderer:
             speed_preferred = min(speed_rect.height() * 0.78, speed_rect.width() * 0.40) * speed_scale
             painter.setFont(self._fit(config, speed_rect, speed_text, speed_preferred, 7.0, True))
             painter.setPen(QColor(config.get("colors", {}).get("speed", "#FFFFFF")))
-            painter.drawText(speed_rect, Qt.AlignmentFlag.AlignCenter, speed_text)
+            draw_text_legible(painter, speed_rect, Qt.AlignmentFlag.AlignCenter, speed_text)
         else:
             preferred = min(inner.height() * 0.68, inner.width() * 0.88) * gear_scale
             painter.setFont(self._fit(config, inner, gear, preferred, 9.0, True))
             painter.setPen(gear_color)
-            painter.drawText(inner, Qt.AlignmentFlag.AlignCenter, gear)
+            draw_text_legible(painter, inner, Qt.AlignmentFlag.AlignCenter, gear)
 
     def _wheel(
         self, painter: QPainter, rect: QRectF, data: DriverPanelViewData,
@@ -723,6 +800,34 @@ class DriverPanelRenderer:
             )
 
             if style != "Somente ângulo":
+                # Aro quase da cor do painel (ex.: #1A1A1A sobre preto no
+                # Alto contraste) ganha halo claro por baixo, preservando
+                # a cor configurada do volante.
+                if contrast_ratio(
+                    wheel_color.name(),
+                    str(color_cfg.get("background", "#000000")),
+                ) < 2.0:
+                    painter.save()
+                    painter.translate(center)
+                    painter.rotate(angle)
+                    painter.setPen(QPen(
+                        QColor(color_cfg.get("muted", "#E8E8E8")),
+                        line_width + max(2.0, 2.0 * scale),
+                    ))
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    if style == "GT":
+                        painter.drawRoundedRect(
+                            QRectF(-radius, -radius * 0.78, radius * 2.0, radius * 1.56),
+                            radius * 0.28, radius * 0.28,
+                        )
+                    elif style == "Fórmula":
+                        painter.drawRoundedRect(
+                            QRectF(-radius, -radius * 0.62, radius * 2.0, radius * 1.24),
+                            radius * 0.16, radius * 0.16,
+                        )
+                    elif not image_is_valid:
+                        painter.drawEllipse(QPointF(0.0, 0.0), radius, radius)
+                    painter.restore()
                 painter.save()
                 painter.translate(center)
                 painter.rotate(angle)
@@ -788,7 +893,7 @@ class DriverPanelRenderer:
             preferred = radius * 0.62 * speed_scale
             painter.setFont(self._fit(config, speed_rect, speed_text, preferred, 8.0, True))
             painter.setPen(text)
-            painter.drawText(speed_rect, Qt.AlignmentFlag.AlignCenter, speed_text)
+            draw_text_legible(painter, speed_rect, Qt.AlignmentFlag.AlignCenter, speed_text)
 
     @staticmethod
     def _font(config: dict[str, Any], pixels: float, bold: bool = False) -> QFont:
@@ -798,7 +903,8 @@ class DriverPanelRenderer:
         font = QFont(family)
         font.setPixelSize(max(7, int(pixels * font_scale)))
         font.setBold(bold)
-        return font
+        # RPM/marcha/velocidade/pedais estáveis, sem tremer de largura.
+        return apply_tabular_numbers(font)
 
     def _fit(
         self, config: dict[str, Any], rect: QRectF, value: str,

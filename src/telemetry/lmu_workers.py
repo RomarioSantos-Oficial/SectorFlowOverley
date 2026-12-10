@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
@@ -8,6 +9,8 @@ from typing import Callable
 
 from .lmu_adapter import LMUAdapter, decode_text, lmu_data, lmu_mmap, safe_float, safe_int
 from .models import SessionData
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +38,7 @@ class FastPlayerFrame:
     vehicle_model: str = ""
     vehicle_filename: str = ""
     current_lap_invalidated: bool = False
+    tc_active: bool = False
 
 
 class FastTelemetryWorker:
@@ -186,6 +190,7 @@ class FastTelemetryWorker:
                         vehicle_model=decode_text(getattr(raw, "mVehicleModel", b"")),
                         vehicle_filename=decode_text(getattr(player_score, "mVehFilename", b"")) if player_score is not None else "",
                         current_lap_invalidated=bool(getattr(raw, "mLapInvalidated", False)),
+                        tc_active=bool(getattr(raw, "mTCActive", False)),
                     )
             except (AttributeError, IndexError, OSError, ValueError, BufferError):
                 self._publish_empty()
@@ -212,6 +217,7 @@ class SessionTelemetryWorker:
         self._thread: threading.Thread | None = None
         self._latest = SessionData(connected=False, error="Aguardando o LMU.")
         self._sequence = 0
+        self._last_error = ""
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -248,6 +254,14 @@ class SessionTelemetryWorker:
                     connected=False,
                     error=f"Erro de leitura: {exc}",
                 )
+            # Loga só quando o estado de erro muda (sem spam a cada leitura).
+            error = "" if session.connected else str(getattr(session, "error", "") or "")
+            if error != self._last_error:
+                if error:
+                    logger.warning("Telemetria indisponível: %s", error)
+                elif self._last_error:
+                    logger.info("Telemetria reconectada ao LMU.")
+                self._last_error = error
             self._latest = session
             self._sequence += 1
             elapsed = time.monotonic() - started

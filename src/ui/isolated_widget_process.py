@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ctypes
-import json
 import multiprocessing
 import os
 import pickle
@@ -16,6 +15,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QWidget
 
+from src.ui.config_io import (
+    geometry_affecting_changed,
+    read_json_object,
+    widget_config_from_root,
+)
+from src.ui.performance import budget_scaled_interval
 from src.widget.standings.standings_assets import (
     hydrate_session_driver_countries,
 )
@@ -201,7 +206,8 @@ class _IsolatedWidgetHost:
     ) -> None:
         self.config_path = Path(config_path)
         self.widget_id = widget_id
-        self.update_interval_s = update_interval_s
+        self._base_update_interval_s = float(update_interval_s)
+        self.fps_budget: object = 60
         self.session_buffer = session_buffer
         self.session_length = session_length
         self.session_sequence = session_sequence
@@ -231,13 +237,23 @@ class _IsolatedWidgetHost:
         # reduzido dinamicamente em ``_tick`` quando o widget entra em uso.
         self.timer.start(250)
 
+    @property
+    def update_interval_s(self) -> float:
+        # O FPS do menu chega pelo arquivo de config (como o perfil de
+        # desempenho no driver): relido a cada mudança de mtime, sem
+        # reiniciar o processo.
+        return budget_scaled_interval(
+            self._base_update_interval_s, self.fps_budget
+        )
+
     def _read_config(self) -> dict[str, Any] | None:
-        try:
-            root = json.loads(self.config_path.read_text(encoding="utf-8"))
-            config = root.get("widgets", {}).get(self.widget_id, {})
-            return deepcopy(config) if isinstance(config, dict) else None
-        except (OSError, json.JSONDecodeError):
+        root = read_json_object(self.config_path)
+        if root is None:
             return None
+        # Efeito colateral intencional: mesmo se a config do widget não
+        # mudar, um fps_budget novo já vale no próximo tick.
+        self.fps_budget = root.get("fps_budget", 60)
+        return widget_config_from_root(root, self.widget_id) or {}
 
     def _mtime_ns(self) -> int:
         try:
@@ -257,10 +273,10 @@ class _IsolatedWidgetHost:
             return
         self._config_mtime_ns = modified
         if config != self.config:
-            geometry_keys = ("position", "size", "scale", "monitor")
-            geometry_changed = any(
-                config.get(key) != self.config.get(key) for key in geometry_keys
-            )
+            # Inclui lock_aspect_ratio/auto_fit_content: só são lidos em
+            # apply_normalized_geometry, então sem forçar aqui o mapa
+            # não aplicava "manter quadrado" ao vivo.
+            geometry_changed = geometry_affecting_changed(self.config, config)
             self.config = config
             self._apply_config(force_geometry=geometry_changed)
 
@@ -269,10 +285,11 @@ class _IsolatedWidgetHost:
             self.widget.update_config(deepcopy(self.config))
         screens = QGuiApplication.screens()
         if screens:
-            index = min(
-                max(int(self.config.get("monitor", 0)), 0),
-                len(screens) - 1,
-            )
+            try:
+                monitor = int(self.config.get("monitor", 0))
+            except (TypeError, ValueError):
+                monitor = 0
+            index = min(max(monitor, 0), len(screens) - 1)
             screen = screens[index]
             self.widget.setScreen(screen)
             if force_geometry and hasattr(self.widget, "apply_normalized_geometry"):
@@ -398,12 +415,12 @@ class _IsolatedWidgetHost:
         height: float,
     ) -> None:
         try:
-            profile_id = ""
-            try:
-                root = json.loads(self.config_path.read_text(encoding="utf-8"))
-                profile_id = str(root.get("active_profile", "") or "")
-            except (OSError, json.JSONDecodeError):
-                pass
+            root = read_json_object(self.config_path)
+            profile_id = (
+                str(root.get("active_profile", "") or "")
+                if root is not None
+                else ""
+            )
             self.geometry.put_nowait(
                 (widget_id, x, y, width, height, profile_id)
             )

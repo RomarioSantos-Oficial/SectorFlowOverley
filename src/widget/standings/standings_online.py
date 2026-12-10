@@ -24,6 +24,10 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from src.private_data import clear_online_debug
+from src.widget.base.config_defaults import (
+    config_bool,
+    local_poll_interval_seconds,
+)
 
 from .standings_models import DriverMetadata, normalize_identity
 
@@ -346,10 +350,7 @@ class LocalStandingsEnrichment:
             # Perfis, equipes e catalogo mudam raramente. O standings vivo e
             # coletado pelo cliente REST compartilhado da telemetria; manter
             # esta coleta lenta evita duas threads pressionando a API do LMU.
-            interval = max(
-                15.0,
-                float(config.get("local_poll_interval_seconds", 30.0)),
-            )
+            interval = local_poll_interval_seconds(config)
             with self._lock:
                 test_mode = self._test_mode
             if test_mode:
@@ -363,7 +364,7 @@ class LocalStandingsEnrichment:
             self._wake.clear()
 
     def _refresh_stint_usage(self, config: dict[str, Any]) -> None:
-        if not bool(config.get("enable_local_api", True)):
+        if not config_bool(config.get("enable_local_api", True), True):
             return
         host = str(config.get("local_api_host", "127.0.0.1"))
         port = int(config.get("local_api_port", 6397))
@@ -389,7 +390,7 @@ class LocalStandingsEnrichment:
             config = dict(self.config)
         with self._lock:
             metadata = copy.deepcopy(self._metadata)
-        if not bool(config.get("enable_local_api", True)):
+        if not config_bool(config.get("enable_local_api", True), True):
             return metadata, "CACHE" if metadata else "MEM", "REST local desativado", {}
         host = str(config.get("local_api_host", "127.0.0.1"))
         port = int(config.get("local_api_port", 6397))

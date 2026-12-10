@@ -6,6 +6,8 @@ from typing import Any
 
 from PySide6.QtCore import QRectF
 
+from .delta_animation import delta_element_enabled
+
 
 @dataclass(slots=True)
 class DeltaLayout:
@@ -65,14 +67,17 @@ class DeltaLayoutEngine:
             else 0.0
         )
 
+        # Melhor setor e melhor volta dividem a MESMA linha de anuncio
+        # (prioridade do setor no desenho): a altura reservada e a maior
+        # das duas, nunca a soma.
+        announcement_h = max(fastest_h, sectors_h)
         visible_heights = [
             value
             for value in (
                 header_h,
                 delta_h,
                 history_h,
-                fastest_h,
-                sectors_h,
+                announcement_h,
             )
             if value > 0.0
         ]
@@ -127,9 +132,8 @@ class DeltaLayoutEngine:
                 outer.left(),
                 y,
                 outer.width(),
-                fastest_h,
+                announcement_h,
             )
-            y += fastest_h + gap
 
         sectors = None
         if sectors_h > 0:
@@ -137,7 +141,7 @@ class DeltaLayoutEngine:
                 outer.left(),
                 y,
                 outer.width(),
-                sectors_h,
+                announcement_h,
             )
 
         return DeltaLayout(
@@ -168,9 +172,7 @@ class DeltaLayoutEngine:
         elements: dict[str, Any],
         key: str,
     ) -> bool:
-        value = elements.get(key, {})
-
-        if isinstance(value, bool):
-            return value
-
-        return bool(value.get("enabled", False))
+        # Tabela única de defaults: sem a chave, o layout reserva a
+        # mesma altura que o editor mostra marcado e o renderer desenha
+        # (antes o layout tratava ausência como desligado).
+        return delta_element_enabled(elements, key)

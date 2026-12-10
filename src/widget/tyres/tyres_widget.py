@@ -38,6 +38,13 @@ from PySide6.QtWidgets import (
 )
 
 from src.i18n import tr
+from src.widget.base.style import (
+    apply_tabular_numbers,
+    legible_panel_opacity,
+    readable_text_color,
+    resolve_tokens,
+    rgba_css,
+)
 
 from .tyres_logic import TyresLogic
 from .tyres_models import (
@@ -568,9 +575,19 @@ class WheelGroup(QWidget):
         self.wear_label.setText(
             logic.wear_text(wheel)
         )
+        # Desgaste fica fora do bloco do pneu: com o fundo desligado, a
+        # cor semantica (branco/cinza/amarelo) ganharia do asfalto claro
+        # sem uma pilula escura atras. Com fundo ligado, sem pilula.
+        wear_pill = (
+            ""
+            if bool(config.get("show_background", True))
+            else (
+                "background-color: rgba(0, 0, 0, 0.62);"
+                f" border-radius: {max(3, round(5 * self.scale))}px;"
+            )
+        )
         self.wear_label.setStyleSheet(
-            f"color: "
-            f"{logic.wear_color(wheel)};"
+            f"color: {logic.wear_color(wheel)}; {wear_pill}"
         )
         self.brake_temp_label.setText(
             logic.temperature_text(
@@ -680,6 +697,26 @@ class WheelGroup(QWidget):
 
         left_color, center_color, right_color = zone_colors
 
+        # Texto sobre a cor termica semantica: preto no amarelo quente,
+        # branco no azul/verde/vermelho (antes era branco fixo e sumia
+        # no pneu quente). A cor do pneu/freio nao muda, so a do texto.
+        tokens = resolve_tokens(config)
+        tyre_text = readable_text_color(center_color, tokens)
+        for label in (
+            self.position_label,
+            self.main_temp_label,
+            self.surface_label,
+            self.pressure_label,
+            self.carcass_label,
+            self.optimal_label,
+            self.advanced_label,
+            self.status_label,
+        ):
+            label.setStyleSheet(f"color: {tyre_text};")
+        brake_text = readable_text_color(brake_color, tokens)
+        for label in (self.brake_temp_label, self.brake_pressure_label):
+            label.setStyleSheet(f"color: {brake_text};")
+
         # Quando as três amostras possuem o mesmo estado, usar cor sólida.
         # Isso torna inequívoco o alerta de um Wet superaquecido; o gradiente
         # do Qt podia parecer apenas uma faixa decorativa em widgets pequenos.
@@ -712,7 +749,7 @@ class WheelGroup(QWidget):
             QFrame#BrakeFrame {{
                 background-color: {brake_color};
                 border-radius: {brake_radius}px;
-                border: none;
+                border: 1px solid rgba(0, 0, 0, 0.55);
             }}
             """
         )
@@ -1200,13 +1237,15 @@ class TyresWidget(QWidget):
             "colors",
             {},
         )
+        tokens = resolve_tokens(self.config)
         background = colors.get(
             "background",
-            "#090D12",
+            tokens.background,
         )
-        panel = colors.get(
-            "panel",
-            "#12171D",
+        # Cartao de cada roda com piso de opacidade da base.
+        panel = rgba_css(
+            colors.get("panel", tokens.panel),
+            legible_panel_opacity(0.94),
         )
         panel_border = colors.get(
             "panel_border",
@@ -1271,7 +1310,7 @@ class TyresWidget(QWidget):
         )
         radius = max(
             4,
-            round(8 * scale),
+            round(tokens.border_radius * scale),
         )
         border_width = max(
             1,
@@ -1283,7 +1322,7 @@ class TyresWidget(QWidget):
         )
         card_radius = max(
             3,
-            round(5 * scale),
+            round((tokens.border_radius - 4) * scale),
         )
         group_background = (
             panel
@@ -1303,6 +1342,20 @@ class TyresWidget(QWidget):
             border_width,
             border,
         )
+        # Composto fora dos blocos: pilula escura quando o fundo esta
+        # desligado, para o texto nao sumir sobre o jogo claro.
+        compound_pill = (
+            ""
+            if bool(self.config.get("show_background", True))
+            else (
+                "background-color: rgba(0, 0, 0, 0.62);"
+                f" border-radius: {card_radius}px;"
+            )
+        )
+        for label in self.findChildren(QLabel):
+            font = label.font()
+            font.setFamily(font_name)
+            label.setFont(apply_tabular_numbers(font))
 
         self.setStyleSheet(
             f"""
@@ -1330,6 +1383,7 @@ class TyresWidget(QWidget):
             }}
 
             QLabel#CompoundLabel {{
+                {compound_pill}
                 color: {title};
                 font-size: {wear_size}px;
                 font-weight: 900;
@@ -1376,8 +1430,14 @@ class TyresWidget(QWidget):
                 font-weight: bold;
             }}
 
-            QLabel#StatusLabel,
             QLabel#GlobalWarning {{
+                {compound_pill}
+                color: {warning};
+                font-size: {wear_size}px;
+                font-weight: 900;
+            }}
+
+            QLabel#StatusLabel {{
                 color: {warning};
                 font-size: {wear_size}px;
                 font-weight: 900;

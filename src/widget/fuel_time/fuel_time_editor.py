@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import add_editor_tab
+from src.widget.base.style import apply_editor_style
 
 
 class FuelTimeEditor(QDialog):
@@ -62,6 +63,7 @@ class FuelTimeEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        self._tokens = apply_editor_style(self, self.config)
 
     def _set(self, key: str, value: Any) -> None:
         self.config[key] = value

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import add_editor_tab
+from src.widget.base.style import apply_editor_style
 
 
 class DamageEditor(QDialog):
@@ -47,6 +48,9 @@ class DamageEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        # Mesma linguagem do menu principal (tokens do tema resolvido da
+        # config), controles >=32px e rolagem sem corte em janela pequena.
+        self._tokens = apply_editor_style(self, self.config)
 
     def _set(self, key: str, value: Any) -> None:
         self.config[key] = value

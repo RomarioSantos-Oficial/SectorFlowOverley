@@ -10,7 +10,14 @@ from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QMouseEvent, QPaintEvent, QPainter
 from PySide6.QtWidgets import QWidget
 
-from .delta_animation import SmoothValue, TimedFade
+from .delta_animation import (
+    SmoothValue,
+    TimedFade,
+    config_bool,
+    fastest_lap_enabled,
+    sector_visible_until,
+)
+from src.widget.base.config_defaults import DELTA_DEFAULTS
 from .delta_logo_manager import DeltaLogoManager
 from .delta_models import DeltaViewData, FastestLapData
 from .delta_renderer import DeltaRenderer
@@ -18,11 +25,11 @@ from .delta_sector_tracker import DeltaSectorTracker
 from .delta_session_tracker import DeltaSessionTracker
 from .delta_personal_best import (
     completed_lap_delta,
-    interpolate_trace_elapsed,
+    reference_delta,
     DeltaPositionSynchronizer,
 )
 from src.laps.archive import LapArchiveStore, local_owner_key
-from src.laps.timing import resolve_live_lap_elapsed
+from src.laps.timing import current_lap_elapsed_s
 from src.widget.standings.standings_logic import StandingsLogic
 
 
@@ -100,6 +107,9 @@ class DeltaWidget(QWidget):
         self._fastest_data: list[FastestLapData] = []
         self._last_fastest_count = 0
         self._sector_visible_until = 0.0
+        self._sector_show_seconds_applied = float(
+            DELTA_DEFAULTS["sector_show_seconds"]
+        )
         self._sector_was_visible = False
         self._delta_history: deque[float] = deque(
             maxlen=max(
@@ -252,12 +262,7 @@ class DeltaWidget(QWidget):
                 self._fastest_count(),
                 self.view_data.sector_visible,
             )
-            if bool(
-                self.config.get(
-                    "auto_fit_content",
-                    True,
-                )
-            )
+            if config_bool(self.config.get("auto_fit_content", True), True)
             else configured_height
         )
 
@@ -324,17 +329,24 @@ class DeltaWidget(QWidget):
             else 0.0
         )
 
-        self._target_delta = raw_delta
-        self._smooth_delta.set_target(
-            raw_delta
+        compare_personal = config_bool(
+            self.config.get("compare_personal_best", True), True
         )
-        self._delta_history.append(
-            raw_delta
-        )
+        if compare_personal:
+            # Comparacao pessoal ligada: o delta do jogo (mDeltaBest)
+            # NUNCA entra como reserva. Sem referencia valida o widget
+            # mostra "--.---" em vez de ganho/perda de outra referencia.
+            self._target_delta = 0.0
+            self.view_data.delta_available = False
+        else:
+            self._target_delta = raw_delta
+            self._smooth_delta.set_target(raw_delta)
+            self._delta_history.append(raw_delta)
+            self.view_data.delta_available = True
 
         result = self.session_tracker.update(
             session,
-            announce_initial_fastest=bool(
+            announce_initial_fastest=config_bool(
                 self.config.get(
                     "announce_initial_fastest",
                     False,
@@ -361,21 +373,32 @@ class DeltaWidget(QWidget):
             self._completed_lap_delta_until = 0.0
             self._delta_position_sync.reset()
 
-        personal_best_delta = self._personal_best_delta(session, player)
-        if personal_best_delta is not None:
-            self._target_delta = personal_best_delta
-            self._smooth_delta.set_target(personal_best_delta)
-            if self._delta_history:
-                self._delta_history[-1] = personal_best_delta
+        if compare_personal:
+            personal_best_delta = self._personal_best_delta(session, player)
+            if personal_best_delta is not None:
+                self._target_delta = personal_best_delta
+                self._smooth_delta.set_target(personal_best_delta)
+                self._delta_history.append(personal_best_delta)
+                self.view_data.delta_available = True
+            else:
+                self._smooth_delta.reset(0.0)
+                self.view_data.delta_available = False
 
-        always_visible = bool(
+        always_visible = config_bool(
             self.config.get(
                 "fastest_lap_always_visible",
                 False,
             )
         )
+        announcement_enabled = fastest_lap_enabled(self.config)
 
-        if result.new_announcement is not None:
+        if not announcement_enabled:
+            # Elemento desligado no editor: nunca anuncia. O tracker já
+            # registrou os tempos acima, então religar não dispara um
+            # anúncio atrasado da volta que já existia.
+            self._clear_fastest_announcement()
+
+        elif result.new_announcement is not None:
             # Mesmo no escopo "todas as classes", o disparo representa uma
             # nova volta de apenas uma classe. Não repete junto os recordes
             # antigos das demais categorias.
@@ -407,7 +430,10 @@ class DeltaWidget(QWidget):
                     result.current_fastest
                 ]
 
-            if not self._fastest_fade.active:
+            if (
+                not self._fastest_fade.active
+                or not self._fastest_fade.always_visible
+            ):
                 self._fastest_fade.start(
                     visible_seconds=float(
                         self.config.get(
@@ -454,6 +480,11 @@ class DeltaWidget(QWidget):
         self.view_data.track_state = (
             self._track_state(session)
         )
+        # Mesma fonte/sessao, sem fonte nova: temperaturas e hora do dia
+        # ja vem no objeto de sessao (shared memory/REST do LMU).
+        self.view_data.air_temp_c = self._read_number(session, "ambient_temp_c")
+        self.view_data.track_temp_c = self._read_number(session, "track_temp_c")
+        self.view_data.time_of_day_s = self._read_number(session, "time_of_day")
 
         player_driver = next(
             (
@@ -478,17 +509,22 @@ class DeltaWidget(QWidget):
         sector_values = self.sector_tracker.update(
             session,
             result.session_key,
+            # Comparacao pessoal ligada: o setor usa a MESMA volta
+            # arquivada da linha do delta (tupla, mesmo vazia), nunca
+            # o melhor setor isolado da sessao. Desligada: None e o
+            # tracker volta ao melhor setor pessoal da sessao.
             personal_best_sectors=(
                 self._personal_best_sectors
-                if bool(self.config.get("compare_personal_best", True))
+                if config_bool(self.config.get("compare_personal_best", True), True)
                 else None
             ),
         )
         changed_index = self.sector_tracker.last_changed_index
         if changed_index is not None:
             self.view_data.sectors = [sector_values[changed_index]]
-            self._sector_visible_until = time.monotonic() + max(
-                0.5, float(self.config.get("sector_show_seconds", 5.0))
+            self._sector_show_seconds_applied = self._sector_show_seconds()
+            self._sector_visible_until = (
+                time.monotonic() + self._sector_show_seconds_applied
             )
             self.view_data.sector_visible = True
             self._fit_content_if_enabled()
@@ -496,7 +532,7 @@ class DeltaWidget(QWidget):
         self.update()
 
     def _personal_best_delta(self, session: Any, player: Any) -> float | None:
-        if not bool(self.config.get("compare_personal_best", True)) or player is None:
+        if not config_bool(self.config.get("compare_personal_best", True), True) or player is None:
             return None
         driver = next(
             (row for row in (getattr(session, "drivers", []) or []) if bool(getattr(row, "is_player", False))),
@@ -513,7 +549,8 @@ class DeltaWidget(QWidget):
         if scope not in {"category", "model"}:
             scope = "category"
         owner = local_owner_key()
-        cache_key = (owner, track.casefold(), category.casefold(), model.casefold(), filename.casefold(), scope)
+        track_length_key = int(round(float(getattr(session, "track_length_m", 0.0) or 0.0) / 50.0))
+        cache_key = (owner, track.casefold(), str(track_length_key), category.casefold(), model.casefold(), filename.casefold(), scope)
         now = time.monotonic()
         cache_key_changed = cache_key != self._personal_best_cache_key
         if cache_key_changed:
@@ -521,6 +558,7 @@ class DeltaWidget(QWidget):
                 self.lap_archive = LapArchiveStore()
             record = self.lap_archive.best(
                 track, category, model, filename, scope, owner,
+                track_length_m=float(getattr(session, "track_length_m", 0.0) or 0.0),
             )
             self._personal_best_trace = record.trace if record is not None else []
             self._personal_best_lap_seconds = (
@@ -578,6 +616,7 @@ class DeltaWidget(QWidget):
                 self.lap_archive = LapArchiveStore()
             record = self.lap_archive.best(
                 track, category, model, filename, scope, owner,
+                track_length_m=float(getattr(session, "track_length_m", 0.0) or 0.0),
             )
             self._personal_best_trace = record.trace if record is not None else []
             self._personal_best_lap_seconds = (
@@ -604,33 +643,25 @@ class DeltaWidget(QWidget):
 
         if bool(getattr(player, "current_lap_invalidated", False)):
             return None
+        if (
+            bool(getattr(driver, "in_pits", False))
+            or bool(getattr(driver, "pitting", False))
+            or bool(getattr(driver, "in_garage", False))
+        ):
+            # Pit/garagem nao e volta comparavel: sem numero errado.
+            return None
 
         trace = self._personal_best_trace
         track_length = float(getattr(session, "track_length_m", 0.0) or 0.0)
         distance = float(
             live.get("lap_distance_m", getattr(driver, "lap_distance_m", 0.0)) or 0.0
         )
-        raw_elapsed = float(
-            live.get("time_into_lap_s", getattr(driver, "time_into_lap_s", 0.0)) or 0.0
-        )
-        lap_start = float(
-            live.get("lap_start_event_time_s")
-            or getattr(driver, "lap_start_event_time_s", 0.0)
-            or 0.0
-        )
-        event_time = float(
-            getattr(session, "current_time_s", 0.0)
-            or getattr(session, "current_event_time_s", 0.0)
-            or 0.0
-        )
-        elapsed = resolve_live_lap_elapsed(
-            raw_elapsed, event_time, lap_start
-        )
+        elapsed = current_lap_elapsed_s(driver, session)
         if (
             not math.isfinite(track_length)
             or track_length <= 0.0
             or not math.isfinite(elapsed)
-            or elapsed <= 0.0
+            or elapsed <= 0.3
             or not math.isfinite(distance)
             or len(trace) < 2
         ):
@@ -640,23 +671,82 @@ class DeltaWidget(QWidget):
             elapsed_s=elapsed,
             speed_kmh=float(getattr(player, "speed_kmh", 0.0) or 0.0),
             lap_marker=lap_marker,
+            track_length_m=track_length,
         )
         if synced_distance is None:
             return None
         fraction = max(0.0, min(1.0, synced_distance / track_length))
-        reference_elapsed = interpolate_trace_elapsed(trace, fraction)
-        if reference_elapsed is None:
-            return None
-        # Positivo = tempo perdido contra o PB; negativo = tempo ganho.
-        # Esta e a diferenca acumulada na mesma distancia da pista.
-        return elapsed - reference_elapsed
+        # Positivo = tempo perdido contra a melhor volta de referencia;
+        # negativo = tempo ganho. Diferenca acumulada na MESMA distancia
+        # da pista, com o traco normalizado (origem na linha e escala no
+        # tempo oficial) — metodo do TinyPedal, sem usar o delta do jogo.
+        return reference_delta(
+            trace, fraction, elapsed, self._personal_best_lap_seconds
+        )
+
+    def _clear_fastest_announcement(self) -> None:
+        self._fastest_fade.stop()
+        self._fastest_data = []
+        self.view_data.fastest_lap = None
+        self.view_data.fastest_laps = []
+        self.view_data.fastest_alpha = 0.0
+
+    def _sector_show_seconds(self) -> float:
+        return max(
+            0.5,
+            float(
+                self.config.get(
+                    "sector_show_seconds",
+                    DELTA_DEFAULTS["sector_show_seconds"],
+                )
+            ),
+        )
+
+    def _reconfigure_sector_announcement(self, now: float | None = None) -> None:
+        """Tempo do anúncio de setor mudou com ele na tela: recalcula.
+
+        Mesmo comportamento do anúncio de melhor volta
+        (``TimedFade.reconfigure``): a janela recomeça agora com o
+        tempo novo, em vez de expirar pelo tempo antigo.
+        """
+        configured = self._sector_show_seconds()
+        current = time.monotonic() if now is None else float(now)
+        self._sector_visible_until = sector_visible_until(
+            current,
+            self._sector_visible_until,
+            self._sector_show_seconds_applied,
+            configured,
+        )
+        self._sector_show_seconds_applied = configured
 
     def update_config(
         self,
         config: dict[str, Any],
     ) -> None:
         self.config = config
+        self._reconfigure_sector_announcement()
+        # Ajustes do anúncio valem na hora, mesmo com ele na tela:
+        # desligar o elemento some com o anúncio; desligar o "sempre
+        # visível" ou mudar o tempo reconfigura o temporizador em
+        # andamento (antes ele guardava o ajuste antigo e o anúncio
+        # ficava direto, ignorando o editor).
+        if not fastest_lap_enabled(config):
+            self._clear_fastest_announcement()
+        elif self._fastest_fade.active:
+            self._fastest_fade.reconfigure(
+                visible_seconds=float(
+                    config.get("fastest_lap_show_seconds", 5.0)
+                ),
+                fade_seconds=float(
+                    config.get("fastest_lap_fade_seconds", 0.30)
+                ),
+                always_visible=config_bool(
+                    config.get("fastest_lap_always_visible", False)
+                ),
+            )
         self.apply_config()
+        self._fit_content_if_enabled()
+        self.update()
 
     def set_edit_mode(
         self,
@@ -784,12 +874,7 @@ class DeltaWidget(QWidget):
                 round(width_from_x if abs(delta.x()) >= abs(delta.y()) else width_from_y),
             )
 
-            if bool(
-                self.config.get(
-                    "auto_fit_content",
-                    True,
-                )
-            ):
+            if config_bool(self.config.get("auto_fit_content", True), True):
                 height = (
                     self.renderer.preferred_height(
                         width,
@@ -861,18 +946,38 @@ class DeltaWidget(QWidget):
         self.view_data.delta_s = (
             self._smooth_delta.step(dt)
         )
-        alpha = self._fastest_fade.alpha()
+        if not fastest_lap_enabled(self.config):
+            self._clear_fastest_announcement()
+            alpha = 0.0
+        else:
+            # Se a config mudou por fora do editor, o temporizador
+            # acompanha: "sempre visível" desligado expira no tempo
+            # configurado em vez de ficar direto.
+            if self._fastest_fade.active:
+                self._fastest_fade.reconfigure(
+                    visible_seconds=float(
+                        self.config.get("fastest_lap_show_seconds", 5.0)
+                    ),
+                    fade_seconds=float(
+                        self.config.get("fastest_lap_fade_seconds", 0.30)
+                    ),
+                    always_visible=config_bool(
+                        self.config.get(
+                            "fastest_lap_always_visible",
+                            False,
+                        )
+                    ),
+                    now=now,
+                )
+            alpha = self._fastest_fade.alpha(now)
 
-        if (
-            alpha <= 0
-            and not bool(
+            if alpha <= 0 and not config_bool(
                 self.config.get(
                     "fastest_lap_always_visible",
                     False,
                 )
-            )
-        ):
-            self._fastest_data = []
+            ):
+                self._fastest_data = []
 
         self.view_data.fastest_lap = (
             self._fastest_data[0]
@@ -881,6 +986,7 @@ class DeltaWidget(QWidget):
         )
         self.view_data.fastest_laps = list(self._fastest_data)
         self.view_data.fastest_alpha = alpha
+        self._reconfigure_sector_announcement(now)
         self.view_data.sector_visible = now < self._sector_visible_until
         if not self.view_data.sector_visible:
             self.view_data.sectors = []
@@ -910,12 +1016,7 @@ class DeltaWidget(QWidget):
     def _fit_content_if_enabled(self) -> None:
         if (
             self._fitting_content
-            or not bool(
-                self.config.get(
-                    "auto_fit_content",
-                    True,
-                )
-            )
+            or not config_bool(self.config.get("auto_fit_content", True), True)
         ):
             return
 

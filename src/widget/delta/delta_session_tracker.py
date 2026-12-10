@@ -7,6 +7,7 @@ from typing import Any
 
 from .delta_logo_manager import DeltaLogoManager
 from .delta_models import FastestLapData
+from src.widget.base.classes import canonical_class
 from src.widget.standings.standings_assets import live_driver_country
 
 
@@ -57,8 +58,7 @@ class DeltaSessionTracker:
             self._observed_session_once = False
 
         player_row = self._player_row(session)
-        player_class = str(getattr(player_row, "vehicle_class", "") or "")
-        player_class_key = self._class_key(player_class)
+        player_class_key = self._driver_class_key(player_row)
 
         if (
             self._scope != scope
@@ -125,8 +125,7 @@ class DeltaSessionTracker:
         drivers = list(getattr(session, "drivers", []) or [])
 
         for row in drivers:
-            row_class = str(getattr(row, "vehicle_class", "") or "")
-            class_key = self._class_key(row_class)
+            class_key = self._driver_class_key(row)
             lap_time = float(getattr(row, "best_lap_s", 0.0) or 0.0)
 
             if not class_key or lap_time <= 0:
@@ -160,8 +159,18 @@ class DeltaSessionTracker:
             getattr(best_row, "vehicle_filename", "") or ""
         )
         pit_group = str(getattr(best_row, "pit_group", "") or "")
-        vehicle_class = str(
-            getattr(best_row, "vehicle_class", "") or ""
+        # Sigla/nome canonicos: Camaro vira Innovative (IC) e o LMP2
+        # do ELMS vira P2E, igual ao standings/mapa.
+        _class_key, vehicle_class, _color = canonical_class(
+            " ".join(
+                (
+                    str(getattr(best_row, "vehicle_class", "") or ""),
+                    str(getattr(best_row, "team_name", "") or ""),
+                    vehicle_name,
+                    vehicle_filename,
+                )
+            ),
+            {},
         )
 
         player_model = ""
@@ -186,9 +195,7 @@ class DeltaSessionTracker:
             same_class = sorted(
                 (
                     row for row in drivers
-                    if self._class_key(
-                        str(getattr(row, "vehicle_class", "") or "")
-                    ) == self._class_key(vehicle_class)
+                    if self._driver_class_key(row) == _class_key.casefold()
                 ),
                 key=lambda row: int(getattr(row, "position", 9999) or 9999),
             )
@@ -253,6 +260,22 @@ class DeltaSessionTracker:
     @staticmethod
     def _identity(value: Any) -> str:
         return "".join(ch for ch in str(value or "").casefold() if ch.isalnum())
+
+    @staticmethod
+    def _driver_class_key(row: Any) -> str:
+        if row is None:
+            return ""
+        return canonical_class(
+            " ".join(
+                (
+                    str(getattr(row, "vehicle_class", "") or ""),
+                    str(getattr(row, "team_name", "") or ""),
+                    str(getattr(row, "vehicle_name", "") or ""),
+                    str(getattr(row, "vehicle_filename", "") or ""),
+                )
+            ),
+            {},
+        )[0].casefold()
 
     @staticmethod
     def _class_key(value: str) -> str:

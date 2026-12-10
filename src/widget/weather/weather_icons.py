@@ -157,20 +157,27 @@ class WeatherIconManager:
         state: str,
         size: int,
     ) -> QPixmap | None:
-        pixmap = self._originals.get(
-            state
-        )
+        # Cabecalho do clima com as imagens do diretorio images/tempo
+        # do projeto (Sol/Chuva/noite/nublado/...), pedido da Joana.
+        # O conjunto vetorial uniforme e o fallback quando o PNG nao
+        # existe (diretorio personalizado incompleto, instalacao sem
+        # as imagens), para nunca ficar sem icone.
+        pixmap = self._originals.get(state)
+        if pixmap is not None and not pixmap.isNull():
+            target = max(8, int(size))
+            return pixmap.scaled(
+                QSize(target, target),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        try:
+            from src.ui.icons import icon_name_for_weather_state, icon_pixmap
 
-        if pixmap is None:
+            return icon_pixmap(
+                icon_name_for_weather_state(state), int(size), halo=True
+            )
+        except Exception:
             return None
-
-        target = max(8, int(size))
-
-        return pixmap.scaled(
-            QSize(target, target),
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
 
     def fallback_text(
         self,

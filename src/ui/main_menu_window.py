@@ -19,14 +19,26 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSystemTrayIcon,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from src.ui.flow_layout import FlowLayout
+from src.ui.layout_logic import columns_for_width
 from src.ui.menu_row import MenuRow
+from src.ui.performance import normalize_fps
+from src.ui.presets import preset_items, preset_theme, preset_widget_states
+from src.ui.theme import (
+    build_editor_stylesheet,
+    build_menu_stylesheet,
+    get_theme,
+    theme_items,
+)
 from src.ui.widget_registry import WIDGET_DEFINITIONS
+from src.version import VERSION
 from src.i18n import LANGUAGES, app_language, set_app_language, tr
 from src.widget.delta.delta_editor import DeltaEditor
 from src.widget.driver_panel.driver_panel_editor import DriverPanelEditor
@@ -50,6 +62,33 @@ class MainMenuWindow(QMainWindow):
     DISCORD_URL = "https://discord.gg/pVShUkfbtN"
     RELEASES_URL = "https://github.com/RomarioSantos-Oficial/SectorFlowOverley/releases"
 
+    @property
+    def edit_mode_manager(self):
+        return getattr(self, "_edit_mode_manager", None)
+
+    @edit_mode_manager.setter
+    def edit_mode_manager(self, manager) -> None:
+        # O runner cria o menu antes do EditModeManager e atribui depois;
+        # ligar o sinal aqui garante que F12/bandeja reflitam no botão
+        # independentemente da ordem de construção.
+        previous = getattr(self, "_edit_mode_manager", None)
+        if previous is not None and previous is not manager:
+            try:
+                previous.edit_mode_changed.disconnect(
+                    self._sync_edit_mode_button
+                )
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        self._edit_mode_manager = manager
+        if manager is not None:
+            try:
+                manager.edit_mode_changed.connect(
+                    self._sync_edit_mode_button
+                )
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+            self._sync_edit_mode_button(bool(getattr(manager, "enabled", False)))
+
     def __init__(self, overlay_manager, edit_mode_manager, parent=None) -> None:
         super().__init__(parent)
         self.overlay_manager = overlay_manager
@@ -60,7 +99,9 @@ class MainMenuWindow(QMainWindow):
         self._lmu_status_text = "conexão"
 
         self.setWindowTitle("SectorFlow Overley")
-        self.resize(920, 720)
+        self.setMinimumSize(640, 520)
+        self.resize(1100, 760)
+        self._grid_columns = 2
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -81,17 +122,65 @@ class MainMenuWindow(QMainWindow):
         root.addWidget(self.content_tabs, 1)
         root.addWidget(self._build_footer())
         self._apply_style()
+        # Troca de tema (menu, preset ou qualquer chamador) reestiliza o
+        # menu e os editores abertos imediatamente.
+        theme_changed = getattr(self.overlay_manager, "theme_changed", None)
+        if theme_changed is not None:
+            try:
+                theme_changed.connect(self._apply_style)
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        # Restore (de qualquer chamador) fecha o editor aberto daquele
+        # widget e atualiza a linha: sem isso a próxima edição emitia o
+        # snapshot antigo do editor e desfazia o padrão restaurado.
+        widget_restored = getattr(self.overlay_manager, "widget_restored", None)
+        if widget_restored is not None:
+            try:
+                widget_restored.connect(self._on_widget_restored)
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        # Modo edição mudado fora do botão (F12 via EditModeManager ou
+        # bandeja via overlay) reflete no botão sem disparar toggled.
+        overlay_edit_mode = getattr(
+            self.overlay_manager, "edit_mode_changed", None
+        )
+        if overlay_edit_mode is not None:
+            try:
+                overlay_edit_mode.connect(self._sync_edit_mode_button)
+            except (AttributeError, TypeError, RuntimeError):
+                pass
+        self._check_update_async()
+        self._register_hotkeys()
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(600, self._maybe_welcome)
         self.overlay_manager.profile_changed.connect(self._profile_applied)
 
     def _build_header(self) -> QWidget:
         box = QFrame()
         box.setObjectName("headerBox")
         layout = QHBoxLayout(box)
+        logo_path = Path(__file__).resolve().parents[2] / "images" / "logo" / "Logo.png"
+        if logo_path.is_file():
+            logo = QLabel()
+            logo.setObjectName("headerLogo")
+            pixmap = QPixmap(str(logo_path))
+            if not pixmap.isNull():
+                logo.setPixmap(pixmap.scaled(
+                    56, 56,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                ))
+                layout.addWidget(logo)
         identity = QVBoxLayout()
         title = QLabel("SectorFlow Overley")
         title.setObjectName("mainTitle")
         subtitle = QLabel("Ative, desative e personalize os overlays.")
         subtitle.setObjectName("subtitle")
+        subtitle.setWordWrap(True)
+        title.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
         identity.addWidget(title)
         identity.addWidget(subtitle)
         layout.addLayout(identity, 1)
@@ -111,7 +200,7 @@ class MainMenuWindow(QMainWindow):
         )
         update_layout.addWidget(self.version_label)
         update_layout.addWidget(notes_button)
-        layout.addWidget(update_box, 1)
+        layout.addWidget(update_box)
 
         donation_box = QFrame()
         donation_box.setObjectName("headerInfoBox")
@@ -132,7 +221,7 @@ class MainMenuWindow(QMainWindow):
     @staticmethod
     def _load_header_config() -> dict[str, str]:
         defaults = {
-            "version": "1.2",
+            "version": VERSION,
             "update_note": "Novidades e correções da versão atual.",
             "update_note_key": "",
             "update_note_addendum": "",
@@ -264,7 +353,9 @@ class MainMenuWindow(QMainWindow):
     def _build_toolbar(self) -> QWidget:
         box = QFrame()
         box.setObjectName("toolbarBox")
-        layout = QHBoxLayout(box)
+        # FlowLayout: controles quebram para a linha seguinte em vez de
+        # estourar a largura (janela estreita / DPI alto no Windows).
+        layout = FlowLayout(box, spacing=8)
         layout.addWidget(QLabel("Perfil:"))
         self.profile_combo = QComboBox()
         self._reload_profiles()
@@ -283,6 +374,10 @@ class MainMenuWindow(QMainWindow):
         self.edit_mode_button = QPushButton("Modo edição: DESLIGADO")
         self.edit_mode_button.setCheckable(True)
         self.edit_mode_button.toggled.connect(self._set_edit_mode)
+        self._sync_edit_mode_button(
+            bool(getattr(self.edit_mode_manager, "enabled", False))
+            or bool(getattr(self.overlay_manager, "edit_mode", False))
+        )
         layout.addWidget(self.edit_mode_button)
         save = QPushButton("Salvar layout")
         save.clicked.connect(self.overlay_manager.save_config)
@@ -296,6 +391,18 @@ class MainMenuWindow(QMainWindow):
         self.performance_combo.setToolTip("Reduz a frequência de leitura e atualização dos overlays.")
         self.performance_combo.currentIndexChanged.connect(self._set_performance_profile)
         layout.addWidget(self.performance_combo)
+        layout.addWidget(QLabel("FPS:"))
+        self.fps_combo = QComboBox()
+        for fps in (30, 60, 120):
+            self.fps_combo.addItem(str(fps), fps)
+        # Valor inválido salvo à mão não pode quebrar a abertura do menu.
+        current_fps = self.fps_combo.findData(
+            normalize_fps(self.overlay_manager.config_data.get("fps_budget", 60))
+        )
+        self.fps_combo.setCurrentIndex(max(0, current_fps))
+        self.fps_combo.setToolTip("Orçamento máximo de atualizações por segundo.")
+        self.fps_combo.currentIndexChanged.connect(self._set_fps_budget)
+        layout.addWidget(self.fps_combo)
         layout.addWidget(QLabel("Idioma:"))
         self.language_combo = QComboBox()
         for code, label in LANGUAGES.items():
@@ -305,13 +412,68 @@ class MainMenuWindow(QMainWindow):
         self.language_combo.setToolTip("Idioma da interface")
         self.language_combo.currentIndexChanged.connect(self._change_language)
         layout.addWidget(self.language_combo)
-        layout.addStretch()
+        layout.addWidget(QLabel("Tema:"))
+        self.theme_combo = QComboBox()
+        for theme_id, theme_name in theme_items():
+            self.theme_combo.addItem(theme_name, theme_id)
+        current_theme = self.theme_combo.findData(self.overlay_manager.theme_id)
+        self.theme_combo.setCurrentIndex(max(0, current_theme))
+        self.theme_combo.setToolTip(
+            "Tema visual dos overlays e do menu. Ao escolher, as cores "
+            "genéricas são recoloridas na hora; cores semânticas "
+            "(pneus, freios, bandeiras) são preservadas."
+        )
+        self.theme_combo.currentIndexChanged.connect(self._change_theme)
+        layout.addWidget(self.theme_combo)
+        layout.addWidget(QLabel("Preset:"))
+        self.preset_combo = QComboBox()
+        self.preset_combo.addItem(tr("Escolher..."), "")
+        for preset_id, preset_name in preset_items():
+            self.preset_combo.addItem(tr(preset_name), preset_id)
+        self.preset_combo.setToolTip(
+            "Aplica um conjunto de widgets e o tema do preset na hora, "
+            "preservando geometria, cores manuais e cores semânticas."
+        )
+        saved_preset = self.preset_combo.findData(
+            str(self.overlay_manager.config_data.get("layout_preset", "") or "")
+        )
+        if saved_preset >= 0:
+            self.preset_combo.blockSignals(True)
+            self.preset_combo.setCurrentIndex(saved_preset)
+            self.preset_combo.blockSignals(False)
+        # activated (não currentIndexChanged): permite reaplicar o preset
+        # já selecionado, que é como ele abre quando já foi salvo.
+        self.preset_combo.activated.connect(self._apply_preset)
+        layout.addWidget(self.preset_combo)
+        self.demo_button = QPushButton(tr("Demonstração"))
+        self.demo_button.setCheckable(True)
+        self.demo_button.setToolTip(
+            "Telemetria falsa para montar o layout sem abrir o LMU."
+        )
+        self.demo_button.toggled.connect(self._toggle_demo)
+        layout.addWidget(self.demo_button)
         return box
+
+    def _set_fps_budget(self, index: int) -> None:
+        self.overlay_manager.config_data["fps_budget"] = normalize_fps(
+            self.fps_combo.itemData(index)
+        )
+        self.overlay_manager.save_config()
 
     def _set_performance_profile(self, index: int) -> None:
         selected = str(self.performance_combo.itemData(index) or "standard")
         self.overlay_manager.config_data["performance_profile"] = selected
         self.overlay_manager.save_config()
+
+    def _change_theme(self, index: int) -> None:
+        theme_id = str(self.theme_combo.itemData(index) or "")
+        if theme_id:
+            # Escolha explícita: recolore as chaves genéricas de todos os
+            # widgets do perfil ativo na hora, mesmo numa config antiga.
+            resolved = self.overlay_manager.apply_theme(
+                theme_id, explicit=True
+            )
+            self._apply_style(resolved)
 
     def _change_language(self, index: int) -> None:
         language = str(self.language_combo.itemData(index) or "pt_BR")
@@ -320,7 +482,7 @@ class MainMenuWindow(QMainWindow):
 
     def _refresh_dynamic_translations(self) -> None:
         """Reaplica textos que mudam depois que a janela foi traduzida."""
-        version = str(self.version_label.property("sectorflowVersion") or "1.2")
+        version = str(self.version_label.property("sectorflowVersion") or VERSION)
         self.version_label.setText(f"{tr('Versão')} {version}")
         if hasattr(self, "discord_button"):
             self.discord_button.setToolTip(tr("Abrir servidor do Discord"))
@@ -458,6 +620,10 @@ class MainMenuWindow(QMainWindow):
     def _build_widget_grid(self) -> QWidget:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._grid_scroll = scroll
         content = QWidget()
         grid = QGridLayout(content)
         grid.setContentsMargins(0, 0, 0, 0)
@@ -465,7 +631,18 @@ class MainMenuWindow(QMainWindow):
         grid.setVerticalSpacing(8)
 
         configs = self.overlay_manager.config_data.setdefault("widgets", {})
-        for index, definition in enumerate(WIDGET_DEFINITIONS):
+        category_order = ["Corrida", "Carro", "Estratégia", "Sistema"]
+        self._grid_definitions = sorted(
+            WIDGET_DEFINITIONS,
+            key=lambda d: category_order.index(d.category)
+            if d.category in category_order else len(category_order),
+        )
+        self._category_headers: dict[str, QLabel] = {}
+        for definition in self._grid_definitions:
+            if definition.category not in self._category_headers:
+                header = QLabel(tr(definition.category).upper())
+                header.setObjectName("categoryHeader")
+                self._category_headers[definition.category] = header
             enabled = bool(configs.get(definition.widget_id, {}).get("enabled", False))
             row = MenuRow(
                 definition.widget_id,
@@ -477,16 +654,57 @@ class MainMenuWindow(QMainWindow):
             row.setProperty("sectorflowTitle", definition.title)
             row.toggled.connect(self._toggle_widget)
             row.edit_requested.connect(self._open_editor)
-            grid.addWidget(row, index // 2, index % 2)
             self.rows[definition.widget_id] = row
+        self._widget_grid = grid
+        self._layout_widget_grid(2)
 
         scroll.setWidget(content)
         return scroll
 
+    def _layout_widget_grid(self, columns: int) -> None:
+        """Reposiciona cards/cabeçalhos; 1 coluna em janela estreita."""
+        grid = getattr(self, "_widget_grid", None)
+        if grid is None:
+            return
+        self._grid_columns = columns
+        while grid.count():
+            grid.takeAt(0)
+        row_index = 0
+        column = 0
+        current_category = ""
+        for definition in self._grid_definitions:
+            if definition.category != current_category:
+                if column:
+                    row_index += 1
+                    column = 0
+                current_category = definition.category
+                grid.addWidget(
+                    self._category_headers[current_category],
+                    row_index, 0, 1, columns,
+                )
+                row_index += 1
+            grid.addWidget(
+                self.rows[definition.widget_id], row_index, column
+            )
+            column += 1
+            if column >= columns:
+                column = 0
+                row_index += 1
+        for col in range(2):
+            grid.setColumnStretch(col, 1 if col < columns else 0)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - API do Qt
+        super().resizeEvent(event)
+        scroll = getattr(self, "_grid_scroll", None)
+        width = scroll.viewport().width() if scroll is not None else self.width()
+        columns = columns_for_width(width)
+        if columns != getattr(self, "_grid_columns", 2):
+            self._layout_widget_grid(columns)
+
     def _build_footer(self) -> QWidget:
         box = QFrame()
         box.setObjectName("footerBox")
-        layout = QHBoxLayout(box)
+        layout = FlowLayout(box, spacing=8)
         # Status do LMU seguido dos links e do atalho.
         self.discord_button = QPushButton("Discord")
         self.discord_button.setObjectName("communityLinkButton")
@@ -507,9 +725,171 @@ class MainMenuWindow(QMainWindow):
         layout.addWidget(self.connection_label)
         layout.addWidget(self.discord_button)
         layout.addWidget(self.releases_button)
-        layout.addStretch()
+        self.diagnostics_label = QLabel("")
+        self.diagnostics_label.setObjectName("diagnosticsLabel")
+        layout.addWidget(self.diagnostics_label)
         layout.addWidget(QLabel("F12 alterna o modo de edição"))
+        from PySide6.QtCore import QTimer
+
+        diag_timer = QTimer(self)
+        diag_timer.setInterval(1000)
+        diag_timer.timeout.connect(
+            lambda: self.diagnostics_label.setText(
+                self.overlay_manager.diagnostics.summary()
+            )
+        )
+        diag_timer.start()
         return box
+
+    def _check_update_async(self) -> None:
+        """Consulta releases em segundo plano; só avisa, nunca instala."""
+        import threading
+
+        from PySide6.QtCore import QTimer
+
+        self._update_info = None
+        self._update_done = False
+
+        def worker() -> None:
+            try:
+                from src.ui.update_check import check_for_update
+
+                self._update_info = check_for_update()
+            except Exception:
+                self._update_info = None
+            self._update_done = True
+
+        threading.Thread(
+            target=worker, name="SectorFlowUpdateCheck", daemon=True
+        ).start()
+
+        timer = QTimer(self)
+        timer.setInterval(500)
+
+        def poll() -> None:
+            if not self._update_done:
+                return
+            timer.stop()
+            info = self._update_info
+            if info is None:
+                return
+            self.releases_button.setText(
+                tr("Atualização {version} disponível").format(version=info.version)
+            )
+            if info.url:
+                self.releases_button.clicked.disconnect()
+                self.releases_button.clicked.connect(
+                    lambda url=info.url: QDesktopServices.openUrl(QUrl(url))
+                )
+
+        timer.timeout.connect(poll)
+        timer.start()
+
+    def _apply_preset(self, index: int) -> None:
+        preset_id = str(self.preset_combo.itemData(index) or "")
+        if not preset_id:
+            return
+        for widget_id, enabled in preset_widget_states(preset_id).items():
+            try:
+                self.overlay_manager.set_widget_enabled(widget_id, enabled)
+                if widget_id in self.rows:
+                    self.rows[widget_id].set_enabled_state(enabled)
+            except Exception:
+                pass
+        theme_id = preset_theme(preset_id)
+        if theme_id:
+            # Preset promete preservar personalizações: tema conservador
+            # (linha de base). Só a troca manual de tema é explícita.
+            resolved = self.overlay_manager.apply_theme(
+                theme_id, explicit=False
+            )
+            self._apply_style(resolved)
+            current = self.theme_combo.findData(theme_id)
+            if current >= 0:
+                self.theme_combo.blockSignals(True)
+                self.theme_combo.setCurrentIndex(current)
+                self.theme_combo.blockSignals(False)
+        self.overlay_manager.config_data["layout_preset"] = preset_id
+        self.overlay_manager.save_config()
+
+    def _toggle_demo(self, enabled: bool) -> None:
+        from PySide6.QtCore import QTimer
+
+        if enabled:
+            self._demo_tick = 0
+            self.connection_label.setText("DEMO — telemetria falsa")
+            timer = QTimer(self)
+            timer.setInterval(100)
+
+            def feed() -> None:
+                from src.telemetry.demo import demo_session
+
+                self._demo_tick += 1
+                try:
+                    self.overlay_manager.update_session_data(
+                        demo_session(self._demo_tick)
+                    )
+                except Exception:
+                    pass
+
+            timer.timeout.connect(feed)
+            timer.start()
+            self._demo_timer = timer
+        else:
+            timer = getattr(self, "_demo_timer", None)
+            if timer is not None:
+                timer.stop()
+            self.set_lmu_status(self._lmu_connected, self._lmu_status_text)
+
+    def _maybe_welcome(self) -> None:
+        """Boas-vindas simples na primeira abertura, sem bloquear o uso."""
+        from src.telemetry.demo import needs_welcome
+
+        config = self.overlay_manager.config_data
+        if not needs_welcome(config):
+            return
+        config["welcome_done"] = True
+        self.overlay_manager.save_config()
+        QMessageBox.information(
+            self,
+            tr("Bem-vindo ao SectorFlow"),
+            tr(
+                "1. Abra o Le Mans Ultimate e entre na pista.\n"
+                "2. Escolha um preset e um tema na barra superior.\n"
+                "3. Use o Modo edição (F12) para mover os overlays.\n"
+                "Sem o jogo aberto, use o botão Demonstração para montar "
+                "o layout com telemetria falsa."
+            ),
+        )
+
+    def _register_hotkeys(self) -> None:
+        """Atalhos globais do Windows; silenciosos fora dele."""
+        try:
+            from src.ui.hotkeys import GlobalHotkeys
+
+            self._hotkey_actions: list[str] = []
+            hotkeys = GlobalHotkeys()
+            hotkeys.register(1, "Ctrl+Shift+E", lambda: self._hotkey_actions.append("edit"))
+            hotkeys.register(2, "Ctrl+Shift+H", lambda: self._hotkey_actions.append("menu"))
+            if hotkeys.start():
+                from PySide6.QtCore import QTimer
+
+                timer = QTimer(self)
+                timer.setInterval(150)
+
+                def poll() -> None:
+                    while self._hotkey_actions:
+                        action = self._hotkey_actions.pop(0)
+                        if action == "edit":
+                            self.edit_mode_button.toggle()
+                        elif action == "menu":
+                            self.hide() if self.isVisible() else self.show()
+
+                timer.timeout.connect(poll)
+                timer.start()
+                self._hotkeys = hotkeys
+        except Exception:
+            pass
 
     def set_lmu_status(self, connected: bool, text: str = "") -> None:
         self._lmu_connected = bool(connected)
@@ -626,9 +1006,13 @@ class MainMenuWindow(QMainWindow):
                 current_id, config
             )
         )
-        if isinstance(editor, DriverPanelEditor):
+        if hasattr(editor, "geometry_changed"):
             editor.geometry_changed.connect(
-                self._update_driver_panel_geometry
+                lambda section, key, value, current_id=widget_id: (
+                    self._update_widget_geometry(
+                        current_id, section, key, value
+                    )
+                )
             )
         editor.restore_requested.connect(
             lambda current_id=widget_id: self.overlay_manager.restore_widget_default(current_id)
@@ -639,10 +1023,50 @@ class MainMenuWindow(QMainWindow):
             )
         )
         self.editors[widget_id] = editor
+        # Editor já nasce no tema atual; na troca de tema, _apply_style
+        # reaplica aos editores abertos.
+        try:
+            self._style_editor(
+                editor, get_theme(self.overlay_manager.theme_id)
+            )
+        except Exception:
+            pass
         self.hide()
         editor.show()
         editor.raise_()
         editor.activateWindow()
+
+    def _update_widget_geometry(
+        self,
+        widget_id: str,
+        section: str,
+        key: str,
+        value,
+    ) -> None:
+        """Aplica somente o campo geométrico editado sobre o estado atual.
+
+        Sem emitir a config inteira do editor: os demais campos de
+        geometria vêm do estado vigente, então um arraste feito com o
+        editor aberto não é desfeito ao digitar outro campo.
+        """
+        widgets = self.overlay_manager.config_data.get("widgets", {})
+        current = widgets.get(widget_id, {}) if isinstance(widgets, dict) else {}
+        if not isinstance(current, dict):
+            current = {}
+        config = deepcopy(current)
+        if section:
+            section_config = config.get(section)
+            if not isinstance(section_config, dict):
+                section_config = {}
+                config[section] = section_config
+            section_config[key] = value
+        else:
+            config[key] = value
+        self.overlay_manager.update_widget_config(
+            widget_id,
+            config,
+            preserve_geometry=False,
+        )
 
     def _update_driver_panel_geometry(
         self,
@@ -650,19 +1074,32 @@ class MainMenuWindow(QMainWindow):
         key: str,
         value,
     ) -> None:
-        """Aplica somente o campo geométrico editado sobre o estado atual."""
-        config = deepcopy(
-            self.overlay_manager.config_data["widgets"]["driver_panel"]
+        MainMenuWindow._update_widget_geometry(
+            self, "driver_panel", section, key, value
         )
-        if section:
-            config.setdefault(section, {})[key] = value
-        else:
-            config[key] = value
-        self.overlay_manager.update_widget_config(
-            "driver_panel",
-            config,
-            preserve_geometry=False,
-        )
+
+    def _on_widget_restored(self, widget_id: str) -> None:
+        """Fecha o editor aberto do widget restaurado e sincroniza a linha."""
+        editor = self.editors.pop(widget_id, None)
+        if editor is not None:
+            # reject() emite finished -> _editor_closed volta ao menu.
+            # O snapshot antigo morre com o editor: nenhuma edição
+            # posterior pode desfazer o padrão restaurado.
+            reject = getattr(editor, "reject", None)
+            if callable(reject):
+                reject()
+            else:
+                editor.close()
+        row = self.rows.get(widget_id)
+        if row is not None:
+            widgets = self.overlay_manager.config_data.get("widgets", {})
+            config = widgets.get(widget_id, {}) if isinstance(widgets, dict) else {}
+            enabled = (
+                bool(config.get("enabled", False))
+                if isinstance(config, dict)
+                else False
+            )
+            row.set_enabled_state(enabled)
 
     def _editor_closed(self, widget_id: str) -> None:
         self.editors.pop(widget_id, None)
@@ -693,45 +1130,60 @@ class MainMenuWindow(QMainWindow):
             self.edit_mode_manager.set_enabled(enabled)
         else:
             self.overlay_manager.set_edit_mode(enabled)
-        self.edit_mode_button.setText(
+        self._sync_edit_mode_button(enabled)
+
+    def _sync_edit_mode_button(self, enabled: bool) -> None:
+        """Reflete o estado real no botão sem reemitir toggled."""
+        button = getattr(self, "edit_mode_button", None)
+        if button is None:
+            return
+        enabled = bool(enabled)
+        button.blockSignals(True)
+        button.setChecked(enabled)
+        button.blockSignals(False)
+        button.setText(
             tr("Modo edição: LIGADO") if enabled else tr("Modo edição: DESLIGADO")
         )
 
-    def _apply_style(self) -> None:
-        self.setStyleSheet(
-            """
-            QMainWindow, QWidget { background: #090D15; color: #F4F7FB; font-family: Arial; font-size: 14px; }
-            QFrame#headerBox, QFrame#toolbarBox, QFrame#footerBox { background: #151B26; border: 1px solid #2A3444; border-radius: 12px; }
-            QFrame#headerInfoBox { background: #101722; border: 1px solid #2A3444; border-radius: 8px; }
-            QLabel#mainTitle { font-size: 30px; font-weight: 700; }
-            QLabel#subtitle { color: #9BA8BA; }
-            QLabel#versionLabel { color: #67E8F9; font-weight: 700; }
-            QPushButton#updateNotesButton { background: #1265A8; border-color: #2784CA; }
-            QLabel#updateDialogTitle { color: #67E8F9; font-size: 20px; font-weight: 700; }
-            QLabel#updateDialogNote { color: #D7DEE9; font-size: 14px; padding: 10px; }
-            QLabel#donationLabel { color: #F1B84B; font-size: 12px; font-weight: 700; }
-            QPushButton#donationButton { background: #7C3AED; border-color: #9B6AF3; }
-            QLabel#donationDialogTitle { font-size: 18px; font-weight: 700; color: #F1B84B; }
-            QLabel#pixQrCode { background: #202938; border: 2px solid #67E8F9; border-radius: 10px; padding: 14px; }
-            QLabel#pixKeyLabel { color: #D7DEE9; font-family: Consolas; font-size: 12px; }
-            QPushButton#paypalButton { background: #0070BA; border-color: #169BD7; }
-            QFrame#menuRow { background: #171E2A; border: 1px solid #2B3546; border-radius: 9px; }
-            QFrame#menuRow:hover { border: 1px solid #506078; }
-            QLabel#rowTitle { font-size: 17px; font-weight: 650; }
-            QLabel#rowStatus { color: #EF5350; font-size: 11px; font-weight: 700; }
-            QLabel#rowStatus[active="true"] { color: #4BD59A; }
-            QPushButton { background: #29364A; border: 1px solid #40516C; border-radius: 7px; padding: 7px 12px; }
-            QPushButton:hover { background: #34445C; }
-            QPushButton:disabled { background: #1C2330; color: #606B7A; border-color: #2B3340; }
-            QPushButton:checked { background: #7C3AED; border-color: #9B6AF3; }
-            QComboBox { background: #202938; border: 1px solid #3A485E; border-radius: 7px; padding: 7px; min-width: 150px; }
-            QCheckBox::indicator { width: 42px; height: 22px; }
-            QCheckBox::indicator:unchecked { image: none; background: #4A5362; border-radius: 11px; }
-            QCheckBox::indicator:checked { image: none; background: #14B86E; border-radius: 11px; }
-            QLabel#connectionLabel { color: #F1B84B; font-weight: 600; }
-            QLabel#connectionLabel[connected="true"] { color: #3EDB91; }
-            QLabel#connectionLabel[connected="false"] { color: #FF6268; }
-            QPushButton#communityLinkButton { background: #202D42; border-color: #40516C; color: #8CC6FF; padding: 4px 9px; min-height: 20px; font-size: 12px; }
-            QScrollArea { border: none; background: transparent; }
-            """
-        )
+    def _apply_style(self, theme_id: str | None = None) -> None:
+        """Aplica ao menu (e aos editores abertos) o tema atual.
+
+        A stylesheet é gerada dos tokens do tema escolhido
+        (``src/config/themes.json`` via ``src/ui/theme.py``), nunca de
+        cores fixas: trocar o tema no seletor reestiliza o menu na hora.
+        Sem ``theme_id``, usa o tema salvo na config — assim o menu já
+        abre no tema da usuária, e não sempre em Alto contraste.
+        """
+        try:
+            theme = get_theme(
+                theme_id
+                if theme_id is not None
+                else getattr(self.overlay_manager, "theme_id", None)
+            )
+        except Exception:
+            theme = get_theme()
+        self.setStyleSheet(build_menu_stylesheet(theme))
+        for editor in list(getattr(self, "editors", {}).values()):
+            # Editor já fechado/destruído não pode travar a troca.
+            self._style_editor(editor, theme)
+
+    @staticmethod
+    def _style_editor(editor, theme) -> None:
+        """Aplica o tema a um editor sem apagar o estilo próprio dele.
+
+        A stylesheet original do editor (regras específicas dele) é
+        guardada na primeira aplicação e mantida como base; as regras
+        geradas do tema vêm depois e vencem nos controles genéricos.
+        Reaplicar na troca de tema troca só o bloco do tema.
+        """
+        try:
+            base = getattr(editor, "_sectorflow_base_stylesheet", None)
+            if base is None:
+                base = editor.styleSheet() or ""
+                editor._sectorflow_base_stylesheet = base
+            themed = build_editor_stylesheet(theme)
+            editor.setStyleSheet(
+                f"{base}\n{themed}" if base.strip() else themed
+            )
+        except Exception:
+            pass

@@ -4,6 +4,16 @@ from typing import Any
 from PySide6.QtCore import QPoint, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import QWidget
+from src.widget.base.style import (
+    BADGE_RADIUS,
+    CLASS_STRIPE_WIDTH,
+    SPACING_SM,
+    apply_tabular_numbers,
+    draw_panel,
+    draw_text_legible,
+    opaque_enough,
+    resolve_tokens,
+)
 from .fuel_time_tracker import FuelTimeData, FuelTimeTracker
 
 class FuelTimeWidget(QWidget):
@@ -29,28 +39,32 @@ class FuelTimeWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         colors = self.config.get("colors", {})
-        background = QColor(colors.get("background", "#090D12"))
-        border = QColor(colors.get("border", "#35404A"))
-        accent = QColor(colors.get("accent", "#43BDCA"))
-        panel = QColor(colors.get("panel", "#151C24"))
-        panel_border = QColor(colors.get("panel_border", "#26303A"))
-        text = QColor(colors.get("text", "#F4F6F8"))
-        muted = QColor(colors.get("muted", "#A7B0BA"))
+        tokens = resolve_tokens(self.config)
+        background = opaque_enough(str(colors.get("background", tokens.background)))
+        accent = QColor(colors.get("accent", tokens.accent))
+        panel = opaque_enough(str(colors.get("panel", tokens.panel)))
+        panel_border = QColor(colors.get("panel_border", tokens.border))
+        text = QColor(colors.get("text", tokens.text))
+        muted = QColor(colors.get("muted", tokens.muted))
 
-        painter.setPen(QPen(border, 1.2))
-        painter.setBrush(background)
-        painter.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), 10, 10)
+        # Moldura da base: raio/borda do tema e fundo com piso de
+        # opacidade (este widget não tem chave para desligar o fundo).
+        draw_panel(
+            painter, QRectF(1, 1, self.width() - 2, self.height() - 2), tokens,
+            fill=background.name(QColor.NameFormat.HexArgb),
+        )
 
-        margin = max(6, int(min(self.width(), self.height()) * 0.045))
+        margin = max(int(SPACING_SM), int(min(self.width(), self.height()) * 0.045))
         area = self.rect().adjusted(margin, margin, -margin, -margin)
         title_height = max(22, int(area.height() * 0.16))
         font = painter.font()
-        font.setFamily(str(self.config.get("font_name", "Bahnschrift Condensed")))
+        font.setFamily(str(self.config.get("font_name", tokens.font_family)))
+        apply_tabular_numbers(font)
         font.setBold(True)
         font.setPixelSize(max(11, int(title_height * 0.52)))
         painter.setFont(font)
-        painter.setPen(QColor(colors.get("title", "#F4F6F8")))
-        painter.drawText(
+        painter.setPen(QColor(colors.get("title", tokens.text)))
+        draw_text_legible(painter,
             QRectF(area.left() + 4, area.top(), area.width() * 0.55, title_height),
             Qt.AlignmentFlag.AlignVCenter,
             "FUEL TIME",
@@ -61,13 +75,16 @@ class FuelTimeWidget(QWidget):
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(muted)
-        painter.drawText(
+        draw_text_legible(painter,
             QRectF(area.left() + area.width() * 0.55, area.top(), area.width() * 0.45 - 4, title_height),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
             status,
         )
 
-        painter.setPen(QPen(accent, max(1.0, title_height * 0.07)))
+        accent_width = max(1.0, title_height * 0.07)
+        painter.setPen(QPen(QColor(0, 0, 0, 170), accent_width + 2.0))
+        painter.drawLine(area.left(), area.top() + title_height, area.right(), area.top() + title_height)
+        painter.setPen(QPen(accent, accent_width))
         painter.drawLine(area.left(), area.top() + title_height, area.right(), area.top() + title_height)
 
         data = self.data
@@ -76,6 +93,7 @@ class FuelTimeWidget(QWidget):
             ("VOLTAS REST.", self._v(data.laps_remaining), "AUTONOMIA", self._v(data.fuel_laps, " v")),
             ("NECESSARIO", self._v(data.fuel_needed_l, " L"), "ADICIONAR", self._v(data.fuel_to_add_l, " L")),
             ("ALVO/VOLTA", self._v(data.target_fuel_per_lap_l, " L"), "FINAL", self._v(data.finish_fuel_l, " L")),
+            ("PIT EM", self._v(data.pit_in_laps, " v"), "PARADAS", "--" if data.stops_needed is None else str(data.stops_needed)),
         ]
         if bool(self.config.get("show_energy", True)):
             rows.append(
@@ -100,9 +118,13 @@ class FuelTimeWidget(QWidget):
                 box = QRectF(x, y, half_width, row_height)
                 painter.setPen(QPen(panel_border, 1))
                 painter.setBrush(panel)
-                painter.drawRoundedRect(box, 5, 5)
+                cell_radius = min(BADGE_RADIUS, box.height() / 2.0)
+                painter.drawRoundedRect(box, cell_radius, cell_radius)
 
-                marker = QRectF(box.left() + 1, box.top() + 4, 2, max(1, box.height() - 8))
+                marker = QRectF(
+                    box.left() + 1, box.top() + 4,
+                    CLASS_STRIPE_WIDTH - 1, max(1, box.height() - 8),
+                )
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(accent)
                 painter.drawRoundedRect(marker, 1, 1)
@@ -111,7 +133,7 @@ class FuelTimeWidget(QWidget):
                 font.setBold(True)
                 painter.setFont(font)
                 painter.setPen(muted)
-                painter.drawText(
+                draw_text_legible(painter,
                     box.adjusted(max(7, row_height * 0.18), 0, -box.width() * 0.46, 0),
                     Qt.AlignmentFlag.AlignVCenter,
                     label,
@@ -121,6 +143,15 @@ class FuelTimeWidget(QWidget):
                 font.setBold(True)
                 painter.setFont(font)
                 value_color = text
+                if label == "PIT EM" and data.pit_in_laps is not None:
+                    # Pit iminente na cor de alerta já configurada; a
+                    # estratégia lê de relance sem trocar a semântica.
+                    try:
+                        reserve = float(self.config.get("reserve_laps", 1.0))
+                    except (TypeError, ValueError):
+                        reserve = 1.0
+                    if data.pit_in_laps <= max(1.0, reserve):
+                        value_color = QColor(colors.get("warning", tokens.warning))
                 if label in {"ADICIONAR", "FINAL"} and value != "--":
                     numeric = data.fuel_to_add_l if label == "ADICIONAR" else data.finish_fuel_l
                     if numeric is not None and numeric < 0.05:
@@ -128,7 +159,7 @@ class FuelTimeWidget(QWidget):
                     if numeric is not None and numeric < 0:
                         value_color = QColor(colors.get("warning", "#FF5E6B"))
                 painter.setPen(value_color)
-                painter.drawText(
+                draw_text_legible(painter,
                     box.adjusted(box.width() * 0.50, 0, -max(5, row_height * 0.18), 0),
                     Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                     value,

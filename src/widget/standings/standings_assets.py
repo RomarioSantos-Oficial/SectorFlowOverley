@@ -20,6 +20,8 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from src.widget.base.config_defaults import config_bool
+
 from PySide6.QtCore import QObject, Qt, QUrl
 from PySide6.QtGui import QPixmap
 from PySide6.QtNetwork import (
@@ -165,7 +167,7 @@ class BrandLogoStore:
         self.refresh()
 
     def update_config(self, config: dict[str, Any]) -> None:
-        old = str(self.config.get("logo_directory", ""))
+        old = str(self.config.get("logo_directory", "images/logos"))
         self.config = config
         if old != str(config.get("logo_directory", "")):
             self.refresh()
@@ -271,7 +273,7 @@ class BadgeImageStore:
         width: int,
         height: int,
     ) -> QPixmap | None:
-        if not bool(self.config.get("use_badge_images", True)):
+        if not config_bool(self.config.get("use_badge_images", True), True):
             return None
         source_key = badge_asset_key(badge)
         if not source_key:
@@ -393,7 +395,7 @@ class CountryFlagStore(QObject):
         return scaled
 
     def _schedule(self, iso: str) -> None:
-        if not bool(self.config.get("use_flag_images", True)):
+        if not config_bool(self.config.get("use_flag_images", True), True):
             return
         if iso in self._pending:
             return

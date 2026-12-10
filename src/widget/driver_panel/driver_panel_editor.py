@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.i18n import tr
+from src.widget.base.style import apply_editor_style
 
 
 class DriverPanelEditor(QDialog):
@@ -75,6 +76,9 @@ class DriverPanelEditor(QDialog):
         buttons.addWidget(close)
 
         root.addLayout(buttons)
+        # Mesma linguagem do menu principal; o mínimo modesto da base
+        # substitui o 760x620 antigo e o conteúdo rola nas abas.
+        self._tokens = apply_editor_style(self, self.config)
 
     def _add_settings_tab(self, tabs: QTabWidget, title: str, builders: tuple) -> None:
         scroll = QScrollArea()
@@ -316,6 +320,7 @@ class DriverPanelEditor(QDialog):
             ("graph_show_scale_labels", "Mostrar escala numérica"),
             ("graph_extrema_markers", "Destacar pontos mínimo e máximo do acelerador"),
             ("graph_curve_glow", "Realce suave das linhas"),
+            ("graph_tc_highlight", "Destacar em amarelo o trecho com controle de tração (TC) atuando"),
         ):
             check = QCheckBox()
             check.setChecked(bool(self.config.get(key, True)))

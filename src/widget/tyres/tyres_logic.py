@@ -526,7 +526,7 @@ class TyresLogic:
             ).casefold()
             if character.isalnum()
         )
-        if class_name.startswith("lmp2"):
+        if class_name.startswith("lmp2") or class_name == "p2e":
             return True
 
         identity = " ".join(

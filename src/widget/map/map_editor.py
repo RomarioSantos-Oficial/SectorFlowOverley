@@ -38,6 +38,13 @@ from PySide6.QtWidgets import (
 )
 
 from src.widget.base.editor_layout import build_editor_tabs
+from src.widget.base.style import apply_editor_style
+
+from .map_motion import (
+    MAP_FPS_OPTIONS,
+    normalize_map_fps,
+    normalized_leader_text,
+)
 
 
 class MapEditor(QDialog):
@@ -101,6 +108,7 @@ class MapEditor(QDialog):
         actions.addStretch()
         actions.addWidget(close)
         root.addLayout(actions)
+        self._tokens = apply_editor_style(self, self.config)
 
     def _build_display(self) -> None:
         group = QGroupBox(
@@ -239,6 +247,24 @@ class MapEditor(QDialog):
         form.addRow(
             "Diferença máxima de voltas:",
             lap_difference,
+        )
+
+        map_fps = QComboBox()
+        for fps in MAP_FPS_OPTIONS:
+            map_fps.addItem(f"{fps} FPS", fps)
+        map_fps.setCurrentIndex(
+            MAP_FPS_OPTIONS.index(
+                normalize_map_fps(self.config.get("map_fps"))
+            )
+        )
+        map_fps.currentIndexChanged.connect(
+            lambda _index, combo=map_fps: self._set(
+                "map_fps", int(combo.currentData())
+            )
+        )
+        form.addRow(
+            "Atualização do mapa:",
+            map_fps,
         )
 
         self.content_layout.addWidget(
@@ -776,9 +802,13 @@ class MapEditor(QDialog):
             )
 
         leader_icon = QLineEdit(
-            str(self.config.get("leader_marker_text", "👑"))
+            normalized_leader_text(
+                self.config.get("leader_marker_text", "")
+            )
         )
-        leader_icon.setPlaceholderText("Ex.: 👑, 🏆 ou 🥇")
+        leader_icon.setPlaceholderText(
+            "Padrão: coroa vetorial (deixe vazio)"
+        )
         leader_icon.editingFinished.connect(
             lambda: self._set(
                 "leader_marker_text",
@@ -804,7 +834,8 @@ class MapEditor(QDialog):
         class_group = QGroupBox("Cores das categorias")
         class_form = QFormLayout(class_group)
         class_labels = {
-            "INV": "Garage 56 (INV)",
+            "IC": "Innovative (IC)",
+            "P2E": "LMP2 ELMS (P2E)",
             "HYPERCAR": "Hypercar",
             "LMGT3": "LMGT3",
             "LMP2": "LMP2",
@@ -813,7 +844,7 @@ class MapEditor(QDialog):
         }
         class_colors = self.config.setdefault("class_colors", {})
         for category, label in class_labels.items():
-            default_color = "#5a5b5d" if category == "INV" else "#FFFFFF"
+            default_color = {"IC": "#5A5B5D", "P2E": "#1B9AAA", "LMP2": "#1265A8"}.get(category, "#FFFFFF")
             button = QPushButton(
                 str(class_colors.get(category, default_color))
             )
@@ -835,9 +866,13 @@ class MapEditor(QDialog):
         marker_form.addRow(same_marker)
 
         shared_text = QLineEdit(
-            str(self.config.get("class_leader_marker_text", "🏆"))
+            normalized_leader_text(
+                self.config.get("class_leader_marker_text", "")
+            )
         )
-        shared_text.setPlaceholderText("Ex.: 🏆, 🥇 ou 🏁")
+        shared_text.setPlaceholderText(
+            "Padrão: chevron vetorial (deixe vazio)"
+        )
         shared_text.editingFinished.connect(
             lambda: self._set(
                 "class_leader_marker_text",
@@ -860,8 +895,12 @@ class MapEditor(QDialog):
             {},
         )
         for category, label in class_labels.items():
-            text_edit = QLineEdit(str(marker_texts.get(category, "") or ""))
-            text_edit.setPlaceholderText("Herdar emblema padrão")
+            text_edit = QLineEdit(
+                normalized_leader_text(marker_texts.get(category, ""))
+            )
+            text_edit.setPlaceholderText(
+                "Herdar emblema padrão (vetorial)"
+            )
             text_edit.editingFinished.connect(
                 lambda current=category, edit=text_edit:
                 self._set_class_marker_text(current, edit.text())
