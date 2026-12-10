@@ -616,6 +616,31 @@ def contrast_ratio(foreground: Any, background: Any) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
+def category_cell_text_color(
+    background: Any, preferred: Any = None
+) -> str:
+    """Texto legivel sobre o fundo na cor da categoria.
+
+    A celula do nome da categoria (cabecalho do Standings/Relative)
+    tem fundo na cor padronizada da categoria; o texto e o de maior
+    contraste entre a cor de texto do tema/config, branco e preto.
+    Preto puro entra porque o verde LMGT3 (#058B12) com branco fica
+    em 4.46:1 e com preto passa de 4.5:1. Fundo invalido mantem a
+    cor preferida (ou branco), sem inventar cor nova.
+    """
+    candidates = []
+    for candidate in (preferred, "#FFFFFF", "#000000"):
+        value = str(candidate or "").strip()
+        if value and is_valid_color(value) and value not in candidates:
+            candidates.append(value)
+    if not is_valid_color(background):
+        return candidates[0] if candidates else "#FFFFFF"
+    return max(
+        candidates,
+        key=lambda candidate: contrast_ratio(candidate, background),
+    )
+
+
 def legible_panel_opacity(
     requested: Any,
     *,
@@ -1213,6 +1238,7 @@ __all__ = [
     "WidgetTokens",
     "alert_band",
     "apply_editor_style",
+    "category_cell_text_color",
     "apply_tabular_numbers",
     "clamp_fraction",
     "contrast_ratio",

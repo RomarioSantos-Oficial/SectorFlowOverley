@@ -2,8 +2,8 @@
 
 Garante que a reorganização visual não perdeu nenhum controle nem
 função, que os grupos existem na ordem combinada, que a rolagem do
-conteúdo é única (grupos e cartões juntos) com o rodapé fixo fora
-dela, que o visual é
+miolo é única (grupos e cartões juntos) com cabeçalho fixo no topo
+e rodapé fixo embaixo, fora dela, que o visual é
 achatado (sem caixa dentro de caixa), que a grade é 4/3/2/1 colunas
 conforme a largura, que as abas seguem o padrão do modo edição e que
 os títulos estão traduzidos nos 8 idiomas.
@@ -94,20 +94,41 @@ class ToolbarGroupsTests(unittest.TestCase):
 
 
 class SingleScrollTests(unittest.TestCase):
-    def test_one_scroll_for_the_whole_page(self) -> None:
-        # Uma única QScrollArea no menu: cabeçalho, grupos
+    def test_one_scroll_for_the_middle_only(self) -> None:
+        # Uma única QScrollArea no menu, só para o miolo: grupos
         # (Perfil/Aparência/Execução/Desempenho) e abas/grade rolam
         # juntos; a grade não tem rolagem própria.
         self.assertEqual(MENU_SOURCE.count("QScrollArea()"), 1)
         self.assertIn('page_scroll.setObjectName("menuPageScroll")', MENU_SOURCE)
         self.assertNotIn("_grid_scroll", MENU_SOURCE)
         order = [
-            MENU_SOURCE.index("page_layout.addWidget(self._build_header())"),
             MENU_SOURCE.index("page_layout.addWidget(self._build_toolbar())"),
             MENU_SOURCE.index("page_layout.addWidget(self.content_tabs)"),
             MENU_SOURCE.index("page_scroll.setWidget(page)"),
         ]
         self.assertEqual(order, sorted(order))
+
+    def test_header_fixed_outside_scroll(self) -> None:
+        # Cabeçalho (logo, nome, subtítulo, Versão/Notas,
+        # Apoie/Doações) fora da área de rolagem: fixo no topo do
+        # layout raiz, antes da rolagem, sempre visível.
+        self.assertNotIn(
+            "page_layout.addWidget(self._build_header())", MENU_SOURCE
+        )
+        self.assertLess(
+            MENU_SOURCE.index("root.addWidget(self._build_header())"),
+            MENU_SOURCE.index("root.addWidget(page_scroll, 1)"),
+        )
+        for marker in (
+            '"headerLogo"',
+            '"mainTitle"',
+            '"subtitle"',
+            "self.version_label",
+            '"updateNotesButton"',
+            '"donationLabel"',
+            '"donationButton"',
+        ):
+            self.assertIn(marker, MENU_SOURCE, marker)
 
     def test_footer_fixed_outside_scroll(self) -> None:
         # Rodapé (LMU, diagnóstico, F12, Discord/Atualizações) fora

@@ -66,6 +66,7 @@ from src.widget.base.style import (
     BADGE_RADIUS,
     SPACING_SM,
     apply_tabular_numbers,
+    category_cell_text_color,
     contrast_ratio,
     draw_class_stripe,
     draw_panel,
@@ -1250,9 +1251,20 @@ class StandingsWidget(QWidget):
             zip(definitions, boxes)
         ):
             if key == "class":
-                draw_class_stripe(
-                    painter, box, color.name(), scale=self._scale
+                # Fundo da celula do nome da categoria na cor
+                # padronizada da categoria (a mesma do mapa e da
+                # celula de posicao; category.color ja vem de
+                # canonical_class com a personalizacao da config).
+                # So este fundo muda: contagem, voltas, separadores e
+                # a linha inferior continuam como estavam. Relative
+                # herda este desenho.
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(
+                    self._color_with_opacity(
+                        color.name(), self._value("row_opacity")
+                    )
                 )
+                painter.drawRect(box)
             if index > 0:
                 painter.setPen(
                     QPen(
@@ -1264,7 +1276,19 @@ class StandingsWidget(QWidget):
                     )
                 )
                 painter.drawLine(box.topLeft(), box.bottomLeft())
-            painter.setPen(QColor(colors.get("text", "#F4F6F8")))
+            if key == "class":
+                # Sobre a cor da categoria, o texto vai no maior
+                # contraste (tema, branco ou preto).
+                painter.setPen(
+                    QColor(
+                        category_cell_text_color(
+                            color.name(),
+                            colors.get("text", "#F4F6F8"),
+                        )
+                    )
+                )
+            else:
+                painter.setPen(QColor(colors.get("text", "#F4F6F8")))
             target = box.adjusted(8 * self._scale, 0, -8 * self._scale, 0)
             if key == "count":
                 size = min(target.height() * .68, target.width() * .26)

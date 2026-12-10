@@ -1036,7 +1036,16 @@ class DeltaRenderer:
                 painter.drawRect(flag_rect)
             finally:
                 painter.restore()
-            painter.drawPixmap(flag_rect.toRect(), flag)
+            # Centralizada no tamanho real do pixmap (KeepAspectRatio
+            # no store): esticar para o retangulo deformava a imagem,
+            # principalmente a bandeira padrao (losango).
+            fitted = QRectF(
+                flag_rect.center().x() - flag.width() / 2.0,
+                flag_rect.center().y() - flag.height() / 2.0,
+                flag.width(),
+                flag.height(),
+            )
+            painter.drawPixmap(fitted, flag, QRectF(flag.rect()))
             driver_right = flag_rect.left() - gap
         else:
             emoji = flag_emoji(fastest.nationality, fastest.country_code)

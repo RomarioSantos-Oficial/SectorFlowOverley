@@ -104,16 +104,18 @@ class MainMenuWindow(QMainWindow):
         self.resize(1120, 780)
         self._grid_columns = 4
 
-        # Rolagem ÚNICA do conteúdo: cabeçalho, grupos de controle
-        # (Perfil/Aparência/Execução/Desempenho) e abas com a grade de
-        # cartões rolam juntos. Só o rodapé (status do LMU,
-        # diagnóstico, atalho F12, Discord/Atualizações) fica FIXO
-        # embaixo, fora da rolagem e sempre visível.
+        # Cabeçalho (logo, nome, subtítulo, Versão/Notas e
+        # Apoie/Doações) FIXO no topo e rodapé FIXO embaixo, os dois
+        # fora da rolagem e sempre visíveis. Só o miolo rola, numa
+        # rolagem única: grupos de controle
+        # (Perfil/Aparência/Execução/Desempenho) e abas com a grade
+        # de cartões juntos.
         central = QWidget()
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+        root.addWidget(self._build_header())
         page_scroll = QScrollArea()
         page_scroll.setObjectName("menuPageScroll")
         page_scroll.setWidgetResizable(True)
@@ -125,9 +127,8 @@ class MainMenuWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("menuPage")
         page_layout = QVBoxLayout(page)
-        page_layout.setContentsMargins(16, 14, 16, 14)
+        page_layout.setContentsMargins(16, 12, 16, 14)
         page_layout.setSpacing(12)
-        page_layout.addWidget(self._build_header())
         page_layout.addWidget(self._build_toolbar())
         self.content_tabs = QTabWidget()
         self.content_tabs.setObjectName("menuTabs")
@@ -188,7 +189,9 @@ class MainMenuWindow(QMainWindow):
         box = QFrame()
         box.setObjectName("headerBox")
         layout = QHBoxLayout(box)
-        layout.setContentsMargins(0, 2, 0, 12)
+        # Fora da rolagem, o cabeçalho carrega as próprias margens
+        # (antes vinham da página): mesmo respiro de antes.
+        layout.setContentsMargins(16, 16, 16, 12)
         layout.setSpacing(14)
         logo_path = Path(__file__).resolve().parents[2] / "images" / "logo" / "Logo.png"
         if logo_path.is_file():
@@ -753,8 +756,9 @@ class MainMenuWindow(QMainWindow):
             )
 
     def _build_widget_grid(self) -> QWidget:
-        # Sem QScrollArea própria: quem rola é a página inteira do
-        # menu (rolagem única), grupos e cartões juntos.
+        # Sem QScrollArea própria: quem rola é o miolo do menu
+        # (rolagem única entre cabeçalho e rodapé fixos), grupos e
+        # cartões juntos.
         content = QWidget()
         content.setObjectName("widgetGridPage")
         grid = QGridLayout(content)
