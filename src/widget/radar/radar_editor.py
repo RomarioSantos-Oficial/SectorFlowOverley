@@ -5,10 +5,11 @@ from typing import Any
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDoubleSpinBox, QFormLayout, QGroupBox,
+    QDialog, QDoubleSpinBox, QFormLayout, QGroupBox,
     QHBoxLayout, QPushButton, QVBoxLayout, QWidget, QTabWidget,
 )
 
+from src.ui.animated_toggle import AnimatedToggle as QCheckBox
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
 from src.widget.base.config_defaults import config_bool

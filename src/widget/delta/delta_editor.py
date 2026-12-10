@@ -6,7 +6,6 @@ from typing import Any
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QColor, QFontDatabase
 from PySide6.QtWidgets import (
-    QCheckBox,
     QColorDialog,
     QComboBox,
     QDialog,
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.ui.animated_toggle import AnimatedToggle as QCheckBox
 from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.delta.delta_animation import config_bool
 from src.widget.base.config_defaults import (

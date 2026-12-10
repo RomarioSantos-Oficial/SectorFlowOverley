@@ -1,8 +1,9 @@
 from __future__ import annotations
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel,
+    QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel,
     QSpinBox,
 )
+from src.ui.animated_toggle import AnimatedToggle as QCheckBox
 from src.widget.base.style import section_label
 from src.widget.standings.standings_editor import StandingsEditor
 
