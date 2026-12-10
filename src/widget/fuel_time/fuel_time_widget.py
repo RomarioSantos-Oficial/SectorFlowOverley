@@ -76,6 +76,7 @@ class FuelTimeWidget(QWidget):
             ("VOLTAS REST.", self._v(data.laps_remaining), "AUTONOMIA", self._v(data.fuel_laps, " v")),
             ("NECESSARIO", self._v(data.fuel_needed_l, " L"), "ADICIONAR", self._v(data.fuel_to_add_l, " L")),
             ("ALVO/VOLTA", self._v(data.target_fuel_per_lap_l, " L"), "FINAL", self._v(data.finish_fuel_l, " L")),
+            ("PIT EM", self._v(data.pit_in_laps, " v"), "PARADAS", "--" if data.stops_needed is None else str(data.stops_needed)),
         ]
         if bool(self.config.get("show_energy", True)):
             rows.append(

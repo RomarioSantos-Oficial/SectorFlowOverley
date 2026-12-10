@@ -167,3 +167,16 @@ teste em sessão real antes de virar padrão.
   atualização; modo leve reduz à metade a frequência dos widgets caros
   (standings, mapa, relative, delta).
 - Testes puros em `src/tools/test_performance.py`.
+
+## Fase F — Funções novas (concluída, lógica + exibição mínima)
+
+- Calculadora de estratégia de pit (`src/widget/strategy.py`): combustível,
+  energia e pneus projetados, fator limitante, voltas até o pit e paradas
+  necessárias; exibida no widget Fuel Time (linhas PIT EM / PARADAS).
+- Spotter (`src/widget/spotter.py`): regras puras de tráfego, bandeiras,
+  classe rápida atrás e combustível crítico, com voz TTS do Windows atrás
+  de opção desligada por padrão.
+- Gráfico de inputs (`src/widget/input_trace.py`): buffer de
+  acelerador/freio/embreagem/volante a partir da telemetria existente,
+  com métrica de sobreposição de pedais; desenho do widget fica para a
+  conferência visual no Windows.

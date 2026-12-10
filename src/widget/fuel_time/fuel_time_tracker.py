@@ -22,6 +22,9 @@ class FuelTimeData:
     finish_fuel_l: float | None = None
     sample_count: int = 0
     reference: str = "aguardando voltas"
+    pit_in_laps: float | None = None
+    pit_limiting: str = ""
+    stops_needed: int | None = None
 
 
 class FuelTimeTracker:
@@ -88,10 +91,20 @@ class FuelTimeTracker:
         reserve = max(0.0, float(self.config.get("reserve_laps", 1.0)))
         needed = fuel_avg * (remaining + reserve) if fuel_avg is not None and remaining is not None else None
         target = (fuel - reserve * fuel_avg) / remaining if fuel_avg and remaining and remaining > 0 else None
+        from src.widget.strategy import pit_strategy
+
+        strategy = pit_strategy(
+            fuel_l=fuel, fuel_per_lap_l=fuel_avg, laps_remaining=remaining,
+            energy_pct=energy, energy_per_lap_pct=energy_avg,
+            reserve_laps=reserve,
+            tank_capacity_l=capacity or None,
+        )
         return FuelTimeData(fuel, fuel_avg, energy_avg, fuel_avg / energy_avg if fuel_avg and energy_avg else None,
             remaining, fuel / fuel_avg if fuel_avg else None, needed, max(0.0, needed-fuel) if needed is not None else None,
             target, fuel-fuel_avg*remaining if fuel_avg is not None and remaining is not None else None,
-            len(self._fuel_samples), reference)
+            len(self._fuel_samples), reference,
+            strategy.laps_until_pit, strategy.limiting_factor,
+            strategy.stops_needed)
 
     def _remaining_laps(self, session: Any, driver: Any | None) -> tuple[float | None, str]:
         if driver is None:
