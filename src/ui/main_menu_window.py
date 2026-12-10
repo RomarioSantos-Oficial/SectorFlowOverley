@@ -104,10 +104,11 @@ class MainMenuWindow(QMainWindow):
         self.resize(1120, 780)
         self._grid_columns = 4
 
-        # Rolagem ÚNICA da página inteira: cabeçalho, grupos de
-        # controle (Perfil/Aparência/Execução/Desempenho), abas com a
-        # grade de cartões e rodapé rolam juntos. Nada de barra fixa
-        # no topo com só os cartões rolando embaixo.
+        # Rolagem ÚNICA do conteúdo: cabeçalho, grupos de controle
+        # (Perfil/Aparência/Execução/Desempenho) e abas com a grade de
+        # cartões rolam juntos. Só o rodapé (status do LMU,
+        # diagnóstico, atalho F12, Discord/Atualizações) fica FIXO
+        # embaixo, fora da rolagem e sempre visível.
         central = QWidget()
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
@@ -142,10 +143,12 @@ class MainMenuWindow(QMainWindow):
             self.lap_recorder.discard_pending_lap
         )
         page_layout.addWidget(self.content_tabs)
-        page_layout.addWidget(self._build_footer())
         page_layout.addStretch(1)
         page_scroll.setWidget(page)
-        root.addWidget(page_scroll)
+        root.addWidget(page_scroll, 1)
+        # Rodapé fora da área de rolagem: fixo embaixo, sempre
+        # visível, sem rolar junto com o conteúdo.
+        root.addWidget(self._build_footer())
         self._apply_style()
         # Troca de tema (menu, preset ou qualquer chamador) reestiliza o
         # menu e os editores abertos imediatamente.
@@ -829,7 +832,9 @@ class MainMenuWindow(QMainWindow):
         box = QFrame()
         box.setObjectName("footerBox")
         layout = FlowLayout(box, spacing=10)
-        layout.setContentsMargins(0, 10, 0, 2)
+        # Rodapé fixo fora da rolagem: margens laterais iguais às da
+        # página (16px) para alinhar com o conteúdo acima.
+        layout.setContentsMargins(16, 10, 16, 12)
         # Status do LMU, diagnóstico e atalho à esquerda; links depois.
         self.discord_button = QPushButton("Discord")
         self.discord_button.setObjectName("communityLinkButton")

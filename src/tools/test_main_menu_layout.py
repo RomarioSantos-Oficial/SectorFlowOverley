@@ -1,8 +1,9 @@
 """Auditoria pura do menu inicial reorganizado (sem Qt).
 
 Garante que a reorganização visual não perdeu nenhum controle nem
-função, que os grupos existem na ordem combinada, que a rolagem é
-única (página inteira, grupos e cartões juntos), que o visual é
+função, que os grupos existem na ordem combinada, que a rolagem do
+conteúdo é única (grupos e cartões juntos) com o rodapé fixo fora
+dela, que o visual é
 achatado (sem caixa dentro de caixa), que a grade é 4/3/2/1 colunas
 conforme a largura, que as abas seguem o padrão do modo edição e que
 os títulos estão traduzidos nos 8 idiomas.
@@ -95,8 +96,8 @@ class ToolbarGroupsTests(unittest.TestCase):
 class SingleScrollTests(unittest.TestCase):
     def test_one_scroll_for_the_whole_page(self) -> None:
         # Uma única QScrollArea no menu: cabeçalho, grupos
-        # (Perfil/Aparência/Execução/Desempenho), abas/grade e rodapé
-        # rolam juntos; a grade não tem rolagem própria.
+        # (Perfil/Aparência/Execução/Desempenho) e abas/grade rolam
+        # juntos; a grade não tem rolagem própria.
         self.assertEqual(MENU_SOURCE.count("QScrollArea()"), 1)
         self.assertIn('page_scroll.setObjectName("menuPageScroll")', MENU_SOURCE)
         self.assertNotIn("_grid_scroll", MENU_SOURCE)
@@ -104,10 +105,21 @@ class SingleScrollTests(unittest.TestCase):
             MENU_SOURCE.index("page_layout.addWidget(self._build_header())"),
             MENU_SOURCE.index("page_layout.addWidget(self._build_toolbar())"),
             MENU_SOURCE.index("page_layout.addWidget(self.content_tabs)"),
-            MENU_SOURCE.index("page_layout.addWidget(self._build_footer())"),
             MENU_SOURCE.index("page_scroll.setWidget(page)"),
         ]
         self.assertEqual(order, sorted(order))
+
+    def test_footer_fixed_outside_scroll(self) -> None:
+        # Rodapé (LMU, diagnóstico, F12, Discord/Atualizações) fora
+        # da área de rolagem: fixo embaixo no layout raiz, depois da
+        # rolagem, sempre visível e sem rolar junto.
+        self.assertNotIn(
+            "page_layout.addWidget(self._build_footer())", MENU_SOURCE
+        )
+        self.assertLess(
+            MENU_SOURCE.index("root.addWidget(page_scroll, 1)"),
+            MENU_SOURCE.index("root.addWidget(self._build_footer())"),
+        )
 
 
 class ResponsiveTests(unittest.TestCase):
