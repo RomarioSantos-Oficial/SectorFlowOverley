@@ -134,7 +134,7 @@ class DeltaWidget(QWidget):
 
         # 420 px era exatamente a largura salva em telas 1920 px. Por isso o
         # usuário conseguia aumentar, mas nunca diminuir o Delta.
-        self.setMinimumSize(180, 70)
+        self.setMinimumSize(180, 48)
         self.setAttribute(
             Qt.WidgetAttribute.WA_TranslucentBackground,
             True,

@@ -186,10 +186,10 @@ def header_font_sizes(config: object) -> tuple[float, float]:
 def gain_loss_enabled(config: object) -> bool:
     """Exibição de ganho/perda do delta (barra, número e histórico).
 
-    Chave nova ``show_gain_loss``, ligada por padrão: config antiga sem
-    a chave mantém o comportamento atual. Desligada, o desenho mantém
-    painel/trilho/linha central e omite preenchimento, marcador,
-    número e linhas do histórico.
+    Chave ``show_gain_loss``, ligada por padrão: config antiga sem a
+    chave mantém o comportamento atual. Desligada, a seção inteira da
+    barra (painel, trilho e número) some e o widget encolhe, sem
+    buraco vazio; o histórico é parte independente.
     """
     if not isinstance(config, dict):
         return True

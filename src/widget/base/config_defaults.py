@@ -69,6 +69,22 @@ DELTA_ELEMENT_DEFAULTS: dict[str, bool] = {
 }
 
 
+def delta_bar_enabled(config: Any) -> bool:
+    """Barra de ganho/perda (com o número) visível?
+
+    Duas chaves históricas mandam na mesma parte e as duas precisam
+    estar ligadas: ``show_gain_loss`` (interruptor do editor) e o
+    elemento ``delta_bar``. Config antiga sem nenhuma das duas mantém
+    a barra, como hoje; desligar qualquer uma some com a seção
+    inteira (sem trilho vazio ocupando espaço).
+    """
+    if not isinstance(config, Mapping):
+        return True
+    if not config_bool(config.get("show_gain_loss", True), True):
+        return False
+    return delta_element_enabled(config.get("elements", {}), "delta_bar")
+
+
 def delta_element_enabled(elements: Any, key: str) -> bool:
     """Elemento do Delta ligado? Sem a chave, vale a tabela única."""
     default = DELTA_ELEMENT_DEFAULTS.get(key, False)

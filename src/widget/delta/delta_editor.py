@@ -32,6 +32,7 @@ from src.widget.base.config_defaults import (
     DELTA_MIN_PANEL_OPACITY,
     DELTA_SECTION_STYLE_DEFAULTS,
     delta_background_mode,
+    delta_bar_enabled,
     delta_element_enabled,
 )
 from src.widget.base.style import apply_editor_style, style_color_button, resolve_tokens
@@ -105,6 +106,7 @@ class DeltaEditor(QDialog):
 
         labels = {
             "header": "Cabeçalho",
+            "delta_bar": "Barra de ganho/perda (com o número)",
             "air_temp": "Temperatura do ar (AIR)",
             "track_temp": "Temperatura da pista (TRACK)",
             "day_time": "Hora do dia (DAY TIME)",
@@ -115,19 +117,28 @@ class DeltaEditor(QDialog):
             "penalties": "Limites de pista (PEN) e punições esportivas (INFO)",
             "history": "Histórico do Delta",
             "fastest_lap": "Anúncio de melhor volta da categoria",
-            "sectors": "Setores S1 / S2 / S3",
+            "sectors": "Voltas e tempos (setores S1 / S2 / S3)",
         }
 
         elements = self.config.setdefault("elements", {})
         for key, label in labels.items():
             item = elements.setdefault(key, {})
+            if not isinstance(item, dict):
+                item = {"enabled": config_bool(item)}
+                elements[key] = item
             check = QCheckBox(label)
             # Tabela única: o marcado aqui é o que layout/renderer
             # fazem sem a chave (o Split nascia marcado e desligado).
-            check.setChecked(delta_element_enabled(elements, key))
-            check.setEnabled(
-                not config_bool(item.get("locked", False))
-            )
+            # A barra combina show_gain_loss + elemento, e o "locked"
+            # antigo dela não trava mais: ela virou parte opcional.
+            if key == "delta_bar":
+                item["locked"] = False
+                check.setChecked(delta_bar_enabled(self.config))
+            else:
+                check.setChecked(delta_element_enabled(elements, key))
+                check.setEnabled(
+                    not config_bool(item.get("locked", False))
+                )
             check.toggled.connect(
                 lambda enabled, k=key:
                 self._set_element(
@@ -432,19 +443,6 @@ class DeltaEditor(QDialog):
             )
         )
 
-        gain_loss = QCheckBox(
-            "Mostrar ganho/perda (barra, número e histórico)"
-        )
-        gain_loss.setChecked(
-            config_bool(self.config.get("show_gain_loss", True), True)
-        )
-        gain_loss.toggled.connect(
-            lambda value: self._set_root("show_gain_loss", value)
-        )
-        form.addRow(
-            "Ganho/perda do delta:",
-            gain_loss,
-        )
         form.addRow(
             "Escala máxima da barra:",
             maximum,
@@ -1020,11 +1018,17 @@ class DeltaEditor(QDialog):
         key: str,
         enabled: bool,
     ) -> None:
-        (
-            self.config
-            .setdefault("elements", {})
-            .setdefault(key, {})
-        )["enabled"] = enabled
+        elements = self.config.setdefault("elements", {})
+        item = elements.setdefault(key, {})
+        if not isinstance(item, dict):
+            item = {}
+            elements[key] = item
+        item["enabled"] = enabled
+        if key == "delta_bar":
+            # Uma parte, duas chaves históricas: grava as duas juntas
+            # para editor, layout e renderer nunca divergirem.
+            item["locked"] = False
+            self.config["show_gain_loss"] = enabled
         self._emit()
 
     def _set_nested(

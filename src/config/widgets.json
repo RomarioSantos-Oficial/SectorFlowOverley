@@ -86,7 +86,7 @@
         },
         "delta_bar": {
           "enabled": true,
-          "locked": true
+          "locked": false
         },
         "split": {
           "enabled": true,
@@ -1341,7 +1341,7 @@
         },
         "delta_bar": {
           "enabled": true,
-          "locked": true
+          "locked": false
         },
         "split": {
           "enabled": true,
@@ -2600,7 +2600,7 @@
             },
             "delta_bar": {
               "enabled": true,
-              "locked": true
+              "locked": false
             },
             "split": {
               "enabled": true,
@@ -3857,7 +3857,7 @@
             },
             "delta_bar": {
               "enabled": true,
-              "locked": true
+              "locked": false
             },
             "split": {
               "enabled": true,

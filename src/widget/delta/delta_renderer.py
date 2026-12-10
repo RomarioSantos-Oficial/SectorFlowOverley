@@ -162,14 +162,15 @@ class DeltaRenderer:
                 scale,
             )
 
-        self._draw_delta_bar(
-            painter,
-            layout.delta_bar,
-            data.delta_s,
-            config,
-            scale,
-            available=bool(getattr(data, "delta_available", True)),
-        )
+        if layout.delta_bar is not None:
+            self._draw_delta_bar(
+                painter,
+                layout.delta_bar,
+                data.delta_s,
+                config,
+                scale,
+                available=bool(getattr(data, "delta_available", True)),
+            )
 
         if layout.history is not None:
             self._draw_history(
@@ -628,9 +629,9 @@ class DeltaRenderer:
         )
 
         if not gain_loss_enabled(config):
-            # Ganho/perda desligado pelo usuario: painel, trilho e linha
-            # central permanecem (layout intacto), sem preenchimento,
-            # marcador nem numero.
+            # Guarda defensiva: com ganho/perda desligado o layout nem
+            # reserva esta seção, então aqui só chega config antiga
+            # inconsistente — sem preenchimento, marcador nem número.
             return
 
         if not available:
@@ -783,7 +784,7 @@ class DeltaRenderer:
             QPointF(graph.right(), center_y),
         )
 
-        if len(history) < 2 or not gain_loss_enabled(config):
+        if len(history) < 2:
             # Sem ganho/perda: grade e linha central ficam, as linhas
             # coloridas do historico nao sao desenhadas.
             return

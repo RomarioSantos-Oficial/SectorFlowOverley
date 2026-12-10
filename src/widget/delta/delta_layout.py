@@ -6,14 +6,14 @@ from typing import Any
 
 from PySide6.QtCore import QRectF
 
-from .delta_animation import delta_element_enabled
+from .delta_animation import delta_bar_enabled, delta_element_enabled
 
 
 @dataclass(slots=True)
 class DeltaLayout:
     outer: QRectF
     header: QRectF | None
-    delta_bar: QRectF
+    delta_bar: QRectF | None
     history: QRectF | None
     fastest: QRectF | None
     sectors: QRectF | None
@@ -43,7 +43,11 @@ class DeltaLayoutEngine:
             if self._enabled(elements, "header")
             else 0.0
         )
-        delta_h = 170.0 * width_scale
+        delta_h = (
+            170.0 * width_scale
+            if delta_bar_enabled(config)
+            else 0.0
+        )
         history_h = (
             92.0 * width_scale
             if self._enabled(elements, "history")
@@ -108,13 +112,15 @@ class DeltaLayoutEngine:
             )
             y += header_h + gap
 
-        delta_bar = QRectF(
-            outer.left(),
-            y,
-            outer.width(),
-            delta_h,
-        )
-        y += delta_h + gap
+        delta_bar = None
+        if delta_h > 0:
+            delta_bar = QRectF(
+                outer.left(),
+                y,
+                outer.width(),
+                delta_h,
+            )
+            y += delta_h + gap
 
         history = None
         if history_h > 0:
@@ -151,7 +157,9 @@ class DeltaLayoutEngine:
             history=history,
             fastest=fastest,
             sectors=sectors,
-            preferred_height=max(90, preferred),
+            # Sem piso alto: só a volta mais rápida (ou só o
+            # cabeçalho) não pode deixar um buraco vazio embaixo.
+            preferred_height=max(48, preferred),
         )
 
     def preferred_height(
