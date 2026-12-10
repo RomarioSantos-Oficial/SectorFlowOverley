@@ -950,5 +950,6 @@
   "Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)": "Obrazy (*.png *.jpg *.jpeg *.webp *.gif *.bmp)",
   "Centralizada (60% da tela)": "Wyśrodkowany (60% ekranu)",
   "Tela cheia": "Pełny ekran",
-  "Exibição da imagem:": "Wyświetlanie obrazu:"
+  "Exibição da imagem:": "Wyświetlanie obrazu:",
+  "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Zawsze, gdy jesteś w sesji i w garażu, udostępniony ekran (OBS/telefon) pokazuje tylko obraz, ukrywając ustawienia przed transmisją. Po wyjeździe z garażu lub przejęciu kontroli nad autem widżety wracają same. Na Twoim ekranie nic się nie zmienia. Gra informuje, że auto jest w garażu, ale nie w której zakładce jesteś: ochrona działa, dopóki jesteś w garażu."
 }

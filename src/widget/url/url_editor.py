@@ -216,9 +216,10 @@ class UrlEditor(QDialog):
         privacy = QGroupBox(tr("Proteção para transmissão"))
         privacy_form = QFormLayout(privacy)
         privacy_hint = QLabel(tr(
-            "Quando você estiver na garagem, a tela compartilhada "
-            "(OBS/celular) mostra só uma imagem, escondendo o setup "
-            "da transmissão. Ao sair da garagem, os widgets voltam "
+            "Sempre que você estiver na sessão e na garagem, a tela "
+            "compartilhada (OBS/celular) mostra só uma imagem, "
+            "escondendo o setup da transmissão. Ao sair da garagem "
+            "ou pegar o controle do carro, os widgets voltam "
             "sozinhos. Na sua tela nada muda. O jogo informa que o "
             "carro está na garagem, mas não em qual aba você está: "
             "a proteção vale enquanto estiver na garagem."

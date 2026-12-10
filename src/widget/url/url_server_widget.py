@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QWidget
 from .network_share import (
     effective_bind_host,
     load_privacy_image,
+    PrivacyGate,
     privacy_active,
     privacy_display_mode,
     protection_html,
@@ -61,6 +62,8 @@ class UrlServerWidget(QWidget):
         self._client_seen_at: dict[str, float] = {}
         self._output_requested = False
         self._player_in_garage = False
+        self._privacy_gate = PrivacyGate()
+        self._privacy_desired = False
         self._privacy_image_cache: tuple[bytes, str] | None = None
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
@@ -140,22 +143,31 @@ class UrlServerWidget(QWidget):
 
     @property
     def privacy_protected(self) -> bool:
-        # Tela de protecao do streamer: opcao ligada + carro na
-        # garagem (o jogo nao informa a aba de setup; o gatilho e a
-        # garagem). Vale so para a tela compartilhada.
-        return privacy_active(self.config, self._player_in_garage)
+        # Gatilho continuo (sessao + garagem + sem controle), com
+        # debounce curto so na saida para nao piscar. Poll aqui faz a
+        # liberacao acontecer mesmo sem novo dado de sessao.
+        with self._lock:
+            return self._privacy_gate.poll(time.monotonic())
 
-    def set_player_in_garage(self, in_garage: bool) -> None:
-        in_garage = bool(in_garage)
-        if in_garage == self._player_in_garage:
-            return
-        self._player_in_garage = in_garage
-        if self.privacy_protected:
+    def set_privacy_desired(self, desired: bool) -> None:
+        desired = bool(desired)
+        with self._lock:
+            was = self._privacy_gate.protected
+            now_protected = self._privacy_gate.update(desired, time.monotonic())
+            self._privacy_desired = desired
+        if now_protected and not was:
             # Entrando na protecao: nenhum frame anterior pode vazar.
             with self._lock:
                 self.frames.clear()
-        else:
+        elif was and not now_protected:
             self.capture_frames()
+
+    def set_player_in_garage(self, in_garage: bool) -> None:
+        # Compatibilidade: garagem sozinha, sem sessao/controle.
+        self._player_in_garage = bool(in_garage)
+        self.set_privacy_desired(
+            privacy_active(self.config, self._player_in_garage)
+        )
 
     def _privacy_image(self) -> tuple[bytes, str]:
         if self._privacy_image_cache is None:

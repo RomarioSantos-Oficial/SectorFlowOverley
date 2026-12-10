@@ -12,7 +12,9 @@ import types
 import unittest
 
 from src.widget.url.network_share import (
+    PrivacyGate,
     load_privacy_image,
+    privacy_desired,
     player_in_garage,
     privacy_active,
     privacy_display_mode,
@@ -50,6 +52,44 @@ class PrivacyStateTests(unittest.TestCase):
         self.assertFalse(player_in_garage(session))
         self.assertFalse(player_in_garage(types.SimpleNamespace(drivers=[])))
         self.assertFalse(player_in_garage(None))
+
+
+class PrivacyTriggerTests(unittest.TestCase):
+    def _session(self, **kw):
+        base = dict(
+            connected=True, application_location=3, session=1,
+            navigation_state="", in_control_of_vehicle=False,
+            drivers=[types.SimpleNamespace(is_player=True, in_garage=True)],
+        )
+        base.update(kw)
+        return types.SimpleNamespace(**base)
+
+    def test_desired_only_in_session_garage_without_control(self) -> None:
+        self.assertTrue(privacy_desired(ON, self._session()))
+        self.assertFalse(privacy_desired(OFF, self._session()))
+        self.assertFalse(privacy_desired(ON, self._session(
+            drivers=[types.SimpleNamespace(is_player=True, in_garage=False)])))
+        self.assertFalse(privacy_desired(ON, self._session(
+            in_control_of_vehicle=True)))
+        self.assertFalse(privacy_desired(ON, self._session(
+            navigation_state="NAV_MAIN_MENU", application_location=0,
+            connected=False, session=0)))
+        # Controle desconhecido na garagem: protege.
+        self.assertTrue(privacy_desired(ON, self._session(
+            in_control_of_vehicle=None)))
+
+    def test_gate_enters_immediately_exits_after_short_debounce(self) -> None:
+        gate = PrivacyGate()
+        self.assertTrue(gate.update(True, 0.0))
+        # Oscilacao breve nao pisca.
+        self.assertTrue(gate.update(False, 1.0))
+        self.assertTrue(gate.update(True, 1.1))
+        self.assertTrue(gate.poll(1.2))
+        # Saida de verdade libera em 0,35 s, sem segurar a imagem.
+        self.assertTrue(gate.update(False, 2.0))
+        self.assertTrue(gate.poll(2.3))
+        self.assertFalse(gate.poll(2.36))
+        self.assertFalse(gate.update(False, 3.0))
 
 
 class PrivacyImageTests(unittest.TestCase):

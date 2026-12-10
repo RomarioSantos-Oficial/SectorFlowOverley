@@ -564,3 +564,81 @@ def protection_html(title: str = "SectorFlow", mode: str = "centered") -> str:
         "object-fit:contain}</style></head>"
         '<body><img src="/privacy-image" alt=""></body></html>'
     )
+
+
+def player_in_session(session: Any) -> bool:
+    """Jogador dentro de uma sessao (nao menu principal/loading)."""
+    if session is None:
+        return False
+    navigation = str(getattr(session, "navigation_state", "") or "")
+    if navigation in {"NAV_MAIN_MENU", "NAV_OPTIONS", "NAV_LOADING"}:
+        return False
+    if hasattr(session, "application_location"):
+        try:
+            location = int(getattr(session, "application_location", 0) or 0)
+        except (TypeError, ValueError):
+            location = 0
+        if location in {1, 2, 3}:
+            return True
+        if location == 0 and navigation:
+            return False
+    if bool(getattr(session, "connected", False)):
+        return True
+    try:
+        return int(getattr(session, "session", 0) or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def privacy_desired(config: dict[str, Any], session: Any) -> bool:
+    """Gatilho continuo da protecao, regra final da Joana.
+
+    Imagem sempre que: opcao ligada + jogador na sessao + programa
+    identifica que ele esta na garagem + ele nao esta no controle do
+    carro. Saiu da garagem ou pegou o controle: widgets voltam.
+    Controle desconhecido (None) nao libera: na garagem, protege.
+    """
+    if not privacy_enabled(config):
+        return False
+    if not player_in_session(session):
+        return False
+    if not player_in_garage(session):
+        return False
+    return getattr(session, "in_control_of_vehicle", None) is not True
+
+
+class PrivacyGate:
+    """Transicoes sem piscar e sem segurar a imagem ao sair.
+
+    Entrar na protecao e imediato (nunca vaza setup esperando).
+    Sair exige o sinal fora da garagem/no controle estavel por um
+    debounce curto (0,35 s): oscilacao breve do sinal nao pisca a
+    tela, e a saida de verdade libera em fracao de segundo, sem
+    atraso perceptivel nem imagem segurada.
+    """
+
+    EXIT_DEBOUNCE_S = 0.35
+
+    def __init__(self) -> None:
+        self.protected = False
+        self._exit_since: float | None = None
+
+    def update(self, desired: bool, now: float) -> bool:
+        if desired:
+            self.protected = True
+            self._exit_since = None
+        elif self.protected:
+            if self._exit_since is None:
+                self._exit_since = now
+            elif now - self._exit_since >= self.EXIT_DEBOUNCE_S:
+                self.protected = False
+                self._exit_since = None
+        return self.protected
+
+    def poll(self, now: float) -> bool:
+        """Reavalia a saida pendente mesmo sem novo dado de sessao."""
+        if self.protected and self._exit_since is not None:
+            if now - self._exit_since >= self.EXIT_DEBOUNCE_S:
+                self.protected = False
+                self._exit_since = None
+        return self.protected

@@ -28,7 +28,7 @@ from src.widget.standings.lmu_online_client import LMUOnlineIdentityClient
 from src.widget.standings.standings_online import LocalStandingsEnrichment
 from src.widget.fuel_time.fuel_time_widget import FuelTimeWidget
 from src.widget.lap_timer.lap_timer_widget import LapTimerWidget
-from src.widget.url.network_share import player_in_garage as _player_in_garage
+from src.widget.url.network_share import privacy_desired as _privacy_desired
 from src.widget.url.url_server_widget import UrlServerWidget
 from src.widget.radar.radar_widget import RadarWidget
 from src.ui.config_migration import migrate_saved_config
@@ -1032,7 +1032,12 @@ class OverlayManager(QObject):
         # (na garagem mexendo no setup a sessao pode nao estar ativa).
         _url = self.widgets.get("url")
         if isinstance(_url, UrlServerWidget):
-            _url.set_player_in_garage(_player_in_garage(session))
+            _url.set_privacy_desired(
+                _privacy_desired(
+                    self.config_data.get("widgets", {}).get("url", {}),
+                    session,
+                )
+            )
         if not self.session_active:
             return
 
