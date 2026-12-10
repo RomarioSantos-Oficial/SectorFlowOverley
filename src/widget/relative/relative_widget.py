@@ -141,7 +141,7 @@ class RelativeWidget(StandingsWidget):
         row_height = self._row_height()  # altura uniforme da base
         legend_height = self._legend_height()
         for category_index, category in enumerate(self.view.categories):
-            if bool(self.config.get("show_column_legend", False)) and category_index == 0:
+            if self._bool("show_column_legend") and category_index == 0:
                 if y + legend_height > rect.bottom():
                     break
                 self._draw_legend(painter, QRectF(rect.left(), y, rect.width(), legend_height))

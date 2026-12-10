@@ -87,6 +87,10 @@
         "delta_bar": {
           "enabled": true,
           "locked": true
+        },
+        "split": {
+          "enabled": true,
+          "locked": false
         }
       },
       "colors": {
@@ -207,7 +211,9 @@
           "border_width": 0.8,
           "radius": 7
         }
-      }
+      },
+      "sector_show_seconds": 5,
+      "sector_background_opacity": 0.92
     },
     "flags": {
       "enabled": false,
@@ -678,7 +684,8 @@
         "LMGT4": "#D98200",
         "INV": "#5a5b5d",
         "IC": "#5A5B5D",
-        "P2E": "#1B9AAA"
+        "P2E": "#1B9AAA",
+        "GTE": "#F58220"
       },
       "colors": {
         "background": "#000000",
@@ -729,7 +736,39 @@
       "column_legend_font_size": 12,
       "panel_opacity": 0.25,
       "row_opacity": 0.78,
-      "player_opacity": 1
+      "player_opacity": 1,
+      "background_enabled": true,
+      "column_widths": {},
+      "player_category_rows": 8,
+      "other_category_rows": 3,
+      "show_header_split": true,
+      "show_position_change": true,
+      "use_flag_images": true,
+      "flag_provider_url": "https://flagcdn.com/40x30/{code}.png",
+      "flag_cache_directory": "data/flags",
+      "flag_download_timeout_seconds": 3.0,
+      "flag_retry_seconds": 300.0,
+      "driver_name_format": "full",
+      "show_car_number": true,
+      "show_laps": true,
+      "show_best_lap": true,
+      "show_last_lap": true,
+      "show_delta": false,
+      "delta_sample_laps": 5,
+      "delta_background_opacity": 0.85,
+      "show_track_limits_column": true,
+      "detach_penalty_column": true,
+      "penalty_column_gap": 0.0,
+      "fuel_capacity_defaults_l": {
+        "LMP2": 75.0,
+        "LMP2_WEC": 63.0,
+        "LMP3": 100.0,
+        "GTE": 90.0,
+        "GTE_ASTON_MARTIN": 95.0,
+        "GTE_CORVETTE": 91.0,
+        "GTE_FERRARI": 84.0,
+        "GTE_PORSCHE": 98.0
+      }
     },
     "damage": {
       "enabled": false,
@@ -909,7 +948,8 @@
         "LMGT4": "#D98200",
         "INV": "#5a5b5d",
         "IC": "#5A5B5D",
-        "P2E": "#1B9AAA"
+        "P2E": "#1B9AAA",
+        "GTE": "#F58220"
       },
       "colors": {
         "background": "#000000",
@@ -963,7 +1003,11 @@
       "column_legend_font_size": 11,
       "panel_opacity": 0.25,
       "row_opacity": 0.78,
-      "player_opacity": 1
+      "player_opacity": 1,
+      "show_header_split": true,
+      "background_enabled": true,
+      "detach_penalty_column": true,
+      "driver_name_format": "full"
     },
     "radar": {
       "enabled": false,
@@ -1229,6 +1273,10 @@
         "delta_bar": {
           "enabled": true,
           "locked": true
+        },
+        "split": {
+          "enabled": true,
+          "locked": false
         }
       },
       "colors": {
@@ -1349,7 +1397,9 @@
           "border_width": 0.8,
           "radius": 7
         }
-      }
+      },
+      "sector_show_seconds": 5,
+      "sector_background_opacity": 0.92
     },
     "flags": {
       "enabled": false,
@@ -1820,7 +1870,8 @@
         "LMGT4": "#D98200",
         "INV": "#5a5b5d",
         "IC": "#5A5B5D",
-        "P2E": "#1B9AAA"
+        "P2E": "#1B9AAA",
+        "GTE": "#F58220"
       },
       "colors": {
         "background": "#000000",
@@ -1871,7 +1922,39 @@
       "column_legend_font_size": 12,
       "panel_opacity": 0.25,
       "row_opacity": 0.78,
-      "player_opacity": 1
+      "player_opacity": 1,
+      "background_enabled": true,
+      "column_widths": {},
+      "player_category_rows": 8,
+      "other_category_rows": 3,
+      "show_header_split": true,
+      "show_position_change": true,
+      "use_flag_images": true,
+      "flag_provider_url": "https://flagcdn.com/40x30/{code}.png",
+      "flag_cache_directory": "data/flags",
+      "flag_download_timeout_seconds": 3.0,
+      "flag_retry_seconds": 300.0,
+      "driver_name_format": "full",
+      "show_car_number": true,
+      "show_laps": true,
+      "show_best_lap": true,
+      "show_last_lap": true,
+      "show_delta": false,
+      "delta_sample_laps": 5,
+      "delta_background_opacity": 0.85,
+      "show_track_limits_column": true,
+      "detach_penalty_column": true,
+      "penalty_column_gap": 0.0,
+      "fuel_capacity_defaults_l": {
+        "LMP2": 75.0,
+        "LMP2_WEC": 63.0,
+        "LMP3": 100.0,
+        "GTE": 90.0,
+        "GTE_ASTON_MARTIN": 95.0,
+        "GTE_CORVETTE": 91.0,
+        "GTE_FERRARI": 84.0,
+        "GTE_PORSCHE": 98.0
+      }
     },
     "damage": {
       "enabled": false,
@@ -2051,7 +2134,8 @@
         "LMGT4": "#D98200",
         "INV": "#5a5b5d",
         "IC": "#5A5B5D",
-        "P2E": "#1B9AAA"
+        "P2E": "#1B9AAA",
+        "GTE": "#F58220"
       },
       "colors": {
         "background": "#000000",
@@ -2105,7 +2189,11 @@
       "column_legend_font_size": 11,
       "panel_opacity": 0.25,
       "row_opacity": 0.78,
-      "player_opacity": 1
+      "player_opacity": 1,
+      "show_header_split": true,
+      "background_enabled": true,
+      "detach_penalty_column": true,
+      "driver_name_format": "full"
     },
     "radar": {
       "enabled": false,
@@ -2375,6 +2463,10 @@
             "delta_bar": {
               "enabled": true,
               "locked": true
+            },
+            "split": {
+              "enabled": true,
+              "locked": false
             }
           },
           "colors": {
@@ -2394,14 +2486,110 @@
             "edit_border": "#FFD21F",
             "sector_better": "#00FF88",
             "sector_worse": "#FFD21F",
-            "sector_session_best": "#FFD21F"
+            "sector_session_best": "#FFD21F",
+            "header_background": "#000000",
+            "header_separator": "#FFFFFF",
+            "header_cell_background": "#1A1A1A",
+            "header_accent": "#FFD21F",
+            "header_label": "#E8E8E8",
+            "header_value": "#FFFFFF",
+            "header_highlight_background": "#B51B69",
+            "header_highlight_text": "#FFFFFF",
+            "header_limit_danger": "#FF3B45"
           },
           "penalty_limit_fallback": 0,
           "sector_tolerance_seconds": 0.001,
           "delta_good_side": "right",
           "penalty_increment": 0.25,
           "logo_auto_refresh": true,
-          "background_mode": "sections"
+          "background_mode": "sections",
+          "header_font": {
+            "family": "Segoe UI"
+          },
+          "header_label_size": 10,
+          "header_value_size": 19,
+          "header_highlight_item": "session_type",
+          "header_radius": 6,
+          "header_border_width": 0.8,
+          "header_cell_gap": 3,
+          "header_accent_height": 2,
+          "header_labels": {
+            "session_time": "TIME LEFT",
+            "session_type": "SESSION",
+            "air_temp": "AIR",
+            "track_temp": "TRACK",
+            "day_time": "DAY TIME",
+            "track_state": "STATE",
+            "split": "SPLIT",
+            "penalties": "PEN"
+          },
+          "section_styles": {
+            "header": {
+              "enabled": true,
+              "background": "#080B10",
+              "opacity": 1,
+              "border_enabled": true,
+              "border": "#2A3540",
+              "border_width": 0.8,
+              "radius": 6
+            },
+            "header_cells": {
+              "enabled": true,
+              "background": "#10151D",
+              "opacity": 1,
+              "border_enabled": true,
+              "border": "#2A3540",
+              "border_width": 0.8,
+              "radius": 4
+            },
+            "header_highlight": {
+              "enabled": true,
+              "background": "#B51B69",
+              "opacity": 1,
+              "border_enabled": true,
+              "border": "#FF54B8",
+              "border_width": 0.8,
+              "radius": 4
+            },
+            "delta_bar": {
+              "enabled": true,
+              "background": "#12171D",
+              "opacity": 0.95,
+              "border_enabled": true,
+              "border": "#2A3540",
+              "border_width": 0.8,
+              "radius": 8
+            },
+            "history": {
+              "enabled": true,
+              "background": "#12171D",
+              "opacity": 0.95,
+              "border_enabled": true,
+              "border": "#26303A",
+              "border_width": 0.8,
+              "radius": 7
+            },
+            "fastest_lap": {
+              "enabled": true,
+              "background": "#0E1319",
+              "opacity": 0.96,
+              "border_enabled": true,
+              "border": "#6036AE",
+              "border_width": 1.2,
+              "radius": 8
+            },
+            "sectors": {
+              "enabled": true,
+              "background": "#8B4DFF",
+              "opacity": 0.92,
+              "border_enabled": true,
+              "border": "#8B4DFF",
+              "border_width": 0.8,
+              "radius": 7
+            }
+          },
+          "sector_show_seconds": 5,
+          "sector_background_opacity": 0.92
         },
         "flags": {
           "enabled": false,
@@ -2872,7 +3060,8 @@
             "LMGT4": "#D98200",
             "INV": "#5a5b5d",
             "IC": "#5A5B5D",
-            "P2E": "#1B9AAA"
+            "P2E": "#1B9AAA",
+            "GTE": "#F58220"
           },
           "colors": {
             "background": "#000000",
@@ -2923,7 +3112,39 @@
           "column_legend_font_size": 12,
           "panel_opacity": 0.25,
           "row_opacity": 0.78,
-          "player_opacity": 1
+          "player_opacity": 1,
+          "background_enabled": true,
+          "column_widths": {},
+          "player_category_rows": 8,
+          "other_category_rows": 3,
+          "show_header_split": true,
+          "show_position_change": true,
+          "use_flag_images": true,
+          "flag_provider_url": "https://flagcdn.com/40x30/{code}.png",
+          "flag_cache_directory": "data/flags",
+          "flag_download_timeout_seconds": 3.0,
+          "flag_retry_seconds": 300.0,
+          "driver_name_format": "full",
+          "show_car_number": true,
+          "show_laps": true,
+          "show_best_lap": true,
+          "show_last_lap": true,
+          "show_delta": false,
+          "delta_sample_laps": 5,
+          "delta_background_opacity": 0.85,
+          "show_track_limits_column": true,
+          "detach_penalty_column": true,
+          "penalty_column_gap": 0.0,
+          "fuel_capacity_defaults_l": {
+            "LMP2": 75.0,
+            "LMP2_WEC": 63.0,
+            "LMP3": 100.0,
+            "GTE": 90.0,
+            "GTE_ASTON_MARTIN": 95.0,
+            "GTE_CORVETTE": 91.0,
+            "GTE_FERRARI": 84.0,
+            "GTE_PORSCHE": 98.0
+          }
         },
         "damage": {
           "enabled": false,
@@ -3103,7 +3324,8 @@
             "LMGT4": "#D98200",
             "INV": "#5a5b5d",
             "IC": "#5A5B5D",
-            "P2E": "#1B9AAA"
+            "P2E": "#1B9AAA",
+            "GTE": "#F58220"
           },
           "colors": {
             "background": "#000000",
@@ -3157,7 +3379,11 @@
           "column_legend_font_size": 11,
           "panel_opacity": 0.25,
           "row_opacity": 0.78,
-          "player_opacity": 1
+          "player_opacity": 1,
+          "show_header_split": true,
+          "background_enabled": true,
+          "detach_penalty_column": true,
+          "driver_name_format": "full"
         },
         "radar": {
           "enabled": false,
@@ -3427,6 +3653,10 @@
             "delta_bar": {
               "enabled": true,
               "locked": true
+            },
+            "split": {
+              "enabled": true,
+              "locked": false
             }
           },
           "colors": {
@@ -3446,14 +3676,110 @@
             "edit_border": "#FFD21F",
             "sector_better": "#00FF88",
             "sector_worse": "#FFD21F",
-            "sector_session_best": "#FFD21F"
+            "sector_session_best": "#FFD21F",
+            "header_background": "#000000",
+            "header_separator": "#FFFFFF",
+            "header_cell_background": "#1A1A1A",
+            "header_accent": "#FFD21F",
+            "header_label": "#E8E8E8",
+            "header_value": "#FFFFFF",
+            "header_highlight_background": "#B51B69",
+            "header_highlight_text": "#FFFFFF",
+            "header_limit_danger": "#FF3B45"
           },
           "penalty_limit_fallback": 0,
           "sector_tolerance_seconds": 0.001,
           "delta_good_side": "right",
           "penalty_increment": 0.25,
           "logo_auto_refresh": true,
-          "background_mode": "sections"
+          "background_mode": "sections",
+          "header_font": {
+            "family": "Segoe UI"
+          },
+          "header_label_size": 10,
+          "header_value_size": 19,
+          "header_highlight_item": "session_type",
+          "header_radius": 6,
+          "header_border_width": 0.8,
+          "header_cell_gap": 3,
+          "header_accent_height": 2,
+          "header_labels": {
+            "session_time": "TIME LEFT",
+            "session_type": "SESSION",
+            "air_temp": "AIR",
+            "track_temp": "TRACK",
+            "day_time": "DAY TIME",
+            "track_state": "STATE",
+            "split": "SPLIT",
+            "penalties": "PEN"
+          },
+          "section_styles": {
+            "header": {
+              "enabled": true,
+              "background": "#080B10",
+              "opacity": 1,
+              "border_enabled": true,
+              "border": "#2A3540",
+              "border_width": 0.8,
+              "radius": 6
+            },
+            "header_cells": {
+              "enabled": true,
+              "background": "#10151D",
+              "opacity": 1,
+              "border_enabled": true,
+              "border": "#2A3540",
+              "border_width": 0.8,
+              "radius": 4
+            },
+            "header_highlight": {
+              "enabled": true,
+              "background": "#B51B69",
+              "opacity": 1,
+              "border_enabled": true,
+              "border": "#FF54B8",
+              "border_width": 0.8,
+              "radius": 4
+            },
+            "delta_bar": {
+              "enabled": true,
+              "background": "#12171D",
+              "opacity": 0.95,
+              "border_enabled": true,
+              "border": "#2A3540",
+              "border_width": 0.8,
+              "radius": 8
+            },
+            "history": {
+              "enabled": true,
+              "background": "#12171D",
+              "opacity": 0.95,
+              "border_enabled": true,
+              "border": "#26303A",
+              "border_width": 0.8,
+              "radius": 7
+            },
+            "fastest_lap": {
+              "enabled": true,
+              "background": "#0E1319",
+              "opacity": 0.96,
+              "border_enabled": true,
+              "border": "#6036AE",
+              "border_width": 1.2,
+              "radius": 8
+            },
+            "sectors": {
+              "enabled": true,
+              "background": "#8B4DFF",
+              "opacity": 0.92,
+              "border_enabled": true,
+              "border": "#8B4DFF",
+              "border_width": 0.8,
+              "radius": 7
+            }
+          },
+          "sector_show_seconds": 5,
+          "sector_background_opacity": 0.92
         },
         "flags": {
           "enabled": false,
@@ -3924,7 +4250,8 @@
             "LMGT4": "#D98200",
             "INV": "#5a5b5d",
             "IC": "#5A5B5D",
-            "P2E": "#1B9AAA"
+            "P2E": "#1B9AAA",
+            "GTE": "#F58220"
           },
           "colors": {
             "background": "#000000",
@@ -3975,7 +4302,39 @@
           "column_legend_font_size": 12,
           "panel_opacity": 0.25,
           "row_opacity": 0.78,
-          "player_opacity": 1
+          "player_opacity": 1,
+          "background_enabled": true,
+          "column_widths": {},
+          "player_category_rows": 8,
+          "other_category_rows": 3,
+          "show_header_split": true,
+          "show_position_change": true,
+          "use_flag_images": true,
+          "flag_provider_url": "https://flagcdn.com/40x30/{code}.png",
+          "flag_cache_directory": "data/flags",
+          "flag_download_timeout_seconds": 3.0,
+          "flag_retry_seconds": 300.0,
+          "driver_name_format": "full",
+          "show_car_number": true,
+          "show_laps": true,
+          "show_best_lap": true,
+          "show_last_lap": true,
+          "show_delta": false,
+          "delta_sample_laps": 5,
+          "delta_background_opacity": 0.85,
+          "show_track_limits_column": true,
+          "detach_penalty_column": true,
+          "penalty_column_gap": 0.0,
+          "fuel_capacity_defaults_l": {
+            "LMP2": 75.0,
+            "LMP2_WEC": 63.0,
+            "LMP3": 100.0,
+            "GTE": 90.0,
+            "GTE_ASTON_MARTIN": 95.0,
+            "GTE_CORVETTE": 91.0,
+            "GTE_FERRARI": 84.0,
+            "GTE_PORSCHE": 98.0
+          }
         },
         "damage": {
           "enabled": false,
@@ -4155,7 +4514,8 @@
             "LMGT4": "#D98200",
             "INV": "#5a5b5d",
             "IC": "#5A5B5D",
-            "P2E": "#1B9AAA"
+            "P2E": "#1B9AAA",
+            "GTE": "#F58220"
           },
           "colors": {
             "background": "#000000",
@@ -4209,7 +4569,11 @@
           "column_legend_font_size": 11,
           "panel_opacity": 0.25,
           "row_opacity": 0.78,
-          "player_opacity": 1
+          "player_opacity": 1,
+          "show_header_split": true,
+          "background_enabled": true,
+          "detach_penalty_column": true,
+          "driver_name_format": "full"
         },
         "radar": {
           "enabled": false,

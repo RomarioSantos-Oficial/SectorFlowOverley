@@ -26,7 +26,15 @@ from PySide6.QtWidgets import (
 
 from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.delta.delta_animation import config_bool
-from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import (
+    DELTA_COLOR_DEFAULTS,
+    DELTA_DEFAULTS,
+    DELTA_MIN_PANEL_OPACITY,
+    DELTA_SECTION_STYLE_DEFAULTS,
+    delta_background_mode,
+    delta_element_enabled,
+)
+from src.widget.base.style import apply_editor_style, resolve_tokens
 
 from src.i18n import tr
 
@@ -110,23 +118,15 @@ class DeltaEditor(QDialog):
             "sectors": "Setores S1 / S2 / S3",
         }
 
+        elements = self.config.setdefault("elements", {})
         for key, label in labels.items():
-            item = (
-                self.config
-                .setdefault("elements", {})
-                .setdefault(key, {})
-            )
+            item = elements.setdefault(key, {})
             check = QCheckBox(label)
-            check.setChecked(
-                config_bool(item.get("enabled", True), True)
-            )
+            # Tabela única: o marcado aqui é o que layout/renderer
+            # fazem sem a chave (o Split nascia marcado e desligado).
+            check.setChecked(delta_element_enabled(elements, key))
             check.setEnabled(
-                not bool(
-                    item.get(
-                        "locked",
-                        False,
-                    )
-                )
+                not config_bool(item.get("locked", False))
             )
             check.toggled.connect(
                 lambda enabled, k=key:
@@ -252,11 +252,8 @@ class DeltaEditor(QDialog):
 
         show_logo = QCheckBox()
         show_logo.setChecked(
-            bool(
-                self.config.get(
-                    "show_manufacturer_logo",
-                    True,
-                )
+            config_bool(
+                self.config.get("show_manufacturer_logo", True), True
             )
         )
         show_logo.toggled.connect(
@@ -350,12 +347,7 @@ class DeltaEditor(QDialog):
 
         auto_fit = QCheckBox()
         auto_fit.setChecked(
-            bool(
-                self.config.get(
-                    "auto_fit_content",
-                    True,
-                )
-            )
+            config_bool(self.config.get("auto_fit_content", True), True)
         )
         auto_fit.toggled.connect(
             lambda value:
@@ -444,7 +436,7 @@ class DeltaEditor(QDialog):
             "Mostrar ganho/perda (barra, número e histórico)"
         )
         gain_loss.setChecked(
-            bool(self.config.get("show_gain_loss", True))
+            config_bool(self.config.get("show_gain_loss", True), True)
         )
         gain_loss.toggled.connect(
             lambda value: self._set_root("show_gain_loss", value)
@@ -471,7 +463,7 @@ class DeltaEditor(QDialog):
         personal = QGroupBox("Comparação com sua melhor volta")
         personal_form = QFormLayout(personal)
         enabled = QCheckBox("Usar a melhor volta pessoal salva como referência")
-        enabled.setChecked(bool(self.config.get("compare_personal_best", True)))
+        enabled.setChecked(config_bool(self.config.get("compare_personal_best", True), True))
         enabled.toggled.connect(
             lambda value: self._set_root("compare_personal_best", value)
         )
@@ -524,19 +516,26 @@ class DeltaEditor(QDialog):
         form.addRow("Tempo do anúncio:", duration)
 
         background_opacity = QDoubleSpinBox()
-        background_opacity.setRange(0.0, 100.0)
+        # Piso de legibilidade do desenho: abaixo de 88% o anúncio
+        # seria elevado para 88% sem avisar, então a faixa começa aí.
+        background_opacity.setRange(DELTA_MIN_PANEL_OPACITY * 100.0, 100.0)
         background_opacity.setDecimals(0)
-        background_opacity.setSingleStep(5.0)
+        background_opacity.setSingleStep(1.0)
         background_opacity.setSuffix(" %")
         background_opacity.setValue(
-            float(self.config.get("sector_background_opacity", 0.72)) * 100.0
+            float(
+                self.config.get(
+                    "sector_background_opacity",
+                    DELTA_DEFAULTS["sector_background_opacity"],
+                )
+            ) * 100.0
         )
         background_opacity.valueChanged.connect(
             lambda value: self._set_root(
                 "sector_background_opacity", value / 100.0
             )
         )
-        form.addRow("Opacidade do fundo:", background_opacity)
+        form.addRow("Opacidade do anúncio (mín. 88%):", background_opacity)
 
         tolerance = QDoubleSpinBox()
         tolerance.setRange(0.0001, 0.1000)
@@ -621,7 +620,7 @@ class DeltaEditor(QDialog):
             str(
                 font_cfg.get(
                     "family",
-                    "Bahnschrift Condensed",
+                    DELTA_DEFAULTS["font_family"],
                 )
             )
         )
@@ -735,14 +734,27 @@ class DeltaEditor(QDialog):
             )
         )
 
+        # Modo do fundo: "sections" (padrão, cada seção com o seu fundo
+        # abaixo) ou "group" (um painel atrás de tudo). Os controles do
+        # fundo agrupado só valem no modo group e ficam desabilitados
+        # fora dele, em vez de parecerem mortos no modo padrão.
+        background_mode = QComboBox()
+        background_mode.addItem("Por seção", "sections")
+        background_mode.addItem("Agrupado (painel único)", "group")
+        mode_index = background_mode.findData(
+            delta_background_mode(self.config)
+        )
+        background_mode.setCurrentIndex(max(0, mode_index))
+
         background_opacity = QDoubleSpinBox()
-        background_opacity.setRange(0.0, 1.0)
-        background_opacity.setSingleStep(0.05)
+        background_opacity.setRange(DELTA_MIN_PANEL_OPACITY, 1.0)
+        background_opacity.setDecimals(2)
+        background_opacity.setSingleStep(0.01)
         background_opacity.setValue(
             float(
                 self.config.get(
                     "background_opacity",
-                    0.86,
+                    DELTA_DEFAULTS["background_opacity"],
                 )
             )
         )
@@ -756,11 +768,12 @@ class DeltaEditor(QDialog):
 
         background_enabled = QCheckBox()
         background_enabled.setChecked(
-            bool(
+            config_bool(
                 self.config.get(
                     "background_enabled",
-                    True,
-                )
+                    DELTA_DEFAULTS["background_enabled"],
+                ),
+                DELTA_DEFAULTS["background_enabled"],
             )
         )
         background_enabled.toggled.connect(
@@ -771,18 +784,33 @@ class DeltaEditor(QDialog):
             )
         )
 
+        def _background_mode_changed(_index: int) -> None:
+            mode = str(background_mode.currentData() or "sections")
+            grouped = mode == "group"
+            background_enabled.setEnabled(grouped)
+            background_opacity.setEnabled(grouped)
+            self._set_root("background_mode", mode)
+
+        grouped = delta_background_mode(self.config) == "group"
+        background_enabled.setEnabled(grouped)
+        background_opacity.setEnabled(grouped)
+        background_mode.currentIndexChanged.connect(
+            _background_mode_changed
+        )
+
  
         form.addRow("Fonte:", font)
         form.addRow(
             "Opacidade geral:",
             opacity,
         )
+        form.addRow("Modo do fundo:", background_mode)
         form.addRow(
-            "Opacidade do fundo:",
+            "Opacidade do fundo agrupado (mín. 88%):",
             background_opacity,
         )
         form.addRow(
-            "Fundo principal:",
+            "Fundo agrupado:",
             background_enabled,
         )
  
@@ -796,7 +824,6 @@ class DeltaEditor(QDialog):
             ("header_label", "Texto pequeno dos rótulos"),
             ("header_value", "Valores dos blocos"),
  
-            ("header_highlight_text", "Texto do bloco destacado"),
             ("header_limit_danger", "Cor ao atingir limite de pista"),
  
             ("grid", "Grade do histórico"),
@@ -811,10 +838,17 @@ class DeltaEditor(QDialog):
             ("sector_neutral", "Setor sem valor"),
             ("border", "Borda"),
         ):
+            # Sem a chave, mostra a cor efetiva: a de fábrica — e no
+            # destaque do cabeçalho, o accent do tema atual.
+            fallback = (
+                resolve_tokens(self.config).accent
+                if key == "header_accent"
+                else DELTA_COLOR_DEFAULTS.get(key, "#FFFFFF")
+            )
             button = QPushButton(
                 self.config
                 .setdefault("colors", {})
-                .get(key, "#FFFFFF")
+                .get(key, fallback)
             )
             button.clicked.connect(
                 lambda checked=False, color_key=key:
@@ -834,14 +868,26 @@ class DeltaEditor(QDialog):
 
     def _build_independent_section_styles(self) -> None:
         styles = self.config.setdefault("section_styles", {})
-        sections = (
-            ("header", "Fundo externo do cabeçalho", "#080B10", "#2A3540", 1.0, 6.0),
-            ("header_cells", "Blocos normais do cabeçalho", "#10151D", "#2A3540", 1.0, 4.0),
-            ("header_highlight", "Bloco destacado do cabeçalho", "#B51B69", "#FF54B8", 1.0, 4.0),
-            ("delta_bar", "Linha principal do Delta", "#12171D", "#2A3540", 0.95, 8.0),
-            ("history", "Histórico do Delta", "#12171D", "#26303A", 0.95, 7.0),
-            ("fastest_lap", "Cartão de volta mais rápida", "#0E1319", "#6036AE", 0.96, 8.0),
-            ("sectors", "Cartão de setores", "#8B4DFF", "#8B4DFF", 0.72, 7.0),
+        # Só seções cujos campos o renderer lê por inteiro. O bloco
+        # destacado usa o accent do tema (cor "Destaque e filete do
+        # cabeçalho") e os anúncios de melhor volta/setor são só
+        # letras, sem fundo colorido — oferecer fundo/opacidade/raio
+        # para eles era controle morto.
+        sections = tuple(
+            (
+                key,
+                title,
+                DELTA_SECTION_STYLE_DEFAULTS[key]["background"],
+                DELTA_SECTION_STYLE_DEFAULTS[key]["border"],
+                DELTA_SECTION_STYLE_DEFAULTS[key]["opacity"],
+                DELTA_SECTION_STYLE_DEFAULTS[key]["radius"],
+            )
+            for key, title in (
+                ("header", "Fundo externo do cabeçalho"),
+                ("header_cells", "Blocos normais do cabeçalho"),
+                ("delta_bar", "Linha principal do Delta"),
+                ("history", "Histórico do Delta"),
+            )
         )
         for key, title, background, border, opacity, radius in sections:
             style = styles.setdefault(key, {})
@@ -857,7 +903,7 @@ class DeltaEditor(QDialog):
             form = QFormLayout(group)
 
             enabled = QCheckBox()
-            enabled.setChecked(bool(style.get("enabled", True)))
+            enabled.setChecked(config_bool(style.get("enabled", True), True))
             enabled.toggled.connect(
                 lambda value, section=key: self._set_section_style(
                     section, "enabled", value
@@ -871,7 +917,7 @@ class DeltaEditor(QDialog):
             )
 
             opacity_spin = QDoubleSpinBox()
-            opacity_spin.setRange(0.0, 100.0)
+            opacity_spin.setRange(DELTA_MIN_PANEL_OPACITY * 100.0, 100.0)
             opacity_spin.setDecimals(0)
             opacity_spin.setSuffix(" %")
             opacity_spin.setValue(float(style.get("opacity", opacity)) * 100.0)
@@ -882,7 +928,7 @@ class DeltaEditor(QDialog):
             )
 
             border_enabled = QCheckBox()
-            border_enabled.setChecked(bool(style.get("border_enabled", True)))
+            border_enabled.setChecked(config_bool(style.get("border_enabled", True), True))
             border_enabled.toggled.connect(
                 lambda value, section=key: self._set_section_style(
                     section, "border_enabled", value
@@ -921,7 +967,7 @@ class DeltaEditor(QDialog):
 
             form.addRow("Fundo ativado:", enabled)
             form.addRow("Cor do fundo:", background_button)
-            form.addRow("Opacidade do fundo:", opacity_spin)
+            form.addRow("Opacidade do fundo (mín. 88%):", opacity_spin)
             form.addRow("Borda ativada:", border_enabled)
             form.addRow("Cor da borda:", border_button)
             form.addRow("Espessura da borda:", border_width)
@@ -1024,7 +1070,7 @@ class DeltaEditor(QDialog):
         current = QColor(
             self.config
             .setdefault("colors", {})
-            .get(key, "#FFFFFF")
+            .get(key, DELTA_COLOR_DEFAULTS.get(key, "#FFFFFF"))
         )
         selected = QColorDialog.getColor(
             current,

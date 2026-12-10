@@ -15,6 +15,14 @@ from PySide6.QtGui import (
 )
 
 from .delta_animation import fastest_lap_enabled
+from src.widget.base.config_defaults import (
+    DELTA_COLOR_DEFAULTS,
+    DELTA_DEFAULTS,
+    config_bool,
+    delta_background_mode,
+    delta_element_enabled,
+    delta_section_style,
+)
 from .delta_layout import DeltaLayoutEngine
 from .delta_logo_manager import DeltaLogoManager
 from .delta_models import (
@@ -85,11 +93,11 @@ class DeltaRenderer:
         )
 
         colors = config.get("colors", {})
-        background = QColor(colors.get("background", "#090D12"))
-        border = QColor(colors.get("border", "#2A3540"))
+        background = QColor(colors.get("background", DELTA_COLOR_DEFAULTS["background"]))
+        border = QColor(colors.get("border", DELTA_COLOR_DEFAULTS["border"]))
         # Fundo ligado nunca fica transparente demais sobre o jogo claro.
         background.setAlphaF(
-            legible_panel_opacity(config.get("background_opacity", 0.92))
+            legible_panel_opacity(config.get("background_opacity", DELTA_DEFAULTS["background_opacity"]))
         )
 
         # Elemento desligado no editor nunca desenha, mesmo se um dado
@@ -201,7 +209,7 @@ class DeltaRenderer:
             painter.restore()
 
         if edit_mode:
-            edit = QColor(colors.get("edit_border", "#9B5CFF"))
+            edit = QColor(colors.get("edit_border", DELTA_COLOR_DEFAULTS["edit_border"]))
             pen = QPen(edit, max(1.2, 2.0 * scale))
             pen.setStyle(Qt.PenStyle.DashLine)
             painter.setPen(pen)
@@ -222,17 +230,15 @@ class DeltaRenderer:
 
     @staticmethod
     def _draw_outer_background(config: dict[str, Any]) -> bool:
-        mode = str(
-            config.get(
-                "background_mode",
-                "sections",
-            )
-        ).strip().lower()
-
-        if mode == "group":
-            return bool(config.get("background_enabled", True))
-
-        return False
+        # Fundo agrupado (um painel atrás de tudo) só no modo "group",
+        # que o editor expõe; no padrão "sections" cada seção tem o seu
+        # fundo e estes controles ficam desabilitados no editor.
+        if delta_background_mode(config) != "group":
+            return False
+        return config_bool(
+            config.get("background_enabled", DELTA_DEFAULTS["background_enabled"]),
+            DELTA_DEFAULTS["background_enabled"],
+        )
 
     @staticmethod
     def _draw_section_panel(
@@ -245,11 +251,10 @@ class DeltaRenderer:
         fallback_border: str,
         fallback_radius: float,
     ) -> None:
-        styles = config.get("section_styles", {})
-        style = styles.get(section, {}) if isinstance(styles, dict) else {}
-        if not isinstance(style, dict):
-            style = {}
-        if not bool(style.get("enabled", True)):
+        if not config_bool(config.get("section_backgrounds", True), True):
+            return
+        style = delta_section_style(config, section)
+        if not config_bool(style.get("enabled", True), True):
             return
 
         background = QColor(str(style.get("background", fallback_background)))
@@ -259,7 +264,7 @@ class DeltaRenderer:
         opacity = legible_panel_opacity(style.get("opacity", 1.0))
         background.setAlphaF(max(background.alphaF() * opacity, opacity))
 
-        border_enabled = bool(style.get("border_enabled", True))
+        border_enabled = config_bool(style.get("border_enabled", True), True)
         border_width = max(1.0, float(style.get("border_width", 0.8)) * scale)
         if border_enabled and border_width > 0.0:
             border = QColor(str(style.get("border", fallback_border)))
@@ -304,8 +309,9 @@ class DeltaRenderer:
         separator = QColor(colors.get("header_separator", tokens.border))
         accent = QColor(colors.get("header_accent", tokens.accent))
         # Texto sobre o bloco destacado: o mais legivel sobre o accent
-        # (preto no amarelo/ciano/branco, branco no roxo), salvo cor
-        # explicita diferente do padrao antigo em header_highlight_text.
+        # (preto no amarelo/ciano/branco, branco no roxo). Sem controle
+        # próprio no editor: cor fixa quebraria a legibilidade ao
+        # trocar de tema/accent.
         highlight_text = QColor(
             readable_text_color(accent.name(), tokens)
         )
@@ -324,12 +330,12 @@ class DeltaRenderer:
             return str(labels.get(key, fallback) or fallback)
 
         items: list[tuple[str, str, str, QColor]] = []
-        if self._enabled(elements, "air_temp", default=True):
+        if self._enabled(elements, "air_temp"):
             items.append((
                 "air_temp", label_for("air_temp", "AIR"),
                 format_temperature_c(data.air_temp_c), value_color,
             ))
-        if self._enabled(elements, "track_temp", default=True):
+        if self._enabled(elements, "track_temp"):
             items.append((
                 "track_temp", label_for("track_temp", "TRACK"),
                 format_temperature_c(data.track_temp_c), value_color,
@@ -344,7 +350,7 @@ class DeltaRenderer:
                 "session_type", label_for("session_type", "SESSION"),
                 str(data.session_name or "--").upper(), value_color,
             ))
-        if self._enabled(elements, "day_time", default=True):
+        if self._enabled(elements, "day_time"):
             items.append((
                 "day_time", label_for("day_time", "DAY TIME"),
                 format_day_time(data.time_of_day_s), value_color,
@@ -355,9 +361,7 @@ class DeltaRenderer:
             state_label = label_for("track_state", "STATE")
             if state_label.strip().upper() == label_for(
                 "track_temp", "TRACK"
-            ).strip().upper() and self._enabled(
-                elements, "track_temp", default=True
-            ):
+            ).strip().upper() and self._enabled(elements, "track_temp"):
                 state_label = "STATE"
             items.append((
                 "track_state", state_label,
@@ -416,15 +420,17 @@ class DeltaRenderer:
         highlight_item = str(
             config.get("header_highlight_item", "session_type") or "session_type"
         )
-        section_styles = config.get("section_styles", {})
-        highlight_style = (
-            section_styles.get("header_highlight", {})
-            if isinstance(section_styles, dict) else {}
+        highlight_style = delta_section_style(config, "header_highlight")
+        highlight_enabled = config_bool(
+            highlight_style.get("enabled", True), True
         )
-        highlight_enabled = (
-            bool(highlight_style.get("enabled", True))
-            if isinstance(highlight_style, dict) else True
-        )
+        # Blocos normais do cabeçalho: estilo próprio (fundo/borda/
+        # opacidade/raio) desenhado atrás de cada célula não destacada.
+        cells_style = delta_section_style(config, "header_cells")
+        cells_enabled = config_bool(cells_style.get("enabled", True), True)
+        cell_gap = max(
+            0.0, float(config.get("header_cell_gap", 3.0) or 0.0)
+        ) * scale
 
         label_size = max(7.0, float(config.get("header_label_size", 10.0)) * scale)
         value_size = max(7.0, float(config.get("header_value_size", 19.0)) * scale)
@@ -456,6 +462,16 @@ class DeltaRenderer:
                     painter.drawRect(cell)
                 finally:
                     painter.restore()
+            elif cells_enabled:
+                inset = cell_gap / 2.0
+                self._draw_section_panel(
+                    painter,
+                    cell.adjusted(inset, inset, -inset, -inset),
+                    config, "header_cells", scale,
+                    DELTA_COLOR_DEFAULTS["header_cell_background"],
+                    colors.get("header_separator", tokens.border),
+                    4.0,
+                )
             elif index > 0:
                 # Divisoria sutil entre blocos (visivel, sem virar grade).
                 divider = QColor(separator)
@@ -539,16 +555,16 @@ class DeltaRenderer:
         posição visual usa -delta_s.
         """
         colors = config.get("colors", {})
-        text = QColor(colors.get("text", "#F4F6F8"))
-        gain = QColor(colors.get("gain", "#55D98A"))
-        loss = QColor(colors.get("loss", "#FF2828"))
-        neutral = QColor(colors.get("neutral", "#5A5A5A"))
-        muted = QColor(colors.get("muted", "#A7B0BA"))
+        text = QColor(colors.get("text", DELTA_COLOR_DEFAULTS["text"]))
+        gain = QColor(colors.get("gain", DELTA_COLOR_DEFAULTS["gain"]))
+        loss = QColor(colors.get("loss", DELTA_COLOR_DEFAULTS["loss"]))
+        neutral = QColor(colors.get("neutral", DELTA_COLOR_DEFAULTS["neutral"]))
+        muted = QColor(colors.get("muted", DELTA_COLOR_DEFAULTS["muted"]))
 
         self._draw_section_panel(
             painter, rect, config, "delta_bar", scale,
-            colors.get("panel", "#12171D"),
-            colors.get("border", "#2A3540"),
+            colors.get("panel", DELTA_COLOR_DEFAULTS["panel"]),
+            colors.get("border", DELTA_COLOR_DEFAULTS["border"]),
             8.0,
         )
 
@@ -582,7 +598,7 @@ class DeltaRenderer:
         center_x = bar.center().x()
         # Linha central na cor que contrasta com o trilho (trilho claro
         # #E8E8E8 escondia a linha branca) com halo escuro por baixo.
-        track_hex = colors.get("neutral", "#5A5A5A")
+        track_hex = colors.get("neutral", DELTA_COLOR_DEFAULTS["neutral"])
         center_color = QColor(
             readable_text_color(str(track_hex), resolve_tokens(config))
         )
@@ -715,11 +731,11 @@ class DeltaRenderer:
         scale: float,
     ) -> None:
         colors = config.get("colors", {})
-        grid = QColor(colors.get("grid", "#26303A"))
-        panel = QColor(colors.get("panel", "#12171D"))
-        gain = QColor(colors.get("gain", "#55D98A"))
-        loss = QColor(colors.get("loss", "#FF2828"))
-        muted = QColor(colors.get("muted", "#A7B0BA"))
+        grid = QColor(colors.get("grid", DELTA_COLOR_DEFAULTS["grid"]))
+        panel = QColor(colors.get("panel", DELTA_COLOR_DEFAULTS["panel"]))
+        gain = QColor(colors.get("gain", DELTA_COLOR_DEFAULTS["gain"]))
+        loss = QColor(colors.get("loss", DELTA_COLOR_DEFAULTS["loss"]))
+        muted = QColor(colors.get("muted", DELTA_COLOR_DEFAULTS["muted"]))
 
         self._draw_section_panel(
             painter, rect, config, "history", scale,
@@ -885,10 +901,7 @@ class DeltaRenderer:
         if not isinstance(colors, dict):
             colors = {}
         tokens = resolve_tokens(config)
-        styles = config.get("section_styles", {})
-        style = styles.get("fastest_lap", {}) if isinstance(styles, dict) else {}
-        if not isinstance(style, dict):
-            style = {}
+        style = delta_section_style(config, "fastest_lap")
 
         on_strip = QColor(
             fastest_text_color(colors, style, tokens.background)
@@ -900,7 +913,7 @@ class DeltaRenderer:
 
         # --- Logo da montadora limpo, sem caixa/borda/fundo ---
         x = inner.left()
-        if bool(config.get("show_manufacturer_logo", True)):
+        if config_bool(config.get("show_manufacturer_logo", True), True):
             logo_w = inner.height() * 1.35
             logo_rect = QRectF(x, inner.top(), logo_w, inner.height())
             pixmap = self.logo_manager.pixmap(fastest.logo_path)
@@ -1072,25 +1085,25 @@ class DeltaRenderer:
         neutral = QColor(
             colors.get(
                 "sector_neutral",
-                "#E8E8E8",
+                DELTA_COLOR_DEFAULTS["sector_neutral"],
             )
         )
         better = QColor(
             colors.get(
                 "sector_better",
-                "#55D98A",
+                DELTA_COLOR_DEFAULTS["sector_better"],
             )
         )
         worse = QColor(
             colors.get(
                 "sector_worse",
-                "#FFC42E",
+                DELTA_COLOR_DEFAULTS["sector_worse"],
             )
         )
         session_best = QColor(
             colors.get(
                 "sector_session_best",
-                "#8B4DFF",
+                DELTA_COLOR_DEFAULTS["sector_session_best"],
             )
         )
 
@@ -1122,7 +1135,21 @@ class DeltaRenderer:
         painter.setFont(font)
         painter.setPen(color)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        draw_text_legible(painter, box, Qt.AlignmentFlag.AlignCenter, label)
+        # Opacidade do anúncio (editor de setores): sem fundo colorido,
+        # ela vale para as letras, com o mesmo piso de legibilidade.
+        painter.save()
+        try:
+            painter.setOpacity(
+                legible_panel_opacity(
+                    config.get(
+                        "sector_background_opacity",
+                        DELTA_DEFAULTS["sector_background_opacity"],
+                    )
+                )
+            )
+            draw_text_legible(painter, box, Qt.AlignmentFlag.AlignCenter, label)
+        finally:
+            painter.restore()
 
     @staticmethod
     def _sector_layout_config(config: dict[str, Any], visible: bool) -> dict[str, Any]:
@@ -1144,20 +1171,11 @@ class DeltaRenderer:
     def _enabled(
         elements: dict[str, Any],
         key: str,
-        default: bool = False,
     ) -> bool:
-        # ``default=True`` so para elementos novos do cabecalho (AIR/TRACK/
-        # DAY TIME): config antiga sem a chave mostra o bloco, e o editor
-        # grava a chave quando o usuario desliga. Elementos existentes
-        # mantem a semantica atual (sem chave = desligado).
-        if key not in elements:
-            return default
-        value = elements.get(key, {})
-
-        if isinstance(value, bool):
-            return value
-
-        return bool(value.get("enabled", default))
+        # Tabela única de defaults (editor/layout/renderer): sem a
+        # chave, o bloco nasce como o editor mostra — inclusive o
+        # Split, que antes nascia marcado e nunca desenhava.
+        return delta_element_enabled(elements, key)
 
     @staticmethod
     def _font(
@@ -1172,7 +1190,7 @@ class DeltaRenderer:
                     {},
                 ).get(
                     "family",
-                    "Bahnschrift Condensed",
+                    DELTA_DEFAULTS["font_family"],
                 )
             )
         )

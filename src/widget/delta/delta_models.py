@@ -3,6 +3,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+try:
+    from ..base.config_defaults import config_bool
+except ImportError:  # carregado direto do arquivo pelos testes puros
+    import importlib.util as _ilu
+
+    _spec = _ilu.spec_from_file_location(
+        "sectorflow_config_defaults",
+        Path(__file__).resolve().parents[1] / "base" / "config_defaults.py",
+    )
+    _defaults = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_defaults)
+    config_bool = _defaults.config_bool
+
 
 SECTOR_NEUTRAL = "neutral"
 SECTOR_BETTER = "better"
@@ -157,7 +170,7 @@ def gain_loss_enabled(config: object) -> bool:
     """
     if not isinstance(config, dict):
         return True
-    return bool(config.get("show_gain_loss", True))
+    return config_bool(config.get("show_gain_loss", True), True)
 
 
 def _hex_to_rgb(value: str) -> tuple[int, int, int] | None:

@@ -21,6 +21,7 @@ from datetime import datetime
 from typing import Any
 
 from ..base.classes import CLASS_DEFINITIONS, canonical_class
+from ..base.config_defaults import config_bool
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
     estimate_laps,
@@ -296,7 +297,7 @@ class StandingsLogic:
             self._apply_rolling_deltas(rows, player)
         categories = (
             self._relative_block(rows, player, session)
-            if bool(self.config.get("relative_mode", False))
+            if config_bool(self.config.get("relative_mode", False), False)
             else self._category_blocks(rows, player, session)
         )
         return StandingsView(
@@ -355,7 +356,7 @@ class StandingsLogic:
 
     @staticmethod
     def _delta_feature_enabled(config: dict[str, Any]) -> bool:
-        return bool(config.get("enabled", True)) and bool(
+        return config_bool(config.get("enabled", True), True) and config_bool(
             config.get("show_delta", False)
         )
 
@@ -997,7 +998,7 @@ class StandingsLogic:
         class_position = class_positions.get(slot_id, int(getattr(driver, "position_in_class", 0) or 0))
         self._start_overall.setdefault(slot_id, overall)
         self._start_class.setdefault(slot_id, class_position)
-        if bool(self.config.get("position_change_in_class", True)):
+        if config_bool(self.config.get("position_change_in_class", True), True):
             change = self._start_class[slot_id] - class_position
         else:
             change = self._start_overall[slot_id] - overall
@@ -1163,8 +1164,8 @@ class StandingsLogic:
             if in_garage
             else ""
         )
-        pit_status_visible = bool(
-            self.config.get("show_pit_status", True)
+        pit_status_visible = config_bool(
+            self.config.get("show_pit_status", True), True
         ) and (
             bool(pit_status_label)
             or active_pit

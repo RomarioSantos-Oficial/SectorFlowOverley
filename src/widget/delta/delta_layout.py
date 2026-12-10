@@ -6,7 +6,7 @@ from typing import Any
 
 from PySide6.QtCore import QRectF
 
-from .delta_animation import config_bool
+from .delta_animation import delta_element_enabled
 
 
 @dataclass(slots=True)
@@ -172,12 +172,7 @@ class DeltaLayoutEngine:
         elements: dict[str, Any],
         key: str,
     ) -> bool:
-        value = elements.get(key, {})
-
-        if isinstance(value, bool):
-            return value
-
-        if isinstance(value, dict):
-            return config_bool(value.get("enabled", False))
-
-        return config_bool(value)
+        # Tabela única de defaults: sem a chave, o layout reserva a
+        # mesma altura que o editor mostra marcado e o renderer desenha
+        # (antes o layout tratava ausência como desligado).
+        return delta_element_enabled(elements, key)

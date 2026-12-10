@@ -23,6 +23,13 @@ from PySide6.QtWidgets import (
     QSpinBox, QVBoxLayout, QWidget,
 )
 
+from src.widget.base.config_defaults import (
+    LOCAL_POLL_MAX_SECONDS,
+    LOCAL_POLL_MIN_SECONDS,
+    STANDINGS_COLOR_DEFAULTS,
+    config_bool,
+    standings_default,
+)
 from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.base.style import (
     BADGE_RADIUS,
@@ -39,6 +46,10 @@ from src.widget.base.style import (
 class StandingsEditor(QDialog):
     config_changed = Signal(dict)
     restore_requested = Signal()
+    # Relative herda este editor: IS_RELATIVE decide defaults de
+    # fábrica e quais controles existem (sem cabeçalho de categoria,
+    # sem DELTA/melhor volta, fonte de dados única do Standings).
+    IS_RELATIVE = False
     COLUMN_WIDTHS = (
         ("position", "Posição", 46.0),
         ("change", "Mudança de posição", 60.0),
@@ -91,6 +102,16 @@ class StandingsEditor(QDialog):
         # tema resolvido a partir da config (personalizações preservadas).
         self._tokens = apply_editor_style(self, self.config)
 
+    def _default(self, key: str) -> Any:
+        return standings_default(key, self.IS_RELATIVE)
+
+    def _value(self, key: str) -> Any:
+        return self.config.get(key, self._default(key))
+
+    def _checked(self, key: str, default: Any = None) -> bool:
+        fallback = self._default(key) if default is None else default
+        return config_bool(self.config.get(key, fallback), bool(fallback))
+
     def _build_rules(self) -> None:
         group = QGroupBox("Categorias e regras fixas")
         form = QFormLayout(group)
@@ -127,13 +148,13 @@ class StandingsEditor(QDialog):
         form.addRow("Categorias visíveis:", maximum_categories)
         form.addRow("Linhas da categoria do jogador:", player_rows)
         form.addRow("Linhas das outras categorias:", other_rows)
-        for key, label, default in (
-            ("show_global_header", "Cabeçalho global:", True),
-            ("show_column_legend", "Legenda das colunas:", True),
-            ("position_change_in_class", "Mudança na categoria:", True),
+        for key, label in (
+            ("show_global_header", "Cabeçalho global:"),
+            ("show_column_legend", "Legenda das colunas:"),
+            ("position_change_in_class", "Mudança na categoria:"),
         ):
             check = QCheckBox()
-            check.setChecked(bool(self.config.get(key, default)))
+            check.setChecked(self._checked(key))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
         header_label = section_label("INFORMAÇÕES DO CABEÇALHO")
@@ -146,9 +167,10 @@ class StandingsEditor(QDialog):
             ("show_header_grip", "Estado da pista:"),
             ("show_header_track_limits", "Limites de pista:"),
             ("show_header_split", "Split da sessão:"),
+            ("show_header_source", "Fonte dos dados:"),
         ):
             check = QCheckBox()
-            check.setChecked(bool(self.config.get(key, True)))
+            check.setChecked(self._checked(key, True))
             check.toggled.connect(
                 lambda value, current=key: self._set(current, value)
             )
@@ -182,10 +204,10 @@ class StandingsEditor(QDialog):
             ("show_damage", "Dano:", True),
         )
         for key, label, default in options:
-            if key == "show_delta" and bool(self.config.get("relative_mode", False)):
+            if key == "show_delta" and self.IS_RELATIVE:
                 continue
             check = QCheckBox()
-            check.setChecked(bool(self.config.get(key, default)))
+            check.setChecked(self._checked(key, default))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
 
@@ -199,7 +221,7 @@ class StandingsEditor(QDialog):
             "Nome abreviado + sobrenome (R. Santos)",
             "first_initial_last",
         )
-        selected_format = str(self.config.get("driver_name_format", "full"))
+        selected_format = str(self._value("driver_name_format"))
         selected_index = name_format.findData(selected_format)
         name_format.setCurrentIndex(max(0, selected_index))
         name_format.currentIndexChanged.connect(
@@ -209,10 +231,10 @@ class StandingsEditor(QDialog):
         )
         form.addRow("Formato do nome do piloto:", name_format)
 
-        if not bool(self.config.get("relative_mode", False)):
+        if not self.IS_RELATIVE:
             delta_laps = QSpinBox()
             delta_laps.setRange(1, 10)
-            delta_laps.setValue(int(self.config.get("delta_sample_laps", 5)))
+            delta_laps.setValue(int(self._value("delta_sample_laps")))
             delta_laps.valueChanged.connect(
                 lambda value: self._set("delta_sample_laps", value)
             )
@@ -224,7 +246,7 @@ class StandingsEditor(QDialog):
             delta_opacity.setSingleStep(5.0)
             delta_opacity.setSuffix(" %")
             delta_opacity.setValue(
-                float(self.config.get("delta_background_opacity", 0.85)) * 100.0
+                float(self._value("delta_background_opacity")) * 100.0
             )
             delta_opacity.valueChanged.connect(
                 lambda value: self._set("delta_background_opacity", value / 100.0)
@@ -261,64 +283,62 @@ class StandingsEditor(QDialog):
         group = QGroupBox("Tamanho e fonte")
         form = QFormLayout(group)
         background_enabled = QCheckBox()
-        background_enabled.setChecked(
-            bool(self.config.get("background_enabled", True))
-        )
+        background_enabled.setChecked(self._checked("background_enabled"))
         background_enabled.toggled.connect(
             lambda value: self._set("background_enabled", value)
         )
         form.addRow("Fundo geral do widget:", background_enabled)
         font = QComboBox()
         font.addItems(QFontDatabase.families())
-        font.setCurrentText(str(self.config.get("font_name", "Bahnschrift Condensed")))
+        font.setCurrentText(str(self._value("font_name")))
         font.currentTextChanged.connect(lambda value: self._set("font_name", value))
         size = QSpinBox()
         size.setRange(12, 42)
-        size.setValue(int(self.config.get("font_size", 26)))
+        size.setValue(int(self._value("font_size")))
         size.valueChanged.connect(lambda value: self._set("font_size", value))
         row_height = QDoubleSpinBox()
         row_height.setRange(24.0, 120.0)
-        row_height.setValue(float(self.config.get("row_height", 54.0)))
+        row_height.setValue(float(self._value("row_height")))
         row_height.valueChanged.connect(lambda value: self._set("row_height", value))
         header_height = QDoubleSpinBox()
         header_height.setRange(20.0, 120.0)
-        header_height.setValue(float(self.config.get("global_header_height", 58.0)))
+        header_height.setValue(float(self._value("global_header_height")))
         header_height.valueChanged.connect(lambda value: self._set("global_header_height", value))
         category_height = QDoubleSpinBox()
         category_height.setRange(20.0, 120.0)
         category_height.setValue(
-            float(self.config.get("category_header_height", 50.0))
+            float(self._value("category_header_height"))
         )
         category_height.valueChanged.connect(
             lambda value: self._set("category_header_height", value)
         )
         global_header_font = QSpinBox()
         global_header_font.setRange(8, 48)
-        global_header_font.setValue(int(self.config.get("global_header_font_size", 20)))
+        global_header_font.setValue(int(self._value("global_header_font_size")))
         global_header_font.valueChanged.connect(
             lambda value: self._set("global_header_font_size", value)
         )
         category_header_font = QSpinBox()
         category_header_font.setRange(8, 48)
-        category_header_font.setValue(int(self.config.get("category_header_font_size", 18)))
+        category_header_font.setValue(int(self._value("category_header_font_size")))
         category_header_font.valueChanged.connect(
             lambda value: self._set("category_header_font_size", value)
         )
         legend_font = QSpinBox()
         legend_font.setRange(6, 36)
-        legend_font.setValue(int(self.config.get("column_legend_font_size", 12)))
+        legend_font.setValue(int(self._value("column_legend_font_size")))
         legend_font.valueChanged.connect(
             lambda value: self._set("column_legend_font_size", value)
         )
         scale = QDoubleSpinBox()
         scale.setRange(0.40, 2.00)
         scale.setSingleStep(0.05)
-        scale.setValue(float(self.config.get("internal_scale", 1.0)))
+        scale.setValue(float(self._value("internal_scale")))
         scale.valueChanged.connect(lambda value: self._set("internal_scale", value))
         tyre_scale = QDoubleSpinBox()
         tyre_scale.setRange(0.70, 2.00)
         tyre_scale.setSingleStep(0.05)
-        tyre_scale.setValue(float(self.config.get("tyre_icon_scale", 1.25)))
+        tyre_scale.setValue(float(self._value("tyre_icon_scale")))
         tyre_scale.valueChanged.connect(
             lambda value: self._set("tyre_icon_scale", value)
         )
@@ -327,7 +347,7 @@ class StandingsEditor(QDialog):
         lap_highlight.setSingleStep(0.5)
         lap_highlight.setSuffix(" s")
         lap_highlight.setValue(
-            float(self.config.get("lap_highlight_seconds", 5.0))
+            float(self._value("lap_highlight_seconds"))
         )
         lap_highlight.valueChanged.connect(
             lambda value: self._set("lap_highlight_seconds", value)
@@ -336,27 +356,27 @@ class StandingsEditor(QDialog):
         pit_status_laps.setRange(0, 10)
         pit_status_laps.setSuffix(" voltas")
         pit_status_laps.setValue(
-            int(self.config.get("pit_status_laps", 2))
+            int(self._value("pit_status_laps"))
         )
         pit_status_laps.valueChanged.connect(
             lambda value: self._set("pit_status_laps", value)
         )
         auto_fit = QCheckBox()
-        auto_fit.setChecked(bool(self.config.get("auto_fit_height", True)))
+        auto_fit.setChecked(self._checked("auto_fit_height"))
         auto_fit.toggled.connect(
             lambda value: self._set("auto_fit_height", value)
         )
         opacity = QDoubleSpinBox()
         opacity.setRange(0.10, 1.00)
         opacity.setSingleStep(0.05)
-        opacity.setValue(float(self.config.get("opacity", 0.98)))
+        opacity.setValue(float(self._value("opacity")))
         opacity.valueChanged.connect(lambda value: self._set("opacity", value))
         panel_opacity = QDoubleSpinBox()
         panel_opacity.setRange(0.0, 100.0)
         panel_opacity.setDecimals(0)
         panel_opacity.setSingleStep(5.0)
         panel_opacity.setSuffix(" %")
-        panel_opacity.setValue(float(self.config.get("panel_opacity", 0.25)) * 100.0)
+        panel_opacity.setValue(float(self._value("panel_opacity")) * 100.0)
         panel_opacity.valueChanged.connect(
             lambda value: self._set("panel_opacity", value / 100.0)
         )
@@ -365,7 +385,7 @@ class StandingsEditor(QDialog):
         row_opacity.setDecimals(0)
         row_opacity.setSingleStep(5.0)
         row_opacity.setSuffix(" %")
-        row_opacity.setValue(float(self.config.get("row_opacity", 0.78)) * 100.0)
+        row_opacity.setValue(float(self._value("row_opacity")) * 100.0)
         row_opacity.valueChanged.connect(
             lambda value: self._set("row_opacity", value / 100.0)
         )
@@ -375,15 +395,15 @@ class StandingsEditor(QDialog):
         player_opacity.setSingleStep(5.0)
         player_opacity.setSuffix(" %")
         player_opacity.setValue(
-            float(self.config.get("player_opacity", 1.0)) * 100.0
+            float(self._value("player_opacity")) * 100.0
         )
         player_opacity.valueChanged.connect(
             lambda value: self._set("player_opacity", value / 100.0)
         )
-        logo_dir = QLineEdit(str(self.config.get("logo_directory", "images/logos")))
+        logo_dir = QLineEdit(str(self._value("logo_directory")))
         logo_dir.editingFinished.connect(lambda: self._set("logo_directory", logo_dir.text().strip()))
         badge_dir = QLineEdit(
-            str(self.config.get("badge_directory", "images/badge"))
+            str(self._value("badge_directory"))
         )
         badge_dir.editingFinished.connect(
             lambda: self._set("badge_directory", badge_dir.text().strip())
@@ -393,8 +413,11 @@ class StandingsEditor(QDialog):
         form.addRow("Altura da linha:", row_height)
         form.addRow("Altura do cabeçalho principal:", header_height)
         form.addRow("Fonte do cabeçalho principal:", global_header_font)
-        form.addRow("Altura da faixa Categoria/Pilotos/Volta:", category_height)
-        form.addRow("Fonte de Categoria/Pilotos/Volta:", category_header_font)
+        if not self.IS_RELATIVE:
+            # Relative não desenha cabeçalho de categoria: altura/fonte
+            # da faixa seriam controles mortos aqui.
+            form.addRow("Altura da faixa Categoria/Pilotos/Volta:", category_height)
+            form.addRow("Fonte de Categoria/Pilotos/Volta:", category_header_font)
         form.addRow("Fonte da legenda das colunas:", legend_font)
         form.addRow("Escala interna:", scale)
         form.addRow("Tamanho do desenho do pneu:", tyre_scale)
@@ -413,29 +436,36 @@ class StandingsEditor(QDialog):
         group = QGroupBox("Fontes de dados do LMU")
         form = QFormLayout(group)
         enabled = QCheckBox()
-        enabled.setChecked(bool(self.config.get("enable_local_api", True)))
+        enabled.setChecked(self._checked("enable_local_api"))
         enabled.toggled.connect(lambda value: self._set("enable_local_api", value))
         interval = QDoubleSpinBox()
-        interval.setRange(0.5, 15.0)
+        # Faixa real do worker (piso de 15 s): oferecer menos era
+        # prometer uma atualização que nunca acontecia.
+        interval.setRange(LOCAL_POLL_MIN_SECONDS, LOCAL_POLL_MAX_SECONDS)
         interval.setSuffix(" s")
-        interval.setValue(float(self.config.get("local_poll_interval_seconds", 2.0)))
+        interval.setValue(float(self._value("local_poll_interval_seconds")))
         interval.valueChanged.connect(lambda value: self._set("local_poll_interval_seconds", value))
         timeout = QDoubleSpinBox()
         timeout.setRange(0.2, 5.0)
         timeout.setSuffix(" s")
-        timeout.setValue(float(self.config.get("local_api_timeout_seconds", 0.8)))
+        timeout.setValue(float(self._value("local_api_timeout_seconds")))
         timeout.valueChanged.connect(lambda value: self._set("local_api_timeout_seconds", value))
         online = QCheckBox()
-        online.setChecked(bool(self.config.get("online_enrichment", False)))
+        online.setChecked(self._checked("online_enrichment"))
         online.toggled.connect(
             lambda value: self._set("online_enrichment", value)
+        )
+        cloud = QCheckBox()
+        cloud.setChecked(self._checked("use_cloud_profiles"))
+        cloud.toggled.connect(
+            lambda value: self._set("use_cloud_profiles", value)
         )
         online_interval = QDoubleSpinBox()
         online_interval.setRange(30.0, 3600.0)
         online_interval.setSingleStep(60.0)
         online_interval.setSuffix(" s")
         online_interval.setValue(
-            float(self.config.get("online_refresh_seconds", 900.0))
+            float(self._value("online_refresh_seconds"))
         )
         online_interval.valueChanged.connect(
             lambda value: self._set("online_refresh_seconds", value)
@@ -450,6 +480,7 @@ class StandingsEditor(QDialog):
         form.addRow("Atualização:", interval)
         form.addRow("Timeout:", timeout)
         form.addRow("Consulta externa:", online)
+        form.addRow("Perfis/split na nuvem (RaceOS):", cloud)
         form.addRow("Atualizar split:", online_interval)
         form.addRow(online_note)
         self.layout_content.addWidget(group)
@@ -458,33 +489,45 @@ class StandingsEditor(QDialog):
         group = QGroupBox("Cores principais")
         form = QFormLayout(group)
         labels = {
-            "background": ("Fundo do painel", "#090D12"),
-            "header_background": ("Cabeçalho global", "#080B10"),
-            "category_header_background": ("Cabeçalho da categoria", "#151C24"),
-            "legend_background": ("Fundo da legenda", "#0E1319"),
-            "text": ("Texto", "#F4F6F8"),
-            "muted": ("Texto secundário", "#A7B0BA"),
-            "row_background": ("Linha normal", "#12171D"),
-            "alternate_row_background": ("Linha alternada", "#191F26"),
-            "player_background": ("Fundo da linha do piloto", "#B51B69"),
-            "player_accent": ("Marcador do piloto", "#FF54B8"),
-            "pit_row_background": ("Linha em pit/garagem", "#27211A"),
-            "row_separator": ("Separador das linhas", "#35404A"),
-            "header_separator": ("Divisor do cabeçalho", "#2A3540"),
-            "header_line": ("Linha de destaque do cabeçalho", "#43BDCA"),
-            "position_gain": ("Posição ganha", "#55D98A"),
-            "position_loss": ("Posição perdida", "#FF5E6B"),
-            "personal_best": ("Melhor volta", "#55D98A"),
-            "delta_gain": ("DELTA — ganhando", "#55D98A"),
-            "delta_loss": ("DELTA — perdendo", "#FF5E6B"),
-            "invalid_lap": ("Volta inválida", "#FF5E6B"),
-            "energy_low": ("Energia baixa", "#E5222B"),
-            "damage_high": ("Dano alto", "#E5222B"),
-            "edit_border": ("Borda de edição", "#43BDCA"),
+            "background": "Fundo do painel",
+            "header_background": "Cabeçalho global",
+            "category_header_background": "Cabeçalho da categoria",
+            "legend_background": "Fundo da legenda",
+            "text": "Texto",
+            "muted": "Texto secundário",
+            "row_background": "Linha normal",
+            "alternate_row_background": "Linha alternada",
+            "player_background": "Fundo da linha do piloto",
+            "player_accent": "Marcador do piloto",
+            "pit_row_background": "Linha em pit/garagem",
+            "row_separator": "Separador das linhas",
+            "header_separator": "Divisor do cabeçalho",
+            "header_line": "Linha de destaque do cabeçalho",
+            "position_gain": "Posição ganha",
+            "position_loss": "Posição perdida",
+            "personal_best": "Melhor volta",
+            "delta_gain": "DELTA — ganhando",
+            "delta_loss": "DELTA — perdendo",
+            "invalid_lap": "Volta inválida",
+            "energy_low": "Energia baixa",
+            "damage_high": "Dano alto",
+            "edit_border": "Borda de edição",
         }
+        if self.IS_RELATIVE:
+            # Sem cabeçalho de categoria, sem coluna DELTA e sem melhor
+            # volta no Relative: estas cores não têm leitor aqui.
+            for dead in (
+                "category_header_background",
+                "delta_gain",
+                "delta_loss",
+                "personal_best",
+            ):
+                labels.pop(dead, None)
         colors = self.config.setdefault("colors", {})
-        for key, (label, fallback) in labels.items():
-            value = str(colors.setdefault(key, fallback))
+        for key, label in labels.items():
+            value = str(
+                colors.setdefault(key, STANDINGS_COLOR_DEFAULTS[key])
+            )
             button = QPushButton(value)
             self._style_color_button(button, value)
             button.clicked.connect(lambda checked=False, current=key: self._choose_color(current))
@@ -494,7 +537,7 @@ class StandingsEditor(QDialog):
         self.layout_content.addStretch()
 
     def _choose_color(self, key: str) -> None:
-        current = QColor(str(self.config.setdefault("colors", {}).get(key, "#FFFFFF")))
+        current = QColor(str(self.config.setdefault("colors", {}).get(key, STANDINGS_COLOR_DEFAULTS.get(key, "#FFFFFF"))))
         selected = QColorDialog.getColor(current, self)
         if not selected.isValid():
             return

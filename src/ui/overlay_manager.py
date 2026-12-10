@@ -31,6 +31,11 @@ from src.widget.lap_timer.lap_timer_widget import LapTimerWidget
 from src.widget.url.url_server_widget import UrlServerWidget
 from src.widget.radar.radar_widget import RadarWidget
 from src.ui.config_migration import migrate_saved_config
+from src.widget.base.config_defaults import (
+    STANDINGS_DEFAULTS,
+    config_bool,
+    shared_source_config,
+)
 from src.ui.theme import (
     apply_theme_to_widgets,
     get_theme,
@@ -105,8 +110,8 @@ class OverlayManager(QObject):
             "standings", {}
         )
         if not (
-            bool(standings_config.get("enabled", False))
-            and bool(standings_config.get("show_delta", False))
+            config_bool(standings_config.get("enabled", False))
+            and config_bool(standings_config.get("show_delta", False))
         ):
             DeltaHistoryStore(self._delta_history_path).delete()
         self.widgets: dict[str, QWidget] = {}
@@ -751,6 +756,8 @@ class OverlayManager(QObject):
             self.config_data["widgets"] = {}
         self.config_data["widgets"][widget_id] = deepcopy(config)
 
+        if widget_id in {"standings", "relative"}:
+            self._refresh_standings_services()
         if widget_id == "url":
             self._configure_url_sources()
 
@@ -1077,8 +1084,16 @@ class OverlayManager(QObject):
         if client is None:
             return False
         config = getattr(client, "config", {}) or {}
-        return bool(config.get("online_enrichment", False)) and bool(
-            config.get("use_cloud_profiles", False)
+        return config_bool(
+            config.get(
+                "online_enrichment", STANDINGS_DEFAULTS["online_enrichment"]
+            ),
+            STANDINGS_DEFAULTS["online_enrichment"],
+        ) and config_bool(
+            config.get(
+                "use_cloud_profiles", STANDINGS_DEFAULTS["use_cloud_profiles"]
+            ),
+            STANDINGS_DEFAULTS["use_cloud_profiles"],
         )
 
     def _configure_url_sources(self) -> None:
@@ -1531,21 +1546,49 @@ class OverlayManager(QObject):
     def _standings_services(
         self, config: dict[str, Any]
     ) -> tuple[LocalStandingsEnrichment, LMUOnlineIdentityClient]:
-        """One REST/cache pipeline shared by Standings and Relative."""
+        """One REST/cache pipeline shared by Standings and Relative.
+
+        Fonte única: quem alimenta o pipeline é sempre a config do
+        Standings, mesmo quando quem pede o serviço é o Relative.
+        Antes a config de quem era criado/editado por último
+        sobrescrevia o serviço compartilhado.
+        """
         project_root = Path(__file__).resolve().parents[2]
+        widgets = self.config_data.get("widgets", {})
+        standings_config = (
+            widgets.get("standings") if isinstance(widgets, dict) else None
+        )
+        source_config = shared_source_config(standings_config, config)
         if self._shared_standings_enrichment is None:
             self._shared_standings_enrichment = LocalStandingsEnrichment(
-                project_root, config
+                project_root, source_config
             )
         else:
-            self._shared_standings_enrichment.update_config(config)
+            self._shared_standings_enrichment.update_config(source_config)
         if self._shared_online_client is None:
             self._shared_online_client = LMUOnlineIdentityClient(
-                project_root, config
+                project_root, source_config
             )
         else:
-            self._shared_online_client.update_config(config)
+            self._shared_online_client.update_config(source_config)
         return self._shared_standings_enrichment, self._shared_online_client
+
+    def _refresh_standings_services(self) -> None:
+        """Reaplica a fonte única após editar Standings/Relative."""
+        if (
+            self._shared_standings_enrichment is None
+            and self._shared_online_client is None
+        ):
+            return
+        widgets = self.config_data.get("widgets", {})
+        standings_config = (
+            widgets.get("standings") if isinstance(widgets, dict) else None
+        )
+        source_config = shared_source_config(standings_config)
+        if self._shared_standings_enrichment is not None:
+            self._shared_standings_enrichment.update_config(source_config)
+        if self._shared_online_client is not None:
+            self._shared_online_client.update_config(source_config)
 
     def _load_config(self) -> dict[str, Any]:
         """Carrega a config salva, migrando defaults antigos (defensivo).

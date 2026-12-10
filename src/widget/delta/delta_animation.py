@@ -5,43 +5,62 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+try:
+    from ..base.config_defaults import config_bool, delta_element_enabled
+except ImportError:  # carregado direto do arquivo pelos testes puros
+    import importlib.util as _ilu
+    from pathlib import Path as _Path
 
-def config_bool(value: Any, default: bool = False) -> bool:
-    """Interpreta booleanos de configuração sem cair na armadilha do texto.
+    _spec = _ilu.spec_from_file_location(
+        "sectorflow_config_defaults",
+        _Path(__file__).resolve().parents[1] / "base" / "config_defaults.py",
+    )
+    _defaults = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_defaults)
+    config_bool = _defaults.config_bool
+    delta_element_enabled = _defaults.delta_element_enabled
 
-    Configurações antigas/migradas podem guardar ``"false"`` como texto;
-    ``bool("false")`` é ``True`` em Python e fazia opções desligadas pela
-    usuária continuarem ligadas. Valores reconhecidos são convertidos;
-    qualquer outra coisa cai no padrão informado.
-    """
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return bool(value)
-    if isinstance(value, str):
-        normalized = value.strip().casefold()
-        if normalized in {"true", "1", "yes", "sim", "on"}:
-            return True
-        if normalized in {"false", "0", "no", "nao", "não", "off", ""}:
-            return False
-    return bool(default)
+__all__ = [
+    "SmoothValue",
+    "TimedFade",
+    "config_bool",
+    "delta_element_enabled",
+    "fastest_lap_enabled",
+    "sector_visible_until",
+]
 
 
 def fastest_lap_enabled(config: Any) -> bool:
     """O anúncio de melhor volta está ligado nos elementos do Delta?
 
-    Sem a chave, o elemento nasce ligado (padrão histórico do editor);
-    ``enabled`` falso — inclusive como texto ``"false"`` — desliga.
+    Sem a chave, vale a tabela única de defaults (ligado, como o editor
+    sempre mostrou); ``enabled`` falso — inclusive como texto
+    ``"false"`` — desliga.
     """
     if not isinstance(config, dict):
         return True
-    elements = config.get("elements", {})
-    if not isinstance(elements, dict) or "fastest_lap" not in elements:
-        return True
-    value = elements.get("fastest_lap", {})
-    if isinstance(value, dict):
-        return config_bool(value.get("enabled", True), True)
-    return config_bool(value, True)
+    return delta_element_enabled(config.get("elements", {}), "fastest_lap")
+
+
+def sector_visible_until(
+    now: float,
+    current_until: float,
+    applied_seconds: float,
+    configured_seconds: float,
+) -> float:
+    """Expiração do anúncio de setor após mudança no editor.
+
+    Como o ``TimedFade.reconfigure`` da melhor volta: se o tempo mudou
+    com o anúncio na tela, a janela recomeça agora com o tempo novo, em
+    vez de o anúncio seguir preso ao tempo antigo até expirar. Sem
+    anúncio ativo ou sem mudança, mantém a expiração atual.
+    """
+    if current_until <= now:
+        return current_until
+    new_seconds = max(0.5, float(configured_seconds))
+    if new_seconds == max(0.5, float(applied_seconds)):
+        return current_until
+    return now + new_seconds
 
 
 @dataclass(slots=True)

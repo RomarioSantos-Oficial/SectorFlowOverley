@@ -15,7 +15,9 @@ from .delta_animation import (
     TimedFade,
     config_bool,
     fastest_lap_enabled,
+    sector_visible_until,
 )
+from src.widget.base.config_defaults import DELTA_DEFAULTS
 from .delta_logo_manager import DeltaLogoManager
 from .delta_models import DeltaViewData, FastestLapData
 from .delta_renderer import DeltaRenderer
@@ -105,6 +107,9 @@ class DeltaWidget(QWidget):
         self._fastest_data: list[FastestLapData] = []
         self._last_fastest_count = 0
         self._sector_visible_until = 0.0
+        self._sector_show_seconds_applied = float(
+            DELTA_DEFAULTS["sector_show_seconds"]
+        )
         self._sector_was_visible = False
         self._delta_history: deque[float] = deque(
             maxlen=max(
@@ -257,12 +262,7 @@ class DeltaWidget(QWidget):
                 self._fastest_count(),
                 self.view_data.sector_visible,
             )
-            if bool(
-                self.config.get(
-                    "auto_fit_content",
-                    True,
-                )
-            )
+            if config_bool(self.config.get("auto_fit_content", True), True)
             else configured_height
         )
 
@@ -346,7 +346,7 @@ class DeltaWidget(QWidget):
 
         result = self.session_tracker.update(
             session,
-            announce_initial_fastest=bool(
+            announce_initial_fastest=config_bool(
                 self.config.get(
                     "announce_initial_fastest",
                     False,
@@ -522,8 +522,9 @@ class DeltaWidget(QWidget):
         changed_index = self.sector_tracker.last_changed_index
         if changed_index is not None:
             self.view_data.sectors = [sector_values[changed_index]]
-            self._sector_visible_until = time.monotonic() + max(
-                0.5, float(self.config.get("sector_show_seconds", 5.0))
+            self._sector_show_seconds_applied = self._sector_show_seconds()
+            self._sector_visible_until = (
+                time.monotonic() + self._sector_show_seconds_applied
             )
             self.view_data.sector_visible = True
             self._fit_content_if_enabled()
@@ -690,11 +691,40 @@ class DeltaWidget(QWidget):
         self.view_data.fastest_laps = []
         self.view_data.fastest_alpha = 0.0
 
+    def _sector_show_seconds(self) -> float:
+        return max(
+            0.5,
+            float(
+                self.config.get(
+                    "sector_show_seconds",
+                    DELTA_DEFAULTS["sector_show_seconds"],
+                )
+            ),
+        )
+
+    def _reconfigure_sector_announcement(self, now: float | None = None) -> None:
+        """Tempo do anúncio de setor mudou com ele na tela: recalcula.
+
+        Mesmo comportamento do anúncio de melhor volta
+        (``TimedFade.reconfigure``): a janela recomeça agora com o
+        tempo novo, em vez de expirar pelo tempo antigo.
+        """
+        configured = self._sector_show_seconds()
+        current = time.monotonic() if now is None else float(now)
+        self._sector_visible_until = sector_visible_until(
+            current,
+            self._sector_visible_until,
+            self._sector_show_seconds_applied,
+            configured,
+        )
+        self._sector_show_seconds_applied = configured
+
     def update_config(
         self,
         config: dict[str, Any],
     ) -> None:
         self.config = config
+        self._reconfigure_sector_announcement()
         # Ajustes do anúncio valem na hora, mesmo com ele na tela:
         # desligar o elemento some com o anúncio; desligar o "sempre
         # visível" ou mudar o tempo reconfigura o temporizador em
@@ -844,12 +874,7 @@ class DeltaWidget(QWidget):
                 round(width_from_x if abs(delta.x()) >= abs(delta.y()) else width_from_y),
             )
 
-            if bool(
-                self.config.get(
-                    "auto_fit_content",
-                    True,
-                )
-            ):
+            if config_bool(self.config.get("auto_fit_content", True), True):
                 height = (
                     self.renderer.preferred_height(
                         width,
@@ -961,6 +986,7 @@ class DeltaWidget(QWidget):
         )
         self.view_data.fastest_laps = list(self._fastest_data)
         self.view_data.fastest_alpha = alpha
+        self._reconfigure_sector_announcement(now)
         self.view_data.sector_visible = now < self._sector_visible_until
         if not self.view_data.sector_visible:
             self.view_data.sectors = []
@@ -990,12 +1016,7 @@ class DeltaWidget(QWidget):
     def _fit_content_if_enabled(self) -> None:
         if (
             self._fitting_content
-            or not bool(
-                self.config.get(
-                    "auto_fit_content",
-                    True,
-                )
-            )
+            or not config_bool(self.config.get("auto_fit_content", True), True)
         ):
             return
 
