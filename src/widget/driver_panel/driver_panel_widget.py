@@ -281,7 +281,10 @@ class DriverPanelWidget(QWidget):
         if context_key != self._personal_best_key or now >= self._next_personal_best_check:
             if self.lap_archive is None:
                 self.lap_archive = LapArchiveStore()
-            record = self.lap_archive.best(track, category, model, filename, scope, owner)
+            record = self.lap_archive.best(
+                track, category, model, filename, scope, owner,
+                track_length_m=float(getattr(frame, "track_length_m", 0.0) or 0.0),
+            )
             self._personal_best_trace = record.trace if record is not None else []
             self._personal_best_key = context_key
             self._next_personal_best_check = now + 2.0

@@ -154,6 +154,13 @@ class DriverData:
     is_player: bool = False
     # Higher-rate LMU telemetry lap counter; appended to preserve positional API.
     lap_number: int = 0
+    # Par de relogio da telemetria do veiculo (mElapsedTime/mLapStartET):
+    # e dele que sai o tempo da volta atual no metodo do TinyPedal.
+    # mTimeIntoLap do scoring e estimativa e o par do scoring
+    # (mCurrentET/mLapStartET) pode divergir dele; misturar as fontes
+    # fazia o relogio trocar de origem no meio da volta.
+    vehicle_elapsed_time_s: float = 0.0
+    telemetry_lap_start_event_time_s: float = 0.0
 
 
 @dataclass

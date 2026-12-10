@@ -148,7 +148,9 @@ class ReferenceSelectionTests(unittest.TestCase):
             # LMP2 ELMS não mistura com LMP2 WEC.
             store.save_if_better(make_record(
                 category="LMP2_ELMS", car_model="Oreca 07",
-                car_filename="oreca07", lap_seconds=210.0))
+                car_filename="oreca07", lap_seconds=210.0,
+                sector1=70.0, sector2=70.0, sector3=70.0,
+                trace=make_trace(210.0)))
             self.assertIsNotNone(store.best("Le Mans", "P2E"))
             self.assertIsNone(store.best("Le Mans", "LMP2"))
 

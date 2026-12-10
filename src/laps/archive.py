@@ -4,6 +4,7 @@ import gzip
 import json
 import math
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -13,7 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.laps.timing import resolve_live_lap_elapsed
+from src.laps.timing import current_lap_elapsed_s
+from src.laps.trace import reconstruct_trace
 
 
 TRACE_POINTS = 240
@@ -99,6 +101,30 @@ def _clean(value: Any) -> str:
 
 def _key(value: str) -> str:
     return _clean(value).casefold()
+
+
+def _canonical_key(value: str) -> str:
+    """Chave sem pontuação/espaço/extensão para pista e carro.
+
+    O mesmo carro chega com grafias diferentes conforme a fonte:
+    memória compartilhada publica o arquivo (``...\\Ferrari296.VEH``)
+    e a REST publica outro formato de ``vehicleFilename``; o modelo
+    vem com espaços e hífens. Sem canonizar, a separação "mesmo
+    modelo" gravava a melhor volta numa chave e lia em outra — e
+    quando a fonte alternava, a referência pulava entre duas voltas
+    de ritmos diferentes. Só letras e números sobrevivem.
+    """
+    text = _clean(value).replace("\\", "/").rsplit("/", 1)[-1]
+    text = re.sub(r"\.[a-z0-9]{1,5}$", "", text, flags=re.IGNORECASE)
+    return re.sub(r"[^0-9a-z]+", "", text.casefold())
+
+
+def _track_key(value: str) -> str:
+    return _canonical_key(value)
+
+
+def _car_key(filename: str, model: str) -> str:
+    return _canonical_key(filename) or _canonical_key(model)
 
 
 def _category_key(value: str) -> str:
@@ -304,8 +330,11 @@ class LapArchiveStore:
 
     def _save_scope_if_better(self, record: LapRecord) -> bool:
         """Replace one scope key only when the incoming lap is strictly faster."""
-        track_key, category_key = _key(record.track), _category_key(record.category)
-        car_key = _key(record.car_filename or record.car_model) if record.scope == "model" else ""
+        track_key, category_key = _track_key(record.track), _category_key(record.category)
+        car_key = (
+            _car_key(record.car_filename, record.car_model)
+            if record.scope == "model" else ""
+        )
         compressed = gzip.compress(
             json.dumps(record.trace, separators=(",", ":")).encode("utf-8"),
             compresslevel=6,
@@ -368,36 +397,95 @@ class LapArchiveStore:
         )
 
     def best(self, track: str, category: str, car_model: str = "", car_filename: str = "", scope: str = "category", owner_key: str | None = None, track_length_m: float = 0.0) -> LapRecord | None:
-        car_key = _key(car_filename or car_model) if scope == "model" else ""
         owner = owner_key or local_owner_key()
-        with self._connection() as db:
-            row = None
-            # Chave canonica primeiro; grafia antiga como reserva para
-            # registros salvos antes da canonizacao.
-            for category_key in dict.fromkeys((_category_key(category), _key(category))):
-                row = db.execute(
-                    "SELECT * FROM personal_bests WHERE owner_key=? AND scope=? AND track_key=? AND category_key=? AND car_key=?",
-                    (owner, scope, _key(track), category_key, car_key),
-                ).fetchone()
-                if row is not None:
-                    break
-        if row is None:
-            return None
-        record = self._from_row(row)
-        # Mesma pista com outro layout/comprimento nao e a mesma
-        # referencia: se os dois comprimentos sao conhecidos e diferem
-        # mais de 1%, nao usa (registro antigo sem comprimento vale).
         try:
-            wanted = float(track_length_m or 0.0)
+            wanted_length = float(track_length_m or 0.0)
         except (TypeError, ValueError):
-            wanted = 0.0
-        if (
-            wanted > 0.0
-            and record.track_length_m > 0.0
-            and abs(record.track_length_m - wanted) / wanted > 0.01
-        ):
-            return None
-        return record
+            wanted_length = 0.0
+
+        def usable(record: LapRecord) -> bool:
+            # Mesma pista com outro layout/comprimento nao e a mesma
+            # referencia: se os dois comprimentos sao conhecidos e
+            # diferem mais de 1%, nao usa (registro antigo sem
+            # comprimento vale).
+            if (
+                wanted_length > 0.0
+                and record.track_length_m > 0.0
+                and abs(record.track_length_m - wanted_length) / wanted_length > 0.01
+            ):
+                return False
+            # Setores que nao somam o tempo da volta denunciam registro
+            # montado com dados de voltas diferentes (ex.: tempo oficial
+            # de uma volta, setores/traco de outra). Nao usa como
+            # referencia, mas tambem nao apaga o arquivo dela.
+            sectors = (record.sector1, record.sector2, record.sector3)
+            if all(value > 0.0 for value in sectors) and abs(
+                sum(sectors) - record.lap_seconds
+            ) > max(0.6, 0.015 * record.lap_seconds):
+                return False
+            # Traco que nao reconstrói para o tempo oficial (contaminado,
+            # de outra pista/layout, escala impossivel) nao vira delta
+            # errado: sem referencia ate uma volta valida substituir.
+            return reconstruct_trace(record.trace, record.lap_seconds) is not None
+
+        # Chaves canonicas primeiro; grafias antigas como reserva para
+        # registros salvos antes da canonizacao.
+        track_keys = dict.fromkeys((_track_key(track), _key(track)))
+        category_keys = dict.fromkeys((_category_key(category), _key(category)))
+        if scope == "model":
+            car_keys = dict.fromkeys((
+                _car_key(car_filename, car_model),
+                _canonical_key(car_model),
+                _key(car_filename),
+                _key(car_model),
+                "",
+            ))
+        else:
+            car_keys = ("",)
+        with self._connection() as db:
+            for track_key in track_keys:
+                for category_key in category_keys:
+                    for car_key in car_keys:
+                        if scope == "model" and not car_key:
+                            continue
+                        row = db.execute(
+                            "SELECT * FROM personal_bests WHERE owner_key=? AND scope=? AND track_key=? AND category_key=? AND car_key=?",
+                            (owner, scope, track_key, category_key, car_key),
+                        ).fetchone()
+                        if row is not None:
+                            record = self._from_row(row)
+                            if usable(record):
+                                return record
+            if scope != "model":
+                return None
+            # Separacao por modelo: a fonte pode ter gravado pelo nome
+            # do arquivo e agora ler pelo modelo (ou o contrario, com
+            # grafia diferente). Casa pelo arquivo OU pelo modelo
+            # canonicos entre os registros do modelo nesta pista e
+            # categoria — nunca outro carro — e usa o mais rapido
+            # utilizavel.
+            wanted_file = _canonical_key(car_filename)
+            wanted_model = _canonical_key(car_model)
+            if not wanted_file and not wanted_model:
+                return None
+            rows = db.execute(
+                "SELECT * FROM personal_bests WHERE owner_key=? AND scope='model' "
+                "AND track_key IN (?, ?) AND category_key IN (?, ?) "
+                "ORDER BY lap_seconds",
+                (
+                    owner,
+                    _track_key(track), _key(track),
+                    _category_key(category), _key(category),
+                ),
+            ).fetchall()
+        for row in rows:
+            record = self._from_row(row)
+            if (
+                (wanted_file and _canonical_key(record.car_filename) == wanted_file)
+                or (wanted_model and _canonical_key(record.car_model) == wanted_model)
+            ) and usable(record):
+                return record
+        return None
 
     def all_personal_bests(self, owner_key: str | None = None) -> list[LapRecord]:
         with self._connection() as db:
@@ -479,6 +567,7 @@ class LapArchiveStore:
                 trace=source.trace, saved_at=source.saved_at,
                 session_key=source.session_key, pending_upload=False,
                 owner_key="offline", driver_name=source.driver_name,
+                track_length_m=source.track_length_m,
             )
             copied += int(self._save_scope_if_better(local))
         with self._connection() as db:
@@ -512,6 +601,7 @@ class LapArchiveStore:
                 session_key=f"import|{uuid.uuid4().hex}",
                 pending_upload=True, owner_key=target_owner,
                 driver_name=source.driver_name,
+                track_length_m=source.track_length_m,
             )
             if self._save_scope_if_better(candidate):
                 imported += 1
@@ -756,22 +846,7 @@ class LapRecorder:
             else:
                 length = float(getattr(session, "track_length_m", 0.0) or 0.0)
                 distance = float(live.get("lap_distance_m", getattr(driver, "lap_distance_m", 0.0)) or 0.0)
-                raw_elapsed = float(
-                    live.get("time_into_lap_s", getattr(driver, "time_into_lap_s", 0.0)) or 0.0
-                )
-                lap_start = float(
-                    live.get("lap_start_event_time_s")
-                    or getattr(driver, "lap_start_event_time_s", 0.0)
-                    or 0.0
-                )
-                event_time = float(
-                    getattr(session, "current_time_s", 0.0)
-                    or getattr(session, "current_event_time_s", 0.0)
-                    or 0.0
-                )
-                elapsed = resolve_live_lap_elapsed(
-                    raw_elapsed, event_time, lap_start
-                )
+                elapsed = current_lap_elapsed_s(driver, session)
                 if (
                     length > 0.0 and -1.0 <= distance <= length * 1.05 and elapsed >= 0.0
                     and (
@@ -851,32 +926,28 @@ class LapRecorder:
             return None
         if max(b[0] - a[0] for a, b in zip(unique, unique[1:])) > 0.12:
             return None
-        # Tempo regredindo = amostra de pit/teleporte/outra volta: a
-        # volta nao serve de referencia.
-        if any(b[1] < a[1] - 0.05 for a, b in zip(unique, unique[1:])):
+        # Mesma reconstrucao da leitura (src/laps/trace.py): pontas
+        # ancoradas em (0, 0) e (1, tempo oficial) SEM reescalar o
+        # interior. A versao antiga repetia o tempo da primeira
+        # amostra desde a distancia 0, multiplicava a volta inteira
+        # por oficial/tempo_da_ultima_amostra e deixava a cauda plana
+        # no tempo oficial; a leitura tentava desfazer isso subtraindo
+        # a origem e reescalando de novo, e o resultado era referencia
+        # rapida demais no comeco da volta (delta mostrando perda
+        # mesmo andando igual ou mais rapido naquele setor) e lenta
+        # demais no fim. Traco incompativel com o tempo oficial nao
+        # vira referencia.
+        reference = reconstruct_trace(
+            [(sample[0], sample[1]) for sample in unique],
+            lap_seconds,
+            min_factor=0.95,
+            max_factor=1.05,
+        )
+        if reference is None:
             return None
-        # Normaliza origem e escala do tempo: o traco nasce em 0 na
-        # linha e termina no tempo oficial da volta. Sem isso, o delta
-        # ao vivo (que nasce em 0) comparava contra um traco deslocado
-        # e mostrava ganho/perda errado naquela posicao da pista.
-        (d0, t0), (d1, t1) = unique[0][:2], unique[1][:2]
-        origin = t0 - (t1 - t0) * (d0 / (d1 - d0)) if d1 > d0 and t1 > t0 else t0
-        origin = max(0.0, min(origin, t0))
-        unique = [
-            (d, max(0.0, t - origin), th, br, sp)
-            for d, t, th, br, sp in unique
-        ]
-        if lap_seconds is not None and math.isfinite(float(lap_seconds)) and float(lap_seconds) > 0.0:
-            span_elapsed = unique[-1][1]
-            if span_elapsed > 0.0:
-                factor = float(lap_seconds) / span_elapsed
-                if 0.9 <= factor <= 1.1:
-                    unique = [
-                        (d, t * factor, th, br, sp)
-                        for d, t, th, br, sp in unique
-                    ]
         output: list[dict[str, float]] = []
         cursor = 0
+        ref_cursor = 0
         point_count = max(
             TRACE_POINTS,
             min(TRACE_MAX_POINTS, int(math.ceil(track_length / DELTA_SAMPLE_DISTANCE_M)) + 1),
@@ -889,22 +960,28 @@ class LapRecorder:
             right = unique[min(cursor + 1, len(unique) - 1)]
             span = right[0] - left[0]
             ratio = 0.0 if span <= 1e-9 else max(0.0, min(1.0, (x - left[0]) / span))
-            values = [left[column] + (right[column] - left[column]) * ratio for column in range(1, 5)]
-            elapsed_at_point = max(0.0, values[0])
-            if (
-                index == point_count - 1
-                and lap_seconds is not None
-                and math.isfinite(float(lap_seconds))
-                and float(lap_seconds) > 0.0
+            pedals = [
+                left[column] + (right[column] - left[column]) * ratio
+                for column in range(2, 5)
+            ]
+            while (
+                ref_cursor + 1 < len(reference)
+                and reference[ref_cursor + 1][0] < x
             ):
-                # O ultimo ponto usa o tempo oficial da volta mesmo se o
-                # ultimo quadro de telemetria chegou pouco antes da linha.
-                elapsed_at_point = float(lap_seconds)
+                ref_cursor += 1
+            ref_left = reference[ref_cursor]
+            ref_right = reference[min(ref_cursor + 1, len(reference) - 1)]
+            ref_span = ref_right[0] - ref_left[0]
+            ref_ratio = (
+                0.0 if ref_span <= 1e-9
+                else max(0.0, min(1.0, (x - ref_left[0]) / ref_span))
+            )
+            elapsed_at_point = ref_left[1] + (ref_right[1] - ref_left[1]) * ref_ratio
             output.append({
-                "distance": x, "elapsed_s": elapsed_at_point,
-                "throttle": max(0.0, min(1.0, values[1])),
-                "brake": max(0.0, min(1.0, values[2])),
-                "speed_kmh": max(0.0, values[3]),
+                "distance": x, "elapsed_s": max(0.0, elapsed_at_point),
+                "throttle": max(0.0, min(1.0, pedals[0])),
+                "brake": max(0.0, min(1.0, pedals[1])),
+                "speed_kmh": max(0.0, pedals[2]),
             })
         return output
 

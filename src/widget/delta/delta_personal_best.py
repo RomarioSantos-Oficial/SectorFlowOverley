@@ -5,115 +5,36 @@ import math
 from typing import Any, Sequence
 
 
-def _clean_samples(
-    trace: Sequence[dict[str, Any]],
-) -> list[tuple[float, float]]:
-    samples: list[tuple[float, float]] = []
-    for point in trace or []:
-        if not isinstance(point, dict):
-            continue
-        try:
-            distance = float(point.get("distance", float("nan")))
-            elapsed = float(point.get("elapsed_s", float("nan")))
-        except (TypeError, ValueError, OverflowError):
-            continue
-        if (
-            not math.isfinite(distance)
-            or not math.isfinite(elapsed)
-            or not 0.0 <= distance <= 1.0
-            or elapsed < 0.0
-        ):
-            continue
-        samples.append((distance, elapsed))
-    samples.sort(key=lambda item: item[0])
-    unique: list[tuple[float, float]] = []
-    for sample in samples:
-        if unique and sample[0] - unique[-1][0] <= 1e-9:
-            unique[-1] = sample
-        else:
-            unique.append(sample)
-    return unique
+try:
+    from src.laps.trace import reconstruct_trace
+except ImportError:  # carregado direto do arquivo, sem o pacote src
+    import importlib.util as _importlib_util
+    import pathlib as _pathlib
+
+    _spec = _importlib_util.spec_from_file_location(
+        "sectorflow_lap_trace",
+        _pathlib.Path(__file__).resolve().parents[2] / "laps" / "trace.py",
+    )
+    _trace_module = _importlib_util.module_from_spec(_spec)
+    _spec.loader.exec_module(_trace_module)
+    reconstruct_trace = _trace_module.reconstruct_trace
 
 
 def normalize_trace(
     trace: Sequence[dict[str, Any]],
     lap_seconds: float | None = None,
 ) -> list[tuple[float, float]] | None:
-    """Normaliza o traço da volta de referência para comparar por distância.
+    """Tempo da volta de referência por distância, pronto p/ comparar.
 
-    Método (conceito do TinyPedal): a referência é o tempo decorrido da
-    melhor volta em cada distância da pista; o delta ao vivo é o tempo
-    atual menos o tempo da referência interpolado na MESMA distância.
-
-    Para isso o traço precisa ter origem e escala certas, e era aí que
-    nascia o erro "naquela posição da pista": as amostras gravadas nem
-    sempre começam em distância 0 / tempo 0 (o primeiro quadro pode vir
-    metros depois da linha, com o relógio já andando) e o último quadro
-    pode chegar antes da linha. Comparar o tempo ao vivo (que nasce em
-    0 na linha) com um traço deslocado mostra ganho/perda errado na
-    posição, mesmo dirigindo igual à referência.
-
-    Normalização aplicada:
-    - exige cobertura quase completa da volta (início <= 5% e fim >= 95%);
-    - rejeita traço com tempo regredindo de forma relevante (teleporte,
-      pit, amostra de outra volta misturada);
-    - extrapola o tempo na distância 0 a partir do primeiro trecho e
-      desloca o traço para nascer em 0;
-    - escala proporcionalmente para o tempo na distância 1 ser o tempo
-      oficial da volta, quando ele é conhecido.
+    Método (conceito do TinyPedal): o delta ao vivo é o tempo atual
+    menos o tempo da melhor volta interpolado na MESMA distância.
+    A reconstrução (pontas ancoradas sem reescalar o interior,
+    traço legado de cabeça/cauda planas recuperado, traço
+    contaminado descartado) vive em ``src/laps/trace.py`` e é a
+    mesma usada ao gravar a volta, para gravação e leitura nunca
+    discordarem sobre a referência.
     """
-    unique = _clean_samples(trace)
-    if len(unique) < 2:
-        return None
-    if unique[0][0] > 0.05 or unique[-1][0] < 0.95:
-        return None
-    # Tempo tem que crescer com a distância. Queda relevante = traço
-    # contaminado (pit/teleporte/volta misturada): melhor não mostrar
-    # delta do que mostrar número errado.
-    for (_, prev_elapsed), (_, elapsed) in zip(unique, unique[1:]):
-        if elapsed < prev_elapsed - 0.05:
-            return None
-
-    # Origem: tempo estimado exatamente na linha (distância 0).
-    (d0, t0), (d1, t1) = unique[0], unique[1]
-    if d1 > d0 and t1 > t0:
-        origin = t0 - (t1 - t0) * (d0 / (d1 - d0))
-    else:
-        origin = t0
-    origin = max(0.0, min(origin, t0))
-
-    points = [(0.0, 0.0)]
-    for distance, elapsed in unique:
-        if distance <= 0.0:
-            continue
-        points.append((distance, max(0.0, elapsed - origin)))
-    if points[-1][0] < 1.0:
-        # Extrapola o fechamento até a linha com o ritmo do último trecho.
-        (da, ta), (db, tb) = points[-2], points[-1]
-        slope = (tb - ta) / (db - da) if db > da and tb > ta else 0.0
-        points.append((1.0, tb + slope * (1.0 - db)))
-
-    total = points[-1][1]
-    if total <= 0.0:
-        return None
-    try:
-        official = float(lap_seconds) if lap_seconds is not None else 0.0
-    except (TypeError, ValueError, OverflowError):
-        official = 0.0
-    if math.isfinite(official) and 1.0 < official < 3600.0:
-        # Escala proporcional: distribui a diferença entre o relógio das
-        # amostras e o tempo oficial ao longo da volta inteira.
-        factor = official / total
-        if 0.9 <= factor <= 1.1:
-            points = [(d, t * factor) for d, t in points]
-            points[-1] = (1.0, official)
-    # Monotonicidade final garantida (sem degrau para trás).
-    normalized: list[tuple[float, float]] = []
-    for distance, elapsed in points:
-        if normalized and elapsed < normalized[-1][1]:
-            elapsed = normalized[-1][1]
-        normalized.append((distance, elapsed))
-    return normalized
+    return reconstruct_trace(trace, lap_seconds)
 
 
 def interpolate_trace_elapsed(

@@ -27,7 +27,7 @@ from .delta_personal_best import (
     DeltaPositionSynchronizer,
 )
 from src.laps.archive import LapArchiveStore, local_owner_key
-from src.laps.timing import resolve_live_lap_elapsed
+from src.laps.timing import current_lap_elapsed_s
 from src.widget.standings.standings_logic import StandingsLogic
 
 
@@ -509,6 +509,10 @@ class DeltaWidget(QWidget):
         sector_values = self.sector_tracker.update(
             session,
             result.session_key,
+            # Comparacao pessoal ligada: o setor usa a MESMA volta
+            # arquivada da linha do delta (tupla, mesmo vazia), nunca
+            # o melhor setor isolado da sessao. Desligada: None e o
+            # tracker volta ao melhor setor pessoal da sessao.
             personal_best_sectors=(
                 self._personal_best_sectors
                 if config_bool(self.config.get("compare_personal_best", True), True)
@@ -651,27 +655,12 @@ class DeltaWidget(QWidget):
         distance = float(
             live.get("lap_distance_m", getattr(driver, "lap_distance_m", 0.0)) or 0.0
         )
-        raw_elapsed = float(
-            live.get("time_into_lap_s", getattr(driver, "time_into_lap_s", 0.0)) or 0.0
-        )
-        lap_start = float(
-            live.get("lap_start_event_time_s")
-            or getattr(driver, "lap_start_event_time_s", 0.0)
-            or 0.0
-        )
-        event_time = float(
-            getattr(session, "current_time_s", 0.0)
-            or getattr(session, "current_event_time_s", 0.0)
-            or 0.0
-        )
-        elapsed = resolve_live_lap_elapsed(
-            raw_elapsed, event_time, lap_start
-        )
+        elapsed = current_lap_elapsed_s(driver, session)
         if (
             not math.isfinite(track_length)
             or track_length <= 0.0
             or not math.isfinite(elapsed)
-            or elapsed <= 0.0
+            or elapsed <= 0.3
             or not math.isfinite(distance)
             or len(trace) < 2
         ):
