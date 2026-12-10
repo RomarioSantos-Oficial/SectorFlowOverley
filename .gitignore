@@ -1,4 +1,4 @@
-﻿.venv/
+.venv/
 app/*
 !app/README.md
 dist/
@@ -27,3 +27,10 @@ __pycache__/
 .DS_Store
 Thumbs.db
 track_maps
+
+# Ambientes e caches de ferramentas
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
