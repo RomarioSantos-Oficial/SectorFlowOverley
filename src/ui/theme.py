@@ -487,16 +487,32 @@ def _readable_on(background: str, tokens: Mapping[str, str]) -> str:
 
 
 def build_menu_stylesheet(theme: Mapping[str, Any] | None) -> str:
-    """QSS do menu principal gerada dos tokens do tema atual."""
+    """QSS do menu principal gerada dos tokens do tema atual.
+
+    Hierarquia padronizada com os editores/widgets: cabeçalho compacto,
+    barra de controles agrupada por sentido (Perfil | Aparência |
+    Execução | Desempenho), cartões de overlay uniformes e rodapé de
+    status. Hover muda só a cor da borda (1px sempre): borda de 2px no
+    hover deslocava o conteúdo e fazia a grade "pular".
+    """
     t = _stylesheet_tokens(theme)
+    try:
+        radius = int(t["radius"])
+    except (TypeError, ValueError):
+        radius = 12
+    small_radius = max(4, radius - 4)
     return f"""
         QMainWindow, QWidget {{ background: {t["background"]}; color: {t["text"]}; font-family: "{t["font_family"]}"; font-size: 14px; }}
-        QFrame#headerBox, QFrame#toolbarBox, QFrame#footerBox {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; }}
-        QFrame#headerInfoBox {{ background: {t["background"]}; border: 1px solid {t["border"]}; border-radius: 8px; }}
-        QLabel#mainTitle {{ font-size: 30px; font-weight: 800; color: {t["text"]}; }}
-        QLabel#subtitle {{ color: {t["muted"]}; }}
+        QFrame#headerBox, QFrame#toolbarBox, QFrame#footerBox {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {radius}px; }}
+        QFrame#headerInfoBox {{ background: {t["background"]}; border: 1px solid {t["border"]}; border-radius: {small_radius}px; }}
+        QLabel#mainTitle {{ font-size: 25px; font-weight: 800; color: {t["text"]}; }}
+        QLabel#subtitle {{ color: {t["muted"]}; font-size: 13px; }}
         QLabel#versionLabel {{ color: {t["accent"]}; font-weight: 800; }}
-        QLabel#categoryHeader {{ color: {t["accent"]}; font-size: 12px; font-weight: 800; letter-spacing: 2px; padding-top: 8px; }}
+        QFrame#toolbarGroup {{ background: {t["background"]}; border: 1px solid {t["border"]}; border-radius: {small_radius}px; }}
+        QLabel#toolbarGroupTitle {{ color: {t["accent"]}; font-size: 11px; font-weight: 800; letter-spacing: 2px; }}
+        QWidget#toolbarField {{ background: transparent; }}
+        QLabel#toolbarFieldLabel {{ color: {t["muted"]}; font-size: 11px; font-weight: 700; }}
+        QLabel#categoryHeader {{ color: {t["accent"]}; font-size: 12px; font-weight: 800; letter-spacing: 2px; padding-top: 10px; padding-bottom: 2px; }}
         QPushButton#updateNotesButton {{ background: {t["accent"]}; border-color: {t["accent"]}; color: {t["on_accent"]}; font-weight: 700; }}
         QLabel#updateDialogTitle {{ color: {t["accent"]}; font-size: 20px; font-weight: 800; }}
         QLabel#updateDialogNote {{ color: {t["text"]}; font-size: 14px; padding: 10px; }}
@@ -506,28 +522,33 @@ def build_menu_stylesheet(theme: Mapping[str, Any] | None) -> str:
         QLabel#pixQrCode {{ background: #FFFFFF; border: 2px solid {t["accent"]}; border-radius: 10px; padding: 14px; }}
         QLabel#pixKeyLabel {{ color: {t["text"]}; font-family: Consolas; font-size: 12px; }}
         QPushButton#paypalButton {{ background: #0070BA; border-color: #169BD7; color: #FFFFFF; }}
-        QFrame#menuRow {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; }}
-        QFrame#menuRow:hover {{ border: 2px solid {t["accent"]}; }}
-        QLabel#rowTitle {{ font-size: 17px; font-weight: 700; }}
-        QLabel#rowStatus {{ color: {t["danger"]}; font-size: 11px; font-weight: 800; }}
+        QFrame#menuRow {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {radius}px; }}
+        QFrame#menuRow:hover {{ border: 1px solid {t["accent"]}; }}
+        QLabel#rowTitle {{ font-size: 16px; font-weight: 700; }}
+        QLabel#rowStatus {{ color: {t["danger"]}; font-size: 11px; font-weight: 800; letter-spacing: 1px; }}
         QLabel#rowStatus[active="true"] {{ color: {t["success"]}; }}
-        QPushButton {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: 8px; padding: 7px 12px; color: {t["text"]}; }}
-        QPushButton:hover {{ border: 2px solid {t["accent"]}; }}
+        QPushButton {{ background: {t["panel"]}; border: 1px solid {t["border"]}; border-radius: {small_radius}px; padding: 6px 12px; min-height: 20px; color: {t["text"]}; }}
+        QPushButton:hover {{ border: 1px solid {t["accent"]}; }}
         QPushButton:disabled {{ background: {t["panel"]}; color: {t["muted"]}; border-color: {t["border"]}; }}
         QPushButton:checked {{ background: {t["accent"]}; border-color: {t["accent"]}; color: {t["on_accent"]}; font-weight: 800; }}
-        QComboBox {{ background: {t["background"]}; border: 1px solid {t["border"]}; border-radius: 8px; padding: 7px; min-width: 105px; color: {t["text"]}; }}
+        QPushButton#toolbarButton {{ min-height: 20px; }}
+        QComboBox {{ background: {t["background"]}; border: 1px solid {t["border"]}; border-radius: {small_radius}px; padding: 6px 8px; min-height: 20px; color: {t["text"]}; }}
         QComboBox QAbstractItemView {{ background: {t["panel"]}; color: {t["text"]}; selection-background-color: {t["accent"]}; selection-color: {t["on_accent"]}; }}
-        QTabWidget::pane {{ border: 1px solid {t["border"]}; border-radius: {t["radius"]}px; background: {t["background"]}; }}
-        QTabBar::tab {{ background: {t["panel"]}; color: {t["muted"]}; border: 1px solid {t["border"]}; border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 16px; font-weight: 700; }}
+        QTabWidget::pane {{ border: 1px solid {t["border"]}; border-radius: {radius}px; background: {t["background"]}; top: -1px; }}
+        QTabBar::tab {{ background: {t["panel"]}; color: {t["muted"]}; border: 1px solid {t["border"]}; border-bottom: none; border-radius: {small_radius}px {small_radius}px 0 0; padding: 8px 18px; font-weight: 700; }}
         QTabBar::tab:selected {{ background: {t["accent"]}; color: {t["on_accent"]}; }}
         QCheckBox::indicator {{ width: 42px; height: 22px; }}
         QCheckBox::indicator:unchecked {{ image: none; background: {t["border"]}; border-radius: 11px; }}
         QCheckBox::indicator:checked {{ image: none; background: {t["success"]}; border-radius: 11px; }}
-        QLabel#connectionLabel {{ color: {t["accent"]}; font-weight: 700; }}
+        QLabel#connectionLabel {{ color: {t["accent"]}; font-weight: 800; }}
         QLabel#connectionLabel[connected="true"] {{ color: {t["success"]}; }}
         QLabel#connectionLabel[connected="false"] {{ color: {t["danger"]}; }}
-        QPushButton#communityLinkButton {{ background: {t["background"]}; border-color: {t["border"]}; color: {t["text"]}; padding: 4px 9px; min-height: 20px; font-size: 12px; }}
+        QLabel#diagnosticsLabel, QLabel#footerHint {{ color: {t["muted"]}; font-size: 12px; }}
+        QPushButton#communityLinkButton {{ background: {t["background"]}; border-color: {t["border"]}; color: {t["text"]}; padding: 4px 10px; min-height: 20px; font-size: 12px; }}
         QScrollArea {{ border: none; background: transparent; }}
+        QScrollBar:vertical {{ background: {t["panel"]}; width: 12px; margin: 0; }}
+        QScrollBar::handle:vertical {{ background: {t["muted"]}; border-radius: 6px; min-height: 32px; }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
     """
 
 

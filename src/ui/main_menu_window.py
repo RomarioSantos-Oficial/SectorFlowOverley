@@ -101,14 +101,14 @@ class MainMenuWindow(QMainWindow):
 
         self.setWindowTitle("SectorFlow Overley")
         self.setMinimumSize(640, 520)
-        self.resize(1100, 760)
+        self.resize(1120, 780)
         self._grid_columns = 2
 
         central = QWidget()
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
-        root.setContentsMargins(18, 18, 18, 18)
-        root.setSpacing(12)
+        root.setContentsMargins(16, 14, 16, 14)
+        root.setSpacing(10)
         root.addWidget(self._build_header())
         root.addWidget(self._build_toolbar())
         self.content_tabs = QTabWidget()
@@ -161,6 +161,8 @@ class MainMenuWindow(QMainWindow):
         box = QFrame()
         box.setObjectName("headerBox")
         layout = QHBoxLayout(box)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(14)
         logo_path = Path(__file__).resolve().parents[2] / "images" / "logo" / "Logo.png"
         if logo_path.is_file():
             logo = QLabel()
@@ -168,12 +170,13 @@ class MainMenuWindow(QMainWindow):
             pixmap = QPixmap(str(logo_path))
             if not pixmap.isNull():
                 logo.setPixmap(pixmap.scaled(
-                    56, 56,
+                    48, 48,
                     Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.SmoothTransformation,
                 ))
                 layout.addWidget(logo)
         identity = QVBoxLayout()
+        identity.setSpacing(2)
         title = QLabel("SectorFlow Overley")
         title.setObjectName("mainTitle")
         subtitle = QLabel("Ative, desative e personalize os overlays.")
@@ -191,6 +194,8 @@ class MainMenuWindow(QMainWindow):
         update_box.setObjectName("headerInfoBox")
         update_layout = QVBoxLayout(update_box)
         update_layout.setContentsMargins(12, 8, 12, 8)
+        update_layout.setSpacing(6)
+        update_box.setMinimumWidth(196)
         self.version_label = QLabel(f"{tr('Versão')} {header_config['version']}")
         self.version_label.setProperty("sectorflowVersion", header_config["version"])
         self.version_label.setObjectName("versionLabel")
@@ -207,6 +212,8 @@ class MainMenuWindow(QMainWindow):
         donation_box.setObjectName("headerInfoBox")
         donation_layout = QVBoxLayout(donation_box)
         donation_layout.setContentsMargins(12, 8, 12, 8)
+        donation_layout.setSpacing(6)
+        donation_box.setMinimumWidth(196)
         donation_title = QLabel(header_config["donation_label"])
         donation_title.setObjectName("donationLabel")
         donation_button = QPushButton("Doações")
@@ -351,62 +358,101 @@ class MainMenuWindow(QMainWindow):
         QApplication.clipboard().setText(pix_key)
         button.setText(tr("Chave PIX copiada!"))
 
+    @staticmethod
+    def _toolbar_group(title: str) -> tuple[QFrame, QHBoxLayout]:
+        """Grupo da barra superior: título pequeno + controles alinhados.
+
+        Agrupar por sentido (Perfil | Aparência | Execução |
+        Desempenho) em vez de uma fileira única de controles soltos:
+        cada grupo é uma unidade que o FlowLayout externo quebra para a
+        linha seguinte inteira em janela estreita/escala alta, sem
+        cortar nem desalinhar rótulos.
+        """
+        group = QFrame()
+        group.setObjectName("toolbarGroup")
+        outer = QVBoxLayout(group)
+        outer.setContentsMargins(12, 8, 12, 10)
+        outer.setSpacing(6)
+        heading = QLabel(title)
+        heading.setObjectName("toolbarGroupTitle")
+        outer.addWidget(heading)
+        controls = QHBoxLayout()
+        controls.setSpacing(8)
+        outer.addLayout(controls)
+        return group, controls
+
+    @staticmethod
+    def _labeled_field(label: str, field: QWidget) -> QWidget:
+        """Rótulo pequeno sobre o campo, alinhado aos demais campos."""
+        holder = QWidget()
+        holder.setObjectName("toolbarField")
+        layout = QVBoxLayout(holder)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+        # Sem rótulo (o título do grupo já diz, ex.: Perfil): mantém a
+        # altura da legenda para o campo alinhar com os vizinhos.
+        caption = QLabel(label if label else " ")
+        caption.setObjectName("toolbarFieldLabel")
+        layout.addWidget(caption)
+        layout.addWidget(field)
+        return holder
+
     def _build_toolbar(self) -> QWidget:
         box = QFrame()
         box.setObjectName("toolbarBox")
-        # FlowLayout: controles quebram para a linha seguinte em vez de
+        # FlowLayout: os GRUPOS quebram para a linha seguinte em vez de
         # estourar a largura (janela estreita / DPI alto no Windows).
-        layout = FlowLayout(box, spacing=8)
-        layout.addWidget(QLabel("Perfil:"))
+        layout = FlowLayout(box, spacing=10)
+        layout.setContentsMargins(10, 10, 10, 10)
+
+        # --- Perfil -------------------------------------------------
+        profile_group, profile_controls = self._toolbar_group("Perfil")
         self.profile_combo = QComboBox()
         # Nomes de perfil do usuário não são traduzidos item a item.
         self.profile_combo.setProperty("_sf_i18n_skip", True)
+        self.profile_combo.setMinimumWidth(168)
         self._reload_profiles()
         self.profile_combo.currentIndexChanged.connect(self._switch_profile)
-        layout.addWidget(self.profile_combo)
-        add_profile = QPushButton("Novo perfil")
-        add_profile.clicked.connect(self._create_profile)
-        layout.addWidget(add_profile)
+        profile_controls.addWidget(
+            self._labeled_field("", self.profile_combo), 1
+        )
+        self.add_profile_button = QPushButton("Novo perfil")
+        self.add_profile_button.clicked.connect(self._create_profile)
         self.rename_profile_button = QPushButton("Renomear")
         self.rename_profile_button.clicked.connect(self._rename_profile)
-        layout.addWidget(self.rename_profile_button)
         self.delete_profile_button = QPushButton("Excluir")
         self.delete_profile_button.clicked.connect(self._delete_profile)
-        layout.addWidget(self.delete_profile_button)
+        for button in (
+            self.add_profile_button,
+            self.rename_profile_button,
+            self.delete_profile_button,
+        ):
+            button.setObjectName("toolbarButton")
+            profile_controls.addWidget(
+                button, 0, Qt.AlignmentFlag.AlignBottom
+            )
         self._update_profile_buttons()
-        self.edit_mode_button = QPushButton("Modo edição: DESLIGADO")
-        self.edit_mode_button.setCheckable(True)
-        self.edit_mode_button.toggled.connect(self._set_edit_mode)
-        self._sync_edit_mode_button(
-            bool(getattr(self.edit_mode_manager, "enabled", False))
-            or bool(getattr(self.overlay_manager, "edit_mode", False))
+        layout.addWidget(profile_group)
+
+        # --- Aparência: tema, idioma e preset -----------------------
+        appearance_group, appearance_controls = self._toolbar_group(
+            "Aparência"
         )
-        layout.addWidget(self.edit_mode_button)
-        save = QPushButton("Salvar layout")
-        save.clicked.connect(self.overlay_manager.save_config)
-        layout.addWidget(save)
-        layout.addWidget(QLabel("Desempenho:"))
-        self.performance_combo = QComboBox()
-        self.performance_combo.addItem("Padrão", "standard")
-        self.performance_combo.addItem("Baixo consumo", "low")
-        profile = str(self.overlay_manager.config_data.get("performance_profile", "standard"))
-        self.performance_combo.setCurrentIndex(max(0, self.performance_combo.findData(profile)))
-        self.performance_combo.setToolTip("Reduz a frequência de leitura e atualização dos overlays.")
-        self.performance_combo.currentIndexChanged.connect(self._set_performance_profile)
-        layout.addWidget(self.performance_combo)
-        layout.addWidget(QLabel("FPS:"))
-        self.fps_combo = QComboBox()
-        for fps in (30, 60, 120):
-            self.fps_combo.addItem(str(fps), fps)
-        # Valor inválido salvo à mão não pode quebrar a abertura do menu.
-        current_fps = self.fps_combo.findData(
-            normalize_fps(self.overlay_manager.config_data.get("fps_budget", 60))
+        self.theme_combo = QComboBox()
+        for theme_id, theme_name in theme_items():
+            self.theme_combo.addItem(theme_name, theme_id)
+        current_theme = self.theme_combo.findData(self.overlay_manager.theme_id)
+        self.theme_combo.setCurrentIndex(max(0, current_theme))
+        self.theme_combo.setMinimumWidth(156)
+        self.theme_combo.setToolTip(
+            "Tema visual dos overlays e do menu. Ao escolher, as cores "
+            "genéricas são recoloridas na hora; cores semânticas "
+            "(pneus, freios, bandeiras) são preservadas."
         )
-        self.fps_combo.setCurrentIndex(max(0, current_fps))
-        self.fps_combo.setToolTip("Orçamento máximo de atualizações por segundo.")
-        self.fps_combo.currentIndexChanged.connect(self._set_fps_budget)
-        layout.addWidget(self.fps_combo)
-        layout.addWidget(QLabel("Idioma:"))
+        self.theme_combo.currentIndexChanged.connect(self._change_theme)
+        appearance_controls.addWidget(
+            self._labeled_field("Tema:", self.theme_combo), 1
+        )
         self.language_combo = QComboBox()
         # Nomes de idioma ficam sempre no próprio idioma.
         self.language_combo.setProperty("_sf_i18n_skip", True)
@@ -414,27 +460,17 @@ class MainMenuWindow(QMainWindow):
             self.language_combo.addItem(label, code)
         current = self.language_combo.findData(app_language())
         self.language_combo.setCurrentIndex(max(0, current))
+        self.language_combo.setMinimumWidth(164)
         self.language_combo.setToolTip("Idioma da interface")
         self.language_combo.currentIndexChanged.connect(self._change_language)
-        layout.addWidget(self.language_combo)
-        layout.addWidget(QLabel("Tema:"))
-        self.theme_combo = QComboBox()
-        for theme_id, theme_name in theme_items():
-            self.theme_combo.addItem(theme_name, theme_id)
-        current_theme = self.theme_combo.findData(self.overlay_manager.theme_id)
-        self.theme_combo.setCurrentIndex(max(0, current_theme))
-        self.theme_combo.setToolTip(
-            "Tema visual dos overlays e do menu. Ao escolher, as cores "
-            "genéricas são recoloridas na hora; cores semânticas "
-            "(pneus, freios, bandeiras) são preservadas."
+        appearance_controls.addWidget(
+            self._labeled_field("Idioma:", self.language_combo), 1
         )
-        self.theme_combo.currentIndexChanged.connect(self._change_theme)
-        layout.addWidget(self.theme_combo)
-        layout.addWidget(QLabel("Preset:"))
         self.preset_combo = QComboBox()
         self.preset_combo.addItem(tr("Escolher..."), "")
         for preset_id, preset_name in preset_items():
             self.preset_combo.addItem(tr(preset_name), preset_id)
+        self.preset_combo.setMinimumWidth(140)
         self.preset_combo.setToolTip(
             "Aplica um conjunto de widgets e o tema do preset na hora, "
             "preservando geometria, cores manuais e cores semânticas."
@@ -449,14 +485,69 @@ class MainMenuWindow(QMainWindow):
         # activated (não currentIndexChanged): permite reaplicar o preset
         # já selecionado, que é como ele abre quando já foi salvo.
         self.preset_combo.activated.connect(self._apply_preset)
-        layout.addWidget(self.preset_combo)
+        appearance_controls.addWidget(
+            self._labeled_field("Preset:", self.preset_combo), 1
+        )
+        layout.addWidget(appearance_group)
+
+        # --- Execução: modo edição, salvar layout, demonstração -----
+        run_group, run_controls = self._toolbar_group("Execução")
+        self.edit_mode_button = QPushButton("Modo edição: DESLIGADO")
+        self.edit_mode_button.setObjectName("toolbarButton")
+        self.edit_mode_button.setCheckable(True)
+        self.edit_mode_button.toggled.connect(self._set_edit_mode)
+        self._sync_edit_mode_button(
+            bool(getattr(self.edit_mode_manager, "enabled", False))
+            or bool(getattr(self.overlay_manager, "edit_mode", False))
+        )
+        run_controls.addWidget(self._labeled_field("", self.edit_mode_button))
+        self.save_layout_button = QPushButton("Salvar layout")
+        self.save_layout_button.setObjectName("toolbarButton")
+        self.save_layout_button.clicked.connect(
+            self.overlay_manager.save_config
+        )
+        run_controls.addWidget(self._labeled_field("", self.save_layout_button))
         self.demo_button = QPushButton(tr("Demonstração"))
+        self.demo_button.setObjectName("toolbarButton")
         self.demo_button.setCheckable(True)
         self.demo_button.setToolTip(
             "Telemetria falsa para montar o layout sem abrir o LMU."
         )
         self.demo_button.toggled.connect(self._toggle_demo)
-        layout.addWidget(self.demo_button)
+        run_controls.addWidget(self._labeled_field("", self.demo_button))
+        layout.addWidget(run_group)
+
+        # --- Desempenho: modo e FPS ---------------------------------
+        performance_group, performance_controls = self._toolbar_group(
+            "Desempenho"
+        )
+        self.performance_combo = QComboBox()
+        self.performance_combo.addItem("Padrão", "standard")
+        self.performance_combo.addItem("Baixo consumo", "low")
+        profile = str(self.overlay_manager.config_data.get("performance_profile", "standard"))
+        self.performance_combo.setCurrentIndex(max(0, self.performance_combo.findData(profile)))
+        self.performance_combo.setMinimumWidth(148)
+        self.performance_combo.setToolTip("Reduz a frequência de leitura e atualização dos overlays.")
+        self.performance_combo.currentIndexChanged.connect(self._set_performance_profile)
+        performance_controls.addWidget(
+            self._labeled_field("", self.performance_combo), 1
+        )
+        self.fps_combo = QComboBox()
+        for fps in (30, 60, 120):
+            self.fps_combo.addItem(str(fps), fps)
+        # Valor inválido salvo à mão não pode quebrar a abertura do menu.
+        current_fps = self.fps_combo.findData(
+            normalize_fps(self.overlay_manager.config_data.get("fps_budget", 60))
+        )
+        self.fps_combo.setCurrentIndex(max(0, current_fps))
+        self.fps_combo.setMinimumWidth(76)
+        self.fps_combo.setMaximumWidth(92)
+        self.fps_combo.setToolTip("Orçamento máximo de atualizações por segundo.")
+        self.fps_combo.currentIndexChanged.connect(self._set_fps_budget)
+        performance_controls.addWidget(
+            self._labeled_field("FPS:", self.fps_combo)
+        )
+        layout.addWidget(performance_group)
         return box
 
     def _set_fps_budget(self, index: int) -> None:
@@ -631,9 +722,9 @@ class MainMenuWindow(QMainWindow):
         self._grid_scroll = scroll
         content = QWidget()
         grid = QGridLayout(content)
-        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setContentsMargins(12, 10, 12, 12)
         grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(8)
+        grid.setVerticalSpacing(10)
 
         configs = self.overlay_manager.config_data.setdefault("widgets", {})
         category_order = ["Corrida", "Carro", "Estratégia", "Sistema"]
@@ -709,8 +800,9 @@ class MainMenuWindow(QMainWindow):
     def _build_footer(self) -> QWidget:
         box = QFrame()
         box.setObjectName("footerBox")
-        layout = FlowLayout(box, spacing=8)
-        # Status do LMU seguido dos links e do atalho.
+        layout = FlowLayout(box, spacing=10)
+        layout.setContentsMargins(14, 8, 14, 8)
+        # Status do LMU, diagnóstico e atalho à esquerda; links depois.
         self.discord_button = QPushButton("Discord")
         self.discord_button.setObjectName("communityLinkButton")
         self.discord_button.setToolTip(tr("Abrir servidor do Discord"))
@@ -727,13 +819,17 @@ class MainMenuWindow(QMainWindow):
         self.connection_label.setObjectName("connectionLabel")
         self.connection_label.setText(tr("LMU: Desconectado"))
         self.connection_label.setProperty("connected", False)
-        layout.addWidget(self.connection_label)
-        layout.addWidget(self.discord_button)
-        layout.addWidget(self.releases_button)
         self.diagnostics_label = QLabel("")
         self.diagnostics_label.setObjectName("diagnosticsLabel")
+        shortcut_label = QLabel("F12 alterna o modo de edição")
+        shortcut_label.setObjectName("footerHint")
+        # Ordem de leitura: estado da conexão, diagnóstico, atalho e,
+        # por último, os links da comunidade.
+        layout.addWidget(self.connection_label)
         layout.addWidget(self.diagnostics_label)
-        layout.addWidget(QLabel("F12 alterna o modo de edição"))
+        layout.addWidget(shortcut_label)
+        layout.addWidget(self.discord_button)
+        layout.addWidget(self.releases_button)
         from PySide6.QtCore import QTimer
 
         diag_timer = QTimer(self)

@@ -935,5 +935,8 @@
   "Rede do Windows: {profiles}.": "Windows network: {profiles}.",
   "Rede pública bloqueia o celular: mude para Privada nas configurações do Wi-Fi.": "A public network blocks the phone: switch it to Private in the Wi-Fi settings.",
   "Privada": "Private",
-  "Pública": "Public"
+  "Pública": "Public",
+  "Perfil": "Profile",
+  "Execução": "Run",
+  "Desempenho": "Performance"
 }

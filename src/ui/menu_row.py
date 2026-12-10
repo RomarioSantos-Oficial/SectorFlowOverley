@@ -31,8 +31,11 @@ class MenuRow(QFrame):
         self.setObjectName("menuRow")
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 8, 10, 8)
+        layout.setContentsMargins(16, 10, 12, 10)
         layout.setSpacing(12)
+        # Altura uniforme: todos os cartões da grade iguais, com
+        # toggle e Editar alinhados entre as duas colunas.
+        self.setMinimumHeight(58)
 
         self.title_label = QLabel(title)
         self.title_label.setObjectName("rowTitle")
@@ -48,6 +51,12 @@ class MenuRow(QFrame):
 
         self.status_label = QLabel()
         self.status_label.setObjectName("rowStatus")
+        # Largura fixa: "Ativo"/"Desativado" não empurra o toggle,
+        # então os toggles formam uma coluna alinhada na grade.
+        self.status_label.setMinimumWidth(88)
+        self.status_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
 
         self.toggle = QCheckBox()
         self.toggle.setSizePolicy(
@@ -62,6 +71,8 @@ class MenuRow(QFrame):
         # Sempre guarde o texto-base. O tradutor de runtime aplica o idioma
         # quando a linha aparece e consegue retornar ao português depois.
         self.edit_button = QPushButton("Editar")
+        self.edit_button.setMinimumWidth(88)
+        self.edit_button.setMinimumHeight(34)
         self.edit_button.setSizePolicy(
             QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
         )
