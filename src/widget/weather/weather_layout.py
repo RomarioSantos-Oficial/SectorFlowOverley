@@ -10,7 +10,47 @@ as medidas de espaçamento/respiro.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
+from typing import Any, Mapping
+
+# Cinza-azulado dos blocos do clima (screenshot da Joana): e a cor
+# principal/geral do painel unificado.
+DEFAULT_WEATHER_PANEL_COLOR = "#556270"
+
+_FALSE_WORDS = {"false", "0", "no", "nao", "não", "off", ""}
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
+
+
+def weather_background_enabled(config: Mapping[str, Any]) -> bool:
+    """Pano de fundo ligado? Aceita bool e texto salvo ("false" etc.).
+
+    Ligado por padrao. Desligado significa SEM fundo nenhum: nem o
+    painel unico, nem fundo nos blocos/rotulos/icones individuais.
+    """
+    raw = config.get("show_background", True)
+    if isinstance(raw, str):
+        return raw.strip().casefold() not in _FALSE_WORDS
+    if raw is None:
+        return True
+    return bool(raw)
+
+
+def weather_panel_color(
+    colors: Mapping[str, Any],
+    fallback: str = DEFAULT_WEATHER_PANEL_COLOR,
+) -> str:
+    """Cor principal do painel unico: a cor do fundo dos blocos.
+
+    ``colors.background`` e a cor que o editor chama de fundo dos
+    blocos e que a Joana quer como cor geral do conjunto; ``panel``
+    e legado. Sem cor valida, usa o cinza-azulado padrao.
+    """
+    for key in ("background", "panel"):
+        value = colors.get(key)
+        if isinstance(value, str) and _HEX_COLOR.match(value.strip()):
+            return value.strip()
+    return fallback
 
 
 @dataclass(frozen=True, slots=True)

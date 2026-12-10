@@ -40,8 +40,8 @@
   "sample_interval_seconds": 2.0,
   "history_samples": 180,
   "colors": {
-    "background": "#000000",
-    "panel": "#1A1A1A",
+    "background": "#556270",
+    "panel": "#556270",
     "track_temp": "#FFAA00",
     "air_temp": "#FFFFFF",
     "muted": "#E8E8E8",

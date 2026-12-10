@@ -142,18 +142,17 @@ class WeatherEditor(QDialog):
                 # Ligado por padrao: sem fundo, os numeros brancos e os
                 # icones amarelos somem sobre asfalto claro.
                 "show_background",
-                "Pano de fundo dos blocos (legibilidade):",
+                "Pano de fundo do clima:",
                 True,
             ),
         ):
             check = QCheckBox()
+            raw_value = self.config.get(key, default)
             check.setChecked(
-                bool(
-                    self.config.get(
-                        key,
-                        default,
-                    )
-                )
+                raw_value.strip().casefold()
+                not in {"false", "0", "no", "nao", "não", "off", ""}
+                if isinstance(raw_value, str)
+                else bool(raw_value)
             )
             check.toggled.connect(
                 lambda value, current=key:
@@ -595,8 +594,8 @@ class WeatherEditor(QDialog):
         )
 
         labels = {
-            "background": "Fundo dos blocos",
-            "panel": "Fundo das temperaturas",
+            "background": "Fundo principal do clima",
+            "panel": "Fundo das temperaturas (legado)",
             "track_temp": "Temperatura da pista",
             "air_temp": "Temperatura do ar",
             "muted": "Texto dos minutos",

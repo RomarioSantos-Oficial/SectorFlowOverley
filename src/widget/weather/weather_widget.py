@@ -32,6 +32,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QFrame,
+    QGraphicsDropShadowEffect,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -49,7 +50,11 @@ from src.widget.base.style import (
 )
 
 from .weather_icons import WeatherIconManager
-from .weather_layout import unified_weather_layout
+from .weather_layout import (
+    unified_weather_layout,
+    weather_background_enabled,
+    weather_panel_color,
+)
 from .weather_models import (
     WeatherForecast,
     WeatherSample,
@@ -168,6 +173,12 @@ class WeatherWidget(QWidget):
         self.root_panel = QFrame()
         self.root_panel.setObjectName(
             "WeatherRootPanel"
+        )
+        # Garante que o fundo do painel unico da stylesheet seja
+        # pintado de verdade (sem isso o QFrame pode nao pintar).
+        self.root_panel.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True,
         )
         self.root_layout = QVBoxLayout(
             self.root_panel
@@ -1136,16 +1147,12 @@ class WeatherWidget(QWidget):
         # sumindo sobre asfalto claro/arquibancada). Fundo desligado
         # explicitamente (show_background=False) e respeitado; ai os
         # rotulos ganham pilula escura e os icones tem halo.
-        raw_background = self.config.get("show_background", True)
-        show_background = (
-            raw_background.strip().casefold()
-            not in {"false", "0", "no", "nao", "não", "off", ""}
-            if isinstance(raw_background, str)
-            else bool(raw_background)
-        )
+        show_background = weather_background_enabled(self.config)
         panel_opacity = legible_panel_opacity(0.94)
+        # Cor principal/geral do painel unico = cor do fundo dos
+        # blocos (cinza-azulado), nao outra cor de painel.
         panel = rgba_css(
-            colors.get("panel", tokens.panel),
+            weather_panel_color(colors, tokens.panel),
             panel_opacity,
         )
         border_color = colors.get(
@@ -1168,21 +1175,11 @@ class WeatherWidget(QWidget):
             root_style = "background: transparent; border: none;"
             frame_style = "background: transparent; border: none;"
             card_style = "background: transparent; border: none;"
-            label_pill = (
-                "background-color: rgba(0, 0, 0, 0.62);"
-                f" border-radius: {card_radius}px;"
-                f" padding: 0px {max(2, round(4 * scale))}px;"
-            )
+            # Desligado = sem fundo nenhum, nem pilula atras do texto.
+            label_pill = "background: transparent; border: none;"
         # Icones PNG de images/tempo (sol amarelo etc.) tambem precisam
         # de separacao do cenario quando o pano de fundo esta desligado.
-        icon_pill = (
-            "background: transparent; border: none;"
-            if show_background
-            else (
-                "background-color: rgba(0, 0, 0, 0.62);"
-                f" border-radius: {card_radius}px;"
-            )
-        )
+        icon_pill = "background: transparent; border: none;"
 
         track = colors.get(
             "track_temp",
@@ -1208,6 +1205,15 @@ class WeatherWidget(QWidget):
             "wet_text",
             "#00AAFF",
         )
+        # Indicador tambem perde o fundo quando o pano esta desligado.
+        metric_style = (
+            f"background-color: {wet_background};"
+            f" border: {border}px solid {wet_text};"
+            f" border-radius: {card_radius}px;"
+            if show_background
+            else "background: transparent; border: none;"
+        )
+        self._apply_text_shadow(not show_background)
 
         # Temperaturas/minutos alinhados: algarismos tabulares nos rotulos
         # numericos (a stylesheet cuida de tamanho/peso/cor).
@@ -1264,9 +1270,7 @@ class WeatherWidget(QWidget):
             }}
 
             QFrame#WeatherMetric {{
-                background-color: {wet_background};
-                border: {border}px solid {wet_text};
-                border-radius: {card_radius}px;
+                {metric_style}
             }}
 
             QLabel#WeatherMetricValue {{
@@ -1305,6 +1309,30 @@ class WeatherWidget(QWidget):
             """
         )
 
+
+    def _apply_text_shadow(self, enabled: bool) -> None:
+        """Contorno/sombra nos textos e icones sem fundo atras.
+
+        Com o pano desligado nao ha fundo nenhum; a sombra mantem a
+        leitura sobre cenario claro sem virar um bloco de fundo.
+        """
+        labels = (
+            [self.track_icon, self.weather_icon, self.track_temp,
+             self.air_temp, self.rain_metric_icon,
+             self.rain_metric_value, self.wet_metric_icon,
+             self.wet_metric_value]
+            + [card[key] for card in self.forecast_cards
+               for key in ("time", "icon", "temp", "rain")]
+        )
+        for label in labels:
+            if enabled:
+                effect = QGraphicsDropShadowEffect(label)
+                effect.setBlurRadius(4)
+                effect.setOffset(1, 1)
+                effect.setColor(QColor(0, 0, 0, 220))
+                label.setGraphicsEffect(effect)
+            else:
+                label.setGraphicsEffect(None)
 
     def set_edit_mode(
         self,
