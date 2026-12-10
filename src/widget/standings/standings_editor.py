@@ -263,7 +263,7 @@ class StandingsEditor(QDialog):
         widths = self.config.setdefault("column_widths", {})
         for key, label, default_width in self.COLUMN_WIDTHS:
             if key not in {
-                "driver", "flag", "tyre", "badge", "brand"
+                "driver", "flag", "tyre", "badge", "brand", "pit"
             }:
                 continue
             control = QDoubleSpinBox()
@@ -376,6 +376,34 @@ class StandingsEditor(QDialog):
         pit_status_laps.valueChanged.connect(
             lambda value: self._set("pit_status_laps", value)
         )
+        pit_font_size = QSpinBox()
+        pit_font_size.setRange(8, 42)
+        pit_font_size.setValue(int(self._value("pit_font_size")))
+        pit_font_size.valueChanged.connect(
+            lambda value: self._set("pit_font_size", value)
+        )
+        show_pit_stop_lap = QCheckBox()
+        show_pit_stop_lap.setChecked(self._checked("show_pit_stop_lap", True))
+        show_pit_stop_lap.toggled.connect(
+            lambda value: self._set("show_pit_stop_lap", value)
+        )
+        pit_alternate_seconds = QDoubleSpinBox()
+        pit_alternate_seconds.setRange(0.5, 30.0)
+        pit_alternate_seconds.setSingleStep(0.5)
+        pit_alternate_seconds.setSuffix(" s")
+        pit_alternate_seconds.setValue(
+            float(self._value("pit_alternate_seconds"))
+        )
+        pit_alternate_seconds.valueChanged.connect(
+            lambda value: self._set("pit_alternate_seconds", value)
+        )
+        pit_stop_lap_laps = QSpinBox()
+        pit_stop_lap_laps.setRange(0, 10)
+        pit_stop_lap_laps.setSuffix(" voltas")
+        pit_stop_lap_laps.setValue(int(self._value("pit_stop_lap_laps")))
+        pit_stop_lap_laps.valueChanged.connect(
+            lambda value: self._set("pit_stop_lap_laps", value)
+        )
         auto_fit = QCheckBox()
         auto_fit.setChecked(self._checked("auto_fit_height"))
         auto_fit.toggled.connect(
@@ -445,6 +473,12 @@ class StandingsEditor(QDialog):
             position_animation_seconds,
         )
         form.addRow("Manter tempo do pit por:", pit_status_laps)
+        form.addRow("Fonte da célula do pit:", pit_font_size)
+        form.addRow("Mostrar volta da parada no pit:", show_pit_stop_lap)
+        form.addRow(
+            "Alternar tempo/volta do pit a cada:", pit_alternate_seconds
+        )
+        form.addRow("Manter volta da parada por:", pit_stop_lap_laps)
         if not self.IS_RELATIVE:
             # Relative não desenha o cabeçalho de categoria: o desconto
             # de pit das voltas do cabeçalho seria controle morto aqui.

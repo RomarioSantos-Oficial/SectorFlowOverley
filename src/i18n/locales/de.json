@@ -933,5 +933,9 @@
   "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Ohne Passwort: Bei aktivierter Freigabe kann jedes Gerät im selben Netzwerk die Links öffnen und die Overlays sehen. Bei einer Neuinstallation ist sie ausgeschaltet; schalten Sie sie nur ein, wenn Sie sie nutzen.",
   "Nova atualização disponível: v{version} ({source})": "Neue Aktualisierung verfügbar: v{version} ({source})",
   "Dispensar aviso desta atualização": "Hinweis zu dieser Aktualisierung ausblenden",
-  "Abrir página da atualização": "Seite der Aktualisierung öffnen"
+  "Abrir página da atualização": "Seite der Aktualisierung öffnen",
+  "Fonte da célula do pit:": "Schriftgröße der Boxenzelle:",
+  "Mostrar volta da parada no pit:": "Runde des Boxenstopps anzeigen:",
+  "Alternar tempo/volta do pit a cada:": "Boxenzeit/Runde wechseln alle:",
+  "Manter volta da parada por:": "Runde des Boxenstopps behalten für:"
 }

@@ -143,5 +143,9 @@
   "background_enabled": true,
   "driver_name_format": "full",
   "position_animation_enabled": true,
-  "position_animation_seconds": 3
+  "position_animation_seconds": 3,
+  "show_pit_stop_lap": true,
+  "pit_alternate_seconds": 3.0,
+  "pit_stop_lap_laps": 3,
+  "pit_font_size": 22
 }

@@ -124,13 +124,14 @@ class StandingsWidget(QWidget):
     )
     # Nome e imagens podem ceder espaco. As demais colunas carregam dados
     # numericos e conservam a largura medida para a fonte uniforme da linha.
-    FLEXIBLE_COLUMNS = {"driver", "flag", "tyre", "badge", "brand"}
+    FLEXIBLE_COLUMNS = {"driver", "flag", "tyre", "badge", "brand", "pit"}
     FLEXIBLE_MIN_WIDTHS = {
         "driver": 72.0,
         "flag": 24.0,
         "tyre": 24.0,
         "badge": 24.0,
         "brand": 24.0,
+        "pit": 48.0,
     }
 
     def __init__(
@@ -350,7 +351,7 @@ class StandingsWidget(QWidget):
 
     def _effective_column_width(self, key: str, configured_width: float) -> float:
         width = max(24.0, float(configured_width))
-        if key in {"driver", "flag", "tyre", "badge", "brand"}:
+        if key in {"driver", "flag", "tyre", "badge", "brand", "pit"}:
             return width
 
         samples: dict[str, tuple[str, float]] = {
@@ -1799,14 +1800,18 @@ class StandingsWidget(QWidget):
                 -5 * self._scale,
             )
             painter.setPen(Qt.PenStyle.NoPen)
+            text = str(getattr(row, "pit_cell_text", "") or "")
+            if not text:
+                text = (
+                    row.pit_status_label
+                    if row.pit_status_label in {"GAR", "DNF"}
+                    else f"{row.pit_time_s:.0f} s"
+                )
             if row.pit_status_label == "GAR":
-                text = "GAR"
                 background = QColor("#FF54B8")
             elif row.pit_status_label == "DNF":
-                text = "DNF"
                 background = QColor(colors.get("invalid_lap", "#FF3B45"))
             else:
-                text = f"{row.pit_time_s:.0f} s"
                 background = QColor(
                     "#FF54B8" if row.is_class_fastest and row.in_pits else "#D95B00"
                 )
@@ -1814,14 +1819,18 @@ class StandingsWidget(QWidget):
             painter.drawRoundedRect(
                 cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
             )
-            self._text(
-                painter,
-                cell,
-                text,
-                0.54,
-                True,
-                QColor("#FFFFFF"),
-            )
+            # Fonte própria da célula de pit (editor), sem depender do
+            # tamanho uniforme das linhas; encolhe só para não cortar.
+            font = self._section_font("pit_font_size", 24.0, cell)
+            while (
+                font.pixelSize() > 6
+                and QFontMetrics(font).horizontalAdvance(text)
+                > max(1.0, cell.width())
+            ):
+                font.setPixelSize(font.pixelSize() - 1)
+            painter.setFont(font)
+            painter.setPen(QColor("#FFFFFF"))
+            painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, text)
         elif key == "best":
             if row.personal_best_highlight:
                 color = QColor(colors.get("personal_best", "#008E16"))

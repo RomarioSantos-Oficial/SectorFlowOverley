@@ -28,7 +28,10 @@ class StandingsLogicUnitTests(unittest.TestCase):
             session=10,
             drivers=[driver],
         )
-        logic = StandingsLogic({"show_pit_status": True, "pit_status_laps": 2})
+        logic = StandingsLogic(
+            {"show_pit_status": True, "pit_status_laps": 2,
+             "show_pit_stop_lap": False}
+        )
 
         row = logic.build(session, {}, "MEM").categories[0].rows[0]
         self.assertTrue(row.pit_status_visible)

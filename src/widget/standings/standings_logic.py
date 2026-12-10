@@ -24,6 +24,7 @@ from typing import Any
 from ..base.classes import CLASS_DEFINITIONS, canonical_class, driver_class_text
 from ..base.yellow import standings_under_yellow
 from ..base.config_defaults import config_bool
+from ..base.pit_cell import pit_cell_text
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
     estimate_laps,
@@ -174,6 +175,8 @@ class StandingsLogic:
         self._pit_elapsed: dict[int, float] = {}
         self._pit_was_inside: dict[int, bool] = {}
         self._pit_exit_lap: dict[int, int] = {}
+        self._pit_stop_lap: dict[int, int] = {}
+        self._pit_anchor: dict[int, float] = {}
         self._previous_best_laps: dict[int, float] = {}
         self._personal_best_until: dict[int, float] = {}
         self._observed_laps_once = False
@@ -212,6 +215,8 @@ class StandingsLogic:
         self._pit_elapsed.clear()
         self._pit_was_inside.clear()
         self._pit_exit_lap.clear()
+        self._pit_stop_lap.clear()
+        self._pit_anchor.clear()
         self._previous_best_laps.clear()
         self._personal_best_until.clear()
         self._observed_laps_once = False
@@ -1144,8 +1149,18 @@ class StandingsLogic:
             self._pit_started.pop(slot_id, None)
             self._pit_elapsed.pop(slot_id, None)
             self._pit_exit_lap.pop(slot_id, None)
+            self._pit_stop_lap.pop(slot_id, None)
+            self._pit_anchor.pop(slot_id, None)
         elif active_pit:
+            if not was_in_pits:
+                # Parada nova: a volta da parada e o tempo atualizam
+                # juntos, sempre que parar no pit.
+                self._pit_stop_lap[slot_id] = completed_laps + 1
+                self._pit_anchor[slot_id] = now
+                self._pit_started[slot_id] = now
             self._pit_started.setdefault(slot_id, now)
+            self._pit_anchor.setdefault(slot_id, self._pit_started[slot_id])
+            self._pit_stop_lap.setdefault(slot_id, completed_laps + 1)
             self._pit_elapsed[slot_id] = now - self._pit_started[slot_id]
             self._pit_exit_lap.pop(slot_id, None)
         else:
@@ -1153,11 +1168,6 @@ class StandingsLogic:
                 self._pit_exit_lap[slot_id] = completed_laps
             self._pit_started.pop(slot_id, None)
         self._pit_was_inside[slot_id] = active_pit
-        pit_status_laps = max(
-            0,
-            int(self.config.get("pit_status_laps", 2) or 0),
-        )
-        pit_exit_lap = self._pit_exit_lap.get(slot_id)
         session_number = int(getattr(session, "session", 0) or 0)
         pit_status_label = (
             "DNF"
@@ -1166,17 +1176,26 @@ class StandingsLogic:
             if in_garage
             else ""
         )
+        pit_stop_lap = self._pit_stop_lap.get(slot_id)
+        pit_text = pit_cell_text(
+            now=now,
+            anchor=self._pit_anchor.get(slot_id),
+            active_pit=active_pit,
+            label=pit_status_label,
+            pit_time_s=self._pit_elapsed.get(slot_id, 0.0),
+            stop_lap=pit_stop_lap,
+            exit_lap=self._pit_exit_lap.get(slot_id),
+            completed_laps=completed_laps,
+            show_stop_lap=config_bool(
+                self.config.get("show_pit_stop_lap", True), True
+            ),
+            alternate_seconds=self.config.get("pit_alternate_seconds", 3.0),
+            pit_time_laps=self.config.get("pit_status_laps", 2),
+            stop_lap_laps=self.config.get("pit_stop_lap_laps", 3),
+        )
         pit_status_visible = config_bool(
             self.config.get("show_pit_status", True), True
-        ) and (
-            bool(pit_status_label)
-            or active_pit
-            or (
-                not in_garage
-                and pit_exit_lap is not None
-                and completed_laps < pit_exit_lap + pit_status_laps
-            )
-        )
+        ) and bool(pit_text)
         car_number = (
             extra.car_number
             or str(getattr(driver, "car_number", "") or "")
@@ -1331,6 +1350,8 @@ class StandingsLogic:
             pit_time_s=self._pit_elapsed.get(slot_id, 0.0),
             pit_status_visible=pit_status_visible,
             pit_status_label=pit_status_label,
+            pit_stop_lap=int(pit_stop_lap or 0),
+            pit_cell_text=pit_text,
         )
 
     @staticmethod

@@ -933,5 +933,9 @@
   "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "비밀번호 없음: 공유가 켜져 있으면 같은 네트워크의 모든 기기가 링크를 열어 오버레이를 볼 수 있습니다. 새 설치에서는 꺼진 상태로 시작하므로 사용할 때만 켜세요.",
   "Nova atualização disponível: v{version} ({source})": "새 업데이트 사용 가능: v{version} ({source})",
   "Dispensar aviso desta atualização": "이 업데이트 알림 닫기",
-  "Abrir página da atualização": "업데이트 페이지 열기"
+  "Abrir página da atualização": "업데이트 페이지 열기",
+  "Fonte da célula do pit:": "피트 셀 글꼴 크기:",
+  "Mostrar volta da parada no pit:": "피트 스톱 랩 표시:",
+  "Alternar tempo/volta do pit a cada:": "피트 시간/랩 전환 간격:",
+  "Manter volta da parada por:": "피트 스톱 랩 유지 기간:"
 }

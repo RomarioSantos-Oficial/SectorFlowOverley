@@ -933,5 +933,9 @@
   "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Senza password: con la condivisione attiva, qualsiasi dispositivo sulla stessa rete può aprire i link e vedere gli overlay. In una nuova installazione è disattivata; attivala solo quando devi usarla.",
   "Nova atualização disponível: v{version} ({source})": "Nuovo aggiornamento disponibile: v{version} ({source})",
   "Dispensar aviso desta atualização": "Nascondi l'avviso di questo aggiornamento",
-  "Abrir página da atualização": "Apri la pagina dell'aggiornamento"
+  "Abrir página da atualização": "Apri la pagina dell'aggiornamento",
+  "Fonte da célula do pit:": "Dimensione carattere cella box:",
+  "Mostrar volta da parada no pit:": "Mostra giro della sosta ai box:",
+  "Alternar tempo/volta do pit a cada:": "Alterna tempo/giro box ogni:",
+  "Manter volta da parada por:": "Mantieni giro della sosta per:"
 }

@@ -105,6 +105,8 @@ class StandingRow:
     pit_time_s: float = 0.0
     pit_status_visible: bool = False
     pit_status_label: str = ""
+    pit_stop_lap: int = 0
+    pit_cell_text: str = ""
 
 
 @dataclass(slots=True)

@@ -935,5 +935,9 @@
   "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Sans mot de passe : lorsque le partage est activé, tout appareil du même réseau peut ouvrir les liens et voir les overlays. Sur une nouvelle installation, il est désactivé par défaut ; ne l'activez que lorsque vous allez l'utiliser.",
   "Nova atualização disponível: v{version} ({source})": "Nouvelle mise à jour disponible : v{version} ({source})",
   "Dispensar aviso desta atualização": "Masquer l'avis de cette mise à jour",
-  "Abrir página da atualização": "Ouvrir la page de la mise à jour"
+  "Abrir página da atualização": "Ouvrir la page de la mise à jour",
+  "Fonte da célula do pit:": "Taille de police de la cellule des stands :",
+  "Mostrar volta da parada no pit:": "Afficher le tour de l'arrêt aux stands :",
+  "Alternar tempo/volta do pit a cada:": "Alterner temps/tour des stands toutes les :",
+  "Manter volta da parada por:": "Garder le tour de l'arrêt pendant :"
 }

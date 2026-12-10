@@ -933,5 +933,9 @@
   "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "Bez hasła: przy włączonym udostępnianiu każde urządzenie w tej samej sieci może otworzyć linki i zobaczyć nakładki. W nowej instalacji jest wyłączone; włączaj je tylko, gdy będziesz go używać.",
   "Nova atualização disponível: v{version} ({source})": "Dostępna nowa aktualizacja: v{version} ({source})",
   "Dispensar aviso desta atualização": "Odrzuć powiadomienie o tej aktualizacji",
-  "Abrir página da atualização": "Otwórz stronę aktualizacji"
+  "Abrir página da atualização": "Otwórz stronę aktualizacji",
+  "Fonte da célula do pit:": "Rozmiar czcionki komórki pit stopu:",
+  "Mostrar volta da parada no pit:": "Pokaż okrążenie zjazdu do boksu:",
+  "Alternar tempo/volta do pit a cada:": "Przełączaj czas/okrążenie pit stopu co:",
+  "Manter volta da parada por:": "Zachowaj okrążenie zjazdu przez:"
 }

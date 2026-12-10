@@ -942,5 +942,9 @@
   "Sem senha: com o compartilhamento ligado, qualquer aparelho na mesma rede pode abrir os links e ver os overlays. Numa instalação nova ele nasce desligado; ligue só quando for usar.": "No password: with sharing on, any device on the same network can open the links and see the overlays. On a new install it starts turned off; only turn it on when you are going to use it.",
   "Nova atualização disponível: v{version} ({source})": "New update available: v{version} ({source})",
   "Dispensar aviso desta atualização": "Dismiss this update notice",
-  "Abrir página da atualização": "Open the update page"
+  "Abrir página da atualização": "Open the update page",
+  "Fonte da célula do pit:": "Pit cell font size:",
+  "Mostrar volta da parada no pit:": "Show pit stop lap:",
+  "Alternar tempo/volta do pit a cada:": "Alternate pit time/lap every:",
+  "Manter volta da parada por:": "Keep pit stop lap for:"
 }
