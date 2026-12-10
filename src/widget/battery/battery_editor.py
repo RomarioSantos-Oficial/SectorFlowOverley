@@ -20,7 +20,6 @@ from PySide6.QtGui import (
     QFontDatabase,
 )
 from PySide6.QtWidgets import (
-    QCheckBox,
     QColorDialog,
     QComboBox,
     QDialog,
@@ -35,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.ui.animated_toggle import AnimatedToggle as QCheckBox
 from src.widget.base.editor_layout import build_editor_tabs
 from src.widget.base.style import apply_editor_style, style_color_button
 from src.widget.base.config_defaults import BATTERY_COLOR_DEFAULTS, config_bool

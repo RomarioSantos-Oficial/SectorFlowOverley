@@ -7,7 +7,6 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QColor, QFontDatabase
 from PySide6.QtWidgets import (
     QColorDialog,
-    QCheckBox,
     QComboBox,
     QDialog,
     QDoubleSpinBox,
@@ -25,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.ui.animated_toggle import AnimatedToggle as QCheckBox
 from src.i18n import tr
 from src.widget.base.style import apply_editor_style, style_color_button
 from src.widget.base.config_defaults import DRIVER_PANEL_COLOR_DEFAULTS, config_bool

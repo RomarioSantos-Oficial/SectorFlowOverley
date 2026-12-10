@@ -18,11 +18,12 @@ from typing import Any
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QColor, QFontDatabase
 from PySide6.QtWidgets import (
-    QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFormLayout,
+    QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFormLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
     QSpinBox, QVBoxLayout, QWidget,
 )
 
+from src.ui.animated_toggle import AnimatedToggle as QCheckBox
 from src.widget.base.config_defaults import (
     LOCAL_POLL_MAX_SECONDS,
     LOCAL_POLL_MIN_SECONDS,

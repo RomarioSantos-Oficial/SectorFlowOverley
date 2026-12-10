@@ -10,7 +10,6 @@ from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QDialog,
     QFormLayout,
     QGroupBox,
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
+from src.ui.animated_toggle import AnimatedToggle as QCheckBox
 from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import tr
 from src.widget.base.editor_layout import add_editor_tab

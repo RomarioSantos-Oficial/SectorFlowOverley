@@ -926,5 +926,8 @@
   "Rede do Windows: {profiles}.": "Windows 네트워크: {profiles}.",
   "Rede pública bloqueia o celular: mude para Privada nas configurações do Wi-Fi.": "공용 네트워크는 휴대폰을 차단합니다: Wi-Fi 설정에서 개인으로 바꾸세요.",
   "Privada": "개인",
-  "Pública": "공용"
+  "Pública": "공용",
+  "Perfil": "프로필",
+  "Execução": "실행",
+  "Desempenho": "성능"
 }
