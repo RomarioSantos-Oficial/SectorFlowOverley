@@ -356,24 +356,63 @@ class LapTotalStabilizer:
         self._accepted: dict[str, RaceLapProjection] = {}
         self._candidate: dict[str, tuple[float, float]] = {}
         self._last_now: dict[str, float] = {}
+        # Cruzamento da referência (líder da categoria, ou o jogador
+        # quando ele está 1+ volta atrás do líder): identidade e
+        # voltas concluídas dela no último recálculo aceito. Entre
+        # cruzamentos o total/decimal exibido fica congelado, sem
+        # variar durante a volta (regra da Joana).
+        self._reference: dict[str, tuple[str, int]] = {}
 
     def reset(self) -> None:
         self._accepted.clear()
         self._candidate.clear()
         self._last_now.clear()
+        self._reference.clear()
 
     def update(
         self,
         key: str,
         projection: RaceLapProjection,
         now_s: float,
+        *,
+        reference_laps: int | None = None,
+        reference_id: str = "",
     ) -> RaceLapProjection:
+        # Regra da Joana: o cálculo só muda quando o líder da
+        # categoria passa na linha de chegada — ou o jogador, quando
+        # o cálculo é baseado nele por estar 1+ volta atrás do líder
+        # da categoria. Quem chama passa as voltas concluídas e a
+        # identidade dessa referência; entre cruzamentos devolvemos
+        # a projeção aceita no cruzamento anterior, estável. A
+        # primeira amostra, troca de referência (novo líder), sessão
+        # reiniciada (voltas da referência caindo) e estados finais
+        # (bandeirada/fixed/finished, margem infinita) recalculam na
+        # hora, sem segurar total velho no fim da corrida.
+        if reference_laps is not None:
+            accepted_before = self._accepted.get(key)
+            baseline = self._reference.get(key)
+            if (
+                accepted_before is not None
+                and baseline is not None
+                and baseline[0] == reference_id
+                and baseline[1] <= reference_laps
+                and reference_laps == baseline[1]
+                and math.isfinite(projection.finish_margin_s)
+            ):
+                return accepted_before
+            self._reference[key] = (reference_id, int(reference_laps))
         now = float(now_s or 0.0)
         last_now = self._last_now.get(key, 0.0)
         if now > 0.0 and last_now > 0.0 and now + 2.0 < last_now:
             # Sessão reiniciou: evidência anterior não vale.
             self._accepted.pop(key, None)
             self._candidate.pop(key, None)
+            self._reference.pop(key, None)
+            if reference_laps is not None:
+                self._reference[key] = (
+                    reference_id,
+                    int(reference_laps),
+                )
         if now > 0.0:
             self._last_now[key] = now
         accepted = self._accepted.get(key)

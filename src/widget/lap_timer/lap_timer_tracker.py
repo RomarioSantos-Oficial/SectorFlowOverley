@@ -5,7 +5,11 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from src.widget.lap_projection import RaceLapProjection, project_race_laps
+from src.widget.lap_projection import (
+    LapTotalStabilizer,
+    RaceLapProjection,
+    project_race_laps,
+)
 
 
 @dataclass(slots=True)
@@ -120,6 +124,7 @@ class LapTimerTracker:
         self._last_completed_laps: int | None = None
         self._last_lap_start = 0.0
         self._last_event_time = 0.0
+        self._lap_total_stabilizer = LapTotalStabilizer()
 
     @staticmethod
     def _player_driver(session: Any) -> Any | None:
@@ -151,6 +156,7 @@ class LapTimerTracker:
             self._sample_lap_time = 0.0
             self._last_completed_laps = None
             self._last_lap_start = 0.0
+            self._lap_total_stabilizer.reset()
         self._session_key = key
         if event_time > 0.0:
             self._last_event_time = event_time
@@ -289,8 +295,48 @@ class LapTimerTracker:
             value += max(0.0, (time.monotonic() if now is None else now) - self._sample_clock)
         return max(0.0, value)
 
-    @staticmethod
     def _lap_estimate(
-        session: Any, driver: Any | None, class_rows: list[Any], completed: int, fraction: float
+        self,
+        session: Any,
+        driver: Any | None,
+        class_rows: list[Any],
+        completed: int,
+        fraction: float,
     ) -> tuple[float | None, float | None]:
-        return estimate_laps(session, driver, class_rows, completed, fraction)
+        projection = estimate_laps_detailed(
+            session, driver, class_rows, completed, fraction
+        )
+        if projection is None or driver is None:
+            return None, None
+        # Mesma regra do cabeçalho: o total só muda no cruzamento do
+        # líder da categoria — ou do jogador, quando ele está 1+
+        # volta atrás do líder e o cálculo é baseado nele.
+        if projection.confirmed_laps_down >= 1:
+            reference = driver
+            reference_laps = completed
+        else:
+            reference = min(
+                class_rows,
+                key=lambda row: int(
+                    getattr(row, "position_in_class", 0) or 9999
+                ),
+                default=driver,
+            )
+            reference_laps = int(getattr(reference, "laps", 0) or 0)
+        now_s = float(
+            getattr(session, "current_event_time_s", 0.0)
+            or getattr(session, "current_time_s", 0.0)
+            or 0.0
+        )
+        projection = self._lap_total_stabilizer.update(
+            "lap_timer",
+            projection,
+            now_s,
+            reference_laps=reference_laps,
+            reference_id=str(
+                getattr(reference, "slot_id", 0)
+                or getattr(reference, "driver_name", "")
+                or getattr(reference, "name", "")
+            ),
+        )
+        return projection.display_final_laps, projection.remaining_laps

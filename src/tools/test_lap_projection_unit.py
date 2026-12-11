@@ -371,6 +371,62 @@ class RaceLapProjectionTests(unittest.TestCase):
         self.assertEqual(accepted.finish_laps, 18.0)
         self.assertEqual(accepted.display_final_laps, 18.9)
 
+    def test_total_only_changes_at_reference_crossing(self) -> None:
+        # Regra da Joana: o cálculo só muda quando o líder da
+        # categoria passa na linha; entre cruzamentos o
+        # total/decimal fica estável, sem variar durante a volta.
+        def projection(display: float) -> RaceLapProjection:
+            return RaceLapProjection(
+                final_laps=display,
+                remaining_laps=display - 16.0,
+                class_final_laps=display,
+                global_finish_horizon_s=70.0,
+                finish_laps=19.0,
+                finish_remaining_laps=3.0,
+                display_final_laps=display,
+                display_class_final_laps=display,
+                finish_margin_s=5.0,
+                signed_finish_margin_s=5.0,
+            )
+
+        stabilizer = LapTotalStabilizer()
+        first = stabilizer.update(
+            "LMGT3:class_leader", projection(18.9), 1000.0,
+            reference_laps=16, reference_id="7",
+        )
+        self.assertEqual(first.display_final_laps, 18.9)
+        # Durante a volta, mesmo com a projeção nova variando, o
+        # exibido não muda.
+        for now, display in ((1010.0, 19.4), (1030.0, 18.2), (1050.0, 19.0)):
+            held = stabilizer.update(
+                "LMGT3:class_leader", projection(display), now,
+                reference_laps=16, reference_id="7",
+            )
+            self.assertEqual(held.display_final_laps, 18.9)
+        # Líder cruzou a linha: recalcula e aceita o novo total.
+        crossed = stabilizer.update(
+            "LMGT3:class_leader", projection(19.0), 1060.0,
+            reference_laps=17, reference_id="7",
+        )
+        self.assertEqual(crossed.display_final_laps, 19.0)
+        # Jogador 1+ volta atrás: a referência é o jogador e o
+        # total só muda no cruzamento dele.
+        player_first = stabilizer.update(
+            "LMGT3:player", projection(17.2), 1000.0,
+            reference_laps=15, reference_id="32",
+        )
+        self.assertEqual(player_first.display_final_laps, 17.2)
+        held = stabilizer.update(
+            "LMGT3:player", projection(17.8), 1030.0,
+            reference_laps=15, reference_id="32",
+        )
+        self.assertEqual(held.display_final_laps, 17.2)
+        crossed = stabilizer.update(
+            "LMGT3:player", projection(17.8), 1060.0,
+            reference_laps=16, reference_id="32",
+        )
+        self.assertEqual(crossed.display_final_laps, 17.8)
+
     def test_tight_boundary_display_slides_18_9_to_19_0(self) -> None:
         # Pedido da Joana: em vez de variar entre 19 e 18, apertado
         # pode ser de 18.9 a 19.0. Líder geral na volta 17, 70 s

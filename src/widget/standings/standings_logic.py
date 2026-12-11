@@ -1990,8 +1990,18 @@ class StandingsLogic:
                 or getattr(session, "current_time_s", 0.0)
                 or 0.0
             )
+            # Só recalcula no cruzamento da referência: líder da
+            # categoria, ou o jogador quando 1+ volta atrás dele
+            # (reference já é esse carro). Entre cruzamentos o
+            # total/decimal fica estável, sem variar durante a volta.
             projection = self._lap_total_stabilizer.update(
-                stabilize_key, projection, now_s
+                stabilize_key,
+                projection,
+                now_s,
+                reference_laps=int(reference.laps),
+                reference_id=str(
+                    reference.slot_id or reference.driver_name
+                ),
             )
         estimate = projection.display_final_laps
         remaining_laps = projection.remaining_laps
