@@ -42,6 +42,8 @@ from src.widget.url.network_share import (
     windows_network_profiles,
     qr_matrix,
     sharing_enabled,
+    sorted_widget_ids,
+    widget_url,
 )
 from src.widget.url.url_server_widget import _safe_int
 
@@ -279,14 +281,19 @@ class UrlEditor(QDialog):
         group = QGroupBox("Publicação individual")
         widgets_form = QFormLayout(group)
         chosen = set(self.config.get("published_widgets", []))
-        for key in AVAILABLE:
+        # Ordem alfabetica pelo nome exibido no idioma atual, igual
+        # a lista do painel web.
+        ordered = sorted_widget_ids(
+            AVAILABLE, {key: tr(WIDGET_LABELS.get(key, key)) for key in AVAILABLE}
+        )
+        for key in ordered:
             box = QCheckBox("Compartilhar")
             box.setChecked(key in chosen)
             box.toggled.connect(lambda value, current=key: self._toggle(current, value))
             widgets_form.addRow(WIDGET_LABELS.get(key, key.replace("_", " ").title()) + ":", box)
             url_line = QLineEdit()
             url_line.setReadOnly(True)
-            copy_button = QPushButton("Copiar")
+            copy_button = QPushButton(tr("Copiar link"))
             copy_button.clicked.connect(
                 lambda _checked=False, current=key: self._copy_url(current)
             )
@@ -510,11 +517,15 @@ class UrlEditor(QDialog):
             self.dashboard_line.setToolTip("Links alternativos: " + ", ".join(bases[1:]))
         self._refresh_qr(url)
         selected = set(self.config.get("published_widgets", []))
+        host = primary.split("//", 1)[1].rsplit(":", 1)[0]
         for key, (line, button) in self.url_rows.items():
-            line.setText(f"{primary}/widget/{key}")
+            # Link direto de cada widget, com IP atual e porta
+            # configurada, sempre copiavel para colar no
+            # navegador/OBS sem navegar pelo painel.
+            line.setText(widget_url(self.config, key, [host]))
             active = key in selected
-            line.setEnabled(active)
-            button.setEnabled(active)
+            line.setEnabled(True)
+            button.setEnabled(True)
             line.setToolTip(
                 tr("URL ativa para OBS") if active
                 else tr("Ative Publicar para liberar esta URL")
@@ -529,8 +540,6 @@ class UrlEditor(QDialog):
 
     def _copy_url(self, key: str) -> None:
         line, _button = self.url_rows[key]
-        if not line.isEnabled():
-            return
         clipboard = QApplication.clipboard()
         if clipboard is not None:
             clipboard.setText(line.text())

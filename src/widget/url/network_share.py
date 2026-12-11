@@ -119,6 +119,43 @@ def dashboard_url(config: dict[str, Any], hosts: list[str] | None = None) -> str
     return f"http://{candidates[0]}:{port}/"
 
 
+def widget_url(
+    config: dict[str, Any], widget_id: str, hosts: list[str] | None = None
+) -> str:
+    """Link direto de um widget, para colar no navegador/OBS.
+
+    Mesmo IP atual e porta configurada do painel: se o roteador
+    trocar o IP do PC ou a porta mudar no editor, o link acompanha.
+    """
+    port = _safe_port(config.get("port", DEFAULT_PORT))
+    candidates = hosts if hosts else detect_network_hosts()
+    return f"http://{candidates[0]}:{port}/widget/{widget_id}"
+
+
+def _alphabetical_key(name: str) -> str:
+    # Ordem alfabetica pelo nome exibido, sem acento nem caixa
+    # atrapalhando (ex.: "Água" junto dos A, "delta" junto dos D).
+    import unicodedata
+
+    decomposed = unicodedata.normalize("NFKD", str(name or ""))
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return plain.casefold()
+
+
+def sorted_widget_ids(
+    widget_ids: Iterable[str], labels: dict[str, str] | None = None
+) -> list[str]:
+    """Widgets em ordem alfabetica pelo nome exibido no idioma atual."""
+    names = labels or {}
+    return sorted(
+        widget_ids,
+        key=lambda key: (
+            _alphabetical_key(names.get(key, key.replace("_", " ").title())),
+            key,
+        ),
+    )
+
+
 def _safe_port(value: Any) -> int:
     try:
         port = int(float(value))

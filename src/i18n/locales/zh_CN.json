@@ -951,5 +951,6 @@
   "Centralizada (60% da tela)": "居中（占屏幕 60%）",
   "Tela cheia": "全屏",
   "Exibição da imagem:": "图片显示：",
-  "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "每当你在会话中且位于车库时，共享画面（OBS/手机）只显示一张图片，隐藏直播中的调校设置。离开车库或接管赛车控制后，组件会自动恢复。你自己的画面不会改变。游戏只报告赛车在车库中，不报告你所在的标签页：保护在你在车库期间生效。"
+  "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "每当你在会话中且位于车库时，共享画面（OBS/手机）只显示一张图片，隐藏直播中的调校设置。离开车库或接管赛车控制后，组件会自动恢复。你自己的画面不会改变。游戏只报告赛车在车库中，不报告你所在的标签页：保护在你在车库期间生效。",
+  "Copiar link": "复制链接"
 }

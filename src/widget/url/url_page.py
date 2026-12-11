@@ -28,15 +28,20 @@ def index_html(
     widget_ids: Iterable[str],
     config: Mapping[str, Any] | None = None,
     texts: Mapping[str, str] | None = None,
+    labels: Mapping[str, str] | None = None,
 ) -> str:
     # Textos já traduzidos pelo chamador (esta página é pura, sem Qt);
     # sem eles, vale o português-fonte.
     texts = texts or {}
     tokens = resolve_tokens(config)
+    names = labels or {}
+    # Mesma ordem alfabetica do editor, pelo nome exibido.
+    from src.widget.url.network_share import sorted_widget_ids
+
     rows = "".join(
         f'<li><a href="/widget/{html.escape(key, quote=True)}">'
-        f'{html.escape(key.replace("_", " ").title())}</a></li>'
-        for key in sorted(widget_ids)
+        f'{html.escape(names.get(key, key.replace("_", " ").title()))}</a></li>'
+        for key in sorted_widget_ids(widget_ids, dict(names))
     )
     if not rows:
         empty = html.escape(

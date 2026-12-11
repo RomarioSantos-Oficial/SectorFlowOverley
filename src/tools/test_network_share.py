@@ -19,6 +19,8 @@ from src.widget.url.network_share import (
     qr_matrix,
     rank_hosts,
     sharing_enabled,
+    sorted_widget_ids,
+    widget_url,
     windows_network_profiles,
 )
 
@@ -153,3 +155,42 @@ class NetworkProfileTests(unittest.TestCase):
              {"name": "Cafe", "category": "Public"}],
         )
         self.assertEqual(parse_network_profiles(""), [])
+
+
+class WidgetLinkAndOrderTests(unittest.TestCase):
+    def test_direct_link_uses_current_host_and_configured_port(self) -> None:
+        self.assertEqual(
+            widget_url({"port": 8899}, "standings", ["192.168.1.87"]),
+            "http://192.168.1.87:8899/widget/standings",
+        )
+        # Porta invalida cai para a padrao, igual ao painel.
+        self.assertEqual(
+            widget_url({"port": "lixo"}, "delta", ["10.0.0.5"]),
+            "http://10.0.0.5:8765/widget/delta",
+        )
+
+    def test_alphabetical_by_displayed_name_ignoring_case_and_accents(self) -> None:
+        labels = {
+            "standings": "Standings",
+            "map": "Mapa",
+            "weather": "Clima",
+            "delta": "delta",
+            "flags": "Bandeiras",
+            "battery": "Bateria",
+        }
+        self.assertEqual(
+            sorted_widget_ids(labels, labels),
+            ["flags", "battery", "weather", "delta", "map", "standings"],
+        )
+
+    def test_index_page_lists_alphabetical_by_displayed_name(self) -> None:
+        from src.widget.url.url_page import index_html
+
+        page = index_html(
+            ["standings", "map", "delta"],
+            {},
+            labels={"standings": "Standings", "map": "Mapa", "delta": "Delta"},
+        )
+        self.assertLess(page.index("Delta"), page.index("Mapa"))
+        self.assertLess(page.index("Mapa"), page.index("Standings"))
+        self.assertIn('href="/widget/delta"', page)

@@ -361,6 +361,12 @@ class UrlServerWidget(QWidget):
     def _index_html(self) -> str:
         from src.i18n import tr
 
+        from src.ui.widget_registry import WIDGET_DEFINITIONS
+
+        labels = {
+            definition.widget_id: tr(definition.title)
+            for definition in WIDGET_DEFINITIONS
+        }
         return index_html(
             self.sources,
             self.config,
@@ -373,6 +379,7 @@ class UrlServerWidget(QWidget):
                     "como fonte de navegador no OBS."
                 ),
             },
+            labels,
         )
 
     def _widget_html(self, widget_id: str) -> str:
