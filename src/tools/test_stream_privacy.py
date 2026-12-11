@@ -88,16 +88,73 @@ class PrivacyTriggerTests(unittest.TestCase):
             is_player=True, in_garage=True, in_pits=True, speed_kmh=87.0)])
         self.assertTrue(player_driving_evidence(moving))
         self.assertFalse(privacy_desired(ON, moving))
-        # Parado na pista fora dos boxes, sinal de garagem preso.
-        on_track = self._session(player_synced=True, in_monitor=False,
-            drivers=[types.SimpleNamespace(
-                is_player=True, in_garage=True, in_pits=False, speed_kmh=0.0)])
-        self.assertFalse(privacy_desired(ON, on_track))
-        # Parado na garagem (boxes, sem movimento): mantem.
+        self.assertFalse(
+            privacy_desired(ON, moving, overlays_active=False))
+        # Parado na garagem fora dos boxes, sessao sincronizada:
+        # localizacao nao e evidencia de direcao, protecao aparece
+        # (antes esse sinal fazia ela nunca mostrar).
         parked = self._session(player_synced=True, in_monitor=False,
             drivers=[types.SimpleNamespace(
-                is_player=True, in_garage=True, in_pits=True, speed_kmh=0.0)])
-        self.assertTrue(privacy_desired(ON, parked))
+                is_player=True, in_garage=True, in_pits=False, speed_kmh=0.0)])
+        self.assertTrue(
+            privacy_desired(ON, parked, overlays_active=False))
+        # Standings ativo (dentro do carro): some, mesmo com
+        # in_garage preso.
+        self.assertFalse(
+            privacy_desired(ON, parked, overlays_active=True))
+
+    def test_tied_to_standings_detection(self) -> None:
+        # Logica da Joana: na sessao, standings ainda nao ativo
+        # (fora do carro/garagem) = imagem, mesmo com in_garage
+        # falso ou piloto ausente da lista.
+        garage = self._session(
+            application_location=2, in_monitor=True,
+            drivers=[types.SimpleNamespace(
+                is_player=True, in_garage=False)])
+        self.assertTrue(
+            privacy_desired(ON, garage, overlays_active=False))
+        no_driver = self._session(drivers=[])
+        self.assertTrue(
+            privacy_desired(ON, no_driver, overlays_active=False))
+        # Standings detectado ativo: some.
+        self.assertFalse(
+            privacy_desired(ON, garage, overlays_active=True))
+        # Fora da sessao/menus/loading: nao aparece, igual aos
+        # outros widgets.
+        for kw in (
+            dict(navigation_state="NAV_MAIN_MENU",
+                 application_location=0, session=0),
+            dict(navigation_state="NAV_LOADING",
+                 application_location=1),
+            dict(connected=False),
+            dict(is_replay_active=True),
+            dict(race_finished=True),
+        ):
+            self.assertFalse(privacy_desired(
+                ON, self._session(**kw), overlays_active=False), kw)
+        # Opcao desligada: nunca aparece.
+        self.assertFalse(
+            privacy_desired(OFF, garage, overlays_active=False))
+
+    def test_runner_notifies_privacy_when_overlays_inactive(self) -> None:
+        # Causa de nao mostrar: o fluxo retornava na garagem
+        # (widgets inativos) sem avisar o servidor de rede.
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        with open(os.path.join(
+                root, "src/tools/run_sector_flow_lmu.py"),
+                encoding="utf-8") as handle:
+            runner = handle.read()
+        branch = runner.split(
+            "if not self.overlay_manager._session_allows_overlays",
+            1)[1][:600]
+        self.assertIn("update_privacy_state(session, False)", branch)
+        with open(os.path.join(root, "src/ui/overlay_manager.py"),
+                  encoding="utf-8") as handle:
+            manager = handle.read()
+        self.assertIn("def update_privacy_state", manager)
+        self.assertIn("overlays_active=bool(overlays_active)", manager)
+        self.assertIn(
+            "self.update_privacy_state(session, allowed)", manager)
 
     def test_privacy_screen_transparent_outside_garage(self) -> None:
         page = privacy_screen_html(False)

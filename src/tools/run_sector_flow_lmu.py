@@ -523,21 +523,28 @@ class SectorFlowApplication:
 
         if not self.overlays_enabled:
             self.overlay_manager.set_session_active(False)
+            self.overlay_manager.update_privacy_state(None, False)
             self.menu.set_lmu_status(False, "overlays desativados pela bandeja")
             return
 
         if not session.connected:
             self.overlay_manager.set_session_active(False)
+            self.overlay_manager.update_privacy_state(session, False)
             self.menu.set_lmu_status(False, session.error or "abra o jogo e entre na pista")
             return
 
         if session.telemetry_paused:
             self.overlay_manager.set_session_active(False)
+            self.overlay_manager.update_privacy_state(session, False)
             self.menu.set_lmu_status(False, "telemetria pausada")
             return
 
         if not self.overlay_manager._session_allows_overlays(session):
             self.overlay_manager.set_session_active(False)
+            # Widgets inativos na sessao = garagem/setup: e aqui que
+            # a tela de protecao tem que aparecer. Retornar sem
+            # avisar o servidor fazia ela nunca mostrar.
+            self.overlay_manager.update_privacy_state(session, False)
             phase = int(getattr(session, "game_phase", 0))
             navigation = str(
                 getattr(session, "navigation_state", "") or ""
@@ -561,6 +568,7 @@ class SectorFlowApplication:
 
         if session.player is None:
             self.overlay_manager.set_session_active(False)
+            self.overlay_manager.update_privacy_state(session, False)
             self.menu.set_lmu_status(True, "— aguardando veículo")
             return
 

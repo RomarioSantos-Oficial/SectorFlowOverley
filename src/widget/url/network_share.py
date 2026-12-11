@@ -619,27 +619,38 @@ def protection_html(title: str = "SectorFlow", mode: str = "centered") -> str:
 
 
 def player_in_session(session: Any) -> bool:
-    """Jogador dentro de uma sessao (nao menu principal/loading)."""
+    """Jogador dentro de uma sessao (nao menu principal/loading).
+
+    Mesma nocao de "dentro de sessao" dos widgets: conectado, tipo
+    de sessao valido e fora de menu/carregamento/replay. Menus e
+    outras telas fora da sessao nao mostram a protecao, igual aos
+    outros widgets nao aparecem neles.
+    """
     if session is None:
+        return False
+    if not bool(getattr(session, "connected", False)):
         return False
     navigation = str(getattr(session, "navigation_state", "") or "")
     if navigation in {"NAV_MAIN_MENU", "NAV_OPTIONS", "NAV_LOADING"}:
+        return False
+    if bool(getattr(session, "navigation_loading", False)):
+        return False
+    if bool(getattr(session, "is_replay_active", False)):
         return False
     if hasattr(session, "application_location"):
         try:
             location = int(getattr(session, "application_location", 0) or 0)
         except (TypeError, ValueError):
             location = 0
-        if location in {1, 2, 3}:
-            return True
-        if location == 0 and navigation:
+        # 0=menu, 1=carregando: fora da sessao. 2=monitor/garagem,
+        # 3=pista: dentro da sessao.
+        if location in {0, 1}:
             return False
-    if bool(getattr(session, "connected", False)):
-        return True
     try:
-        return int(getattr(session, "session", 0) or 0) > 0
+        session_type = int(getattr(session, "session", 0) or 0)
     except (TypeError, ValueError):
         return False
+    return 1 <= session_type <= 8 or 10 <= session_type <= 13
 
 
 def _player_driver(session: Any) -> Any:
@@ -657,14 +668,14 @@ def _number(value: Any) -> float:
 
 
 def player_driving_evidence(session: Any) -> bool:
-    """Sinais redundantes de que ela pegou o carro/saiu da garagem.
+    """Sinais de que ela pegou o carro: controle ou movimento.
 
-    O print da Joana mostrou a imagem presa na pista: confiar so em
-    in_garage/in_control e fragil se um sinal ficar preso ou nunca
-    virar verdadeiro na fonte dela. Carro em movimento, ou na pista
-    fora dos boxes com sessao sincronizada, libera a protecao mesmo
-    com in_garage preso. Parado na garagem (boxes, sem movimento)
-    continua protegido.
+    So isso: a localizacao (monitor/pista) NAO entra aqui. Na
+    garagem mexendo no setup o carro pode constar fora dos boxes
+    com a sessao sincronizada, e tratar isso como "dirigindo"
+    fazia a protecao nunca aparecer. Quem decide dentro/fora do
+    carro e a mesma deteccao que ativa standings e os outros
+    widgets (overlays_active), nao sinais separados.
     """
     if session is None:
         return False
@@ -675,18 +686,35 @@ def player_driving_evidence(session: Any) -> bool:
         _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
         _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
     ]
-    if max(speeds) > 5.0:
+    return max(speeds) > 5.0
+
+
+def garage_identified(
+    session: Any, overlays_active: bool | None = None
+) -> bool:
+    """Garagem identificada, amarrada a deteccao dos widgets.
+
+    Standings e os outros widgets so aparecem dentro do carro.
+    Entao, dentro da sessao, se eles ainda nao estao ativos e ela
+    nao esta no controle, ela esta na garagem/setup/monitor --
+    mesmo quando in_garage vem falso ou o piloto nao consta na
+    lista, que era quando a protecao nao mostrava.
+    """
+    if session is None:
+        return False
+    if player_in_garage(session):
+        return True
+    if getattr(session, "in_monitor", None) is True:
         return True
     try:
         location = int(getattr(session, "application_location", 0) or 0)
     except (TypeError, ValueError):
         location = 0
+    if location == 2:
+        return True
     return bool(
-        location == 3
-        and driver is not None
-        and not bool(getattr(driver, "in_pits", False))
-        and bool(getattr(session, "player_synced", False))
-        and getattr(session, "in_monitor", None) is not True
+        overlays_active is False
+        and getattr(session, "in_control_of_vehicle", None) is False
     )
 
 
@@ -710,23 +738,45 @@ def privacy_screen_html(protected: bool, mode: str = "centered") -> str:
     )
 
 
-def privacy_desired(config: dict[str, Any], session: Any) -> bool:
-    """Gatilho continuo da protecao, regra final da Joana.
+def privacy_desired(
+    config: dict[str, Any],
+    session: Any,
+    overlays_active: bool | None = None,
+) -> bool:
+    """Gatilho da protecao, na mesma logica dos widgets.
 
-    Imagem sempre que: opcao ligada + jogador na sessao + programa
-    identifica que ele esta na garagem + ele nao esta no controle do
-    carro. Saiu da garagem ou pegou o controle: widgets voltam.
-    Controle desconhecido (None) nao libera: na garagem, protege.
+    Logica definida pela Joana: standings e os outros widgets tem
+    protecao para aparecer apenas dentro do carro. Entao, na
+    sessao e identificado que esta na garagem (standings ainda nao
+    ativo), a imagem padrao escolhida aparece; quando o standings
+    e detectado ativo (dentro do carro), ela some. Fora da
+    sessao, em menus e outras telas, nao aparece, igual aos
+    outros widgets.
+
+    ``overlays_active`` e o resultado da MESMA deteccao que liga
+    standings/widgets (_session_allows_overlays). Sem ele (None),
+    controle do carro ou movimento fazem o papel de "dentro do
+    carro".
     """
     if not privacy_enabled(config):
         return False
+    if overlays_active is True:
+        # Standings ativo = dentro do carro: protecao some.
+        return False
     if not player_in_session(session):
         return False
-    if player_driving_evidence(session):
+    if bool(getattr(session, "race_finished", False)):
         return False
-    if not player_in_garage(session):
+    driver = _player_driver(session)
+    speeds = [
+        _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
+        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
+    ]
+    if max(speeds) > 5.0:
         return False
-    return True
+    if overlays_active is None and player_driving_evidence(session):
+        return False
+    return garage_identified(session, overlays_active)
 
 
 class PrivacyGate:

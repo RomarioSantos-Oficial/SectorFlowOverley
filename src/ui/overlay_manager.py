@@ -1001,6 +1001,26 @@ class OverlayManager(QObject):
             enabled=self._widget_enabled(widget_id) and widget.isVisible(),
         )
 
+    def update_privacy_state(
+        self, session: Any, overlays_active: bool
+    ) -> None:
+        """Tela de protecao amarrada a deteccao dos widgets.
+
+        Precisa ser chamada tambem quando os overlays estao
+        inativos: e justamente na garagem, com standings ainda
+        nao ativo, que a imagem tem que aparecer. Antes o fluxo
+        retornava antes de avisar o servidor e ela nunca mostrava.
+        """
+        _url = self.widgets.get("url")
+        if isinstance(_url, UrlServerWidget):
+            _url.set_privacy_desired(
+                _privacy_desired(
+                    self.config_data.get("widgets", {}).get("url", {}),
+                    session,
+                    overlays_active=bool(overlays_active),
+                )
+            )
+
     def update_session_data(self, session: Any) -> None:
         self.diagnostics.record_session()
         self._update_split_server_lifecycle(session)
@@ -1027,17 +1047,7 @@ class OverlayManager(QObject):
             if self._shared_online_client is not None:
                 self._shared_online_client.hide_split()
         self.set_session_active(allowed)
-        # Tela de protecao do streamer: o estado da garagem precisa
-        # chegar ao servidor mesmo com a sessao inativa para overlay
-        # (na garagem mexendo no setup a sessao pode nao estar ativa).
-        _url = self.widgets.get("url")
-        if isinstance(_url, UrlServerWidget):
-            _url.set_privacy_desired(
-                _privacy_desired(
-                    self.config_data.get("widgets", {}).get("url", {}),
-                    session,
-                )
-            )
+        self.update_privacy_state(session, allowed)
         if not self.session_active:
             return
 
