@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from src.widget.lap_projection import project_race_laps
+from src.widget.lap_projection import RaceLapProjection, project_race_laps
 
 
 @dataclass(slots=True)
@@ -67,12 +67,12 @@ def estimate_laps(
     projeção (ver a fórmula em ``project_race_laps``); o padrão 0
     mantém exatamente o cálculo anterior.
     """
-    projection = project_race_laps(
+    projection = estimate_laps_detailed(
         session,
         driver,
         class_rows,
-        target_completed_laps=completed,
-        target_lap_fraction=fraction,
+        completed,
+        fraction,
         pit_loss_s=pit_loss_s,
     )
     if projection is None:
@@ -81,6 +81,26 @@ def estimate_laps(
     # igual à volta atual do cabeçalho: sem isso o total previsto
     # aparecia uma volta atrás da volta atual (17/16.2).
     return projection.display_final_laps, projection.remaining_laps
+
+
+def estimate_laps_detailed(
+    session: Any,
+    driver: Any | None,
+    class_rows: list[Any],
+    completed: int,
+    fraction: float,
+    *,
+    pit_loss_s: float = 0.0,
+) -> RaceLapProjection | None:
+    """Projeção completa, para quem estabiliza o total exibido."""
+    return project_race_laps(
+        session,
+        driver,
+        class_rows,
+        target_completed_laps=completed,
+        target_lap_fraction=fraction,
+        pit_loss_s=pit_loss_s,
+    )
 
 
 class LapTimerTracker:

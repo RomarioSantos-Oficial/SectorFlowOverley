@@ -4,7 +4,11 @@ import unittest
 
 from src.telemetry.models import DriverData, SessionData
 from src.widget.fuel_time.fuel_time_tracker import FuelTimeTracker
-from src.widget.lap_projection import project_race_laps
+from src.widget.lap_projection import (
+    LapTotalStabilizer,
+    RaceLapProjection,
+    project_race_laps,
+)
 
 
 class RaceLapProjectionTests(unittest.TestCase):
@@ -296,6 +300,101 @@ class RaceLapProjectionTests(unittest.TestCase):
         # total inteiro 11, sem inflar pelo ritmo contaminado.
         self.assertAlmostEqual(result.global_finish_horizon_s or 0.0, 50.0)
         self.assertEqual(result.finish_laps, 11.0)
+
+    def test_print_scenario_estimated_pace_noise_does_not_flip_total(self) -> None:
+        # Print da Joana: Hypercar líder na volta 17 (16 concluídas),
+        # 70 s restantes, ritmo ~49 s, total piscando 18.0/19.x.
+        # Cruza em ~21 s decide a volta extra; a estimada do jogo
+        # oscilando entre amostras não pode virar o total: o ritmo é
+        # a última concluída/melhor, estável dentro da volta.
+        totals = []
+        for estimated in (48.0, 49.17, 50.594, 52.0, 48.5, 51.5):
+            hyper = self.driver(
+                position=1, class_position=1, vehicle_class="HYPERCAR",
+                laps=16, distance=2900.0, pace=50.594,
+            )
+            hyper.best_lap_s = 49.17
+            hyper.estimated_lap_s = estimated
+            hyper.time_into_lap_s = 29.0
+            session = SessionData(
+                session=10,
+                remaining_time_s=70.0,
+                track_length_m=5000.0,
+                drivers=[hyper],
+            )
+            result = project_race_laps(session, hyper, [hyper])
+            self.assertIsNotNone(result)
+            totals.append((result.finish_laps, result.display_final_laps))
+        self.assertEqual(len(set(totals)), 1)
+
+    def test_stabilizer_holds_total_until_evidence_is_sustained(self) -> None:
+        # Ritmo oscilando na fronteira: total alterna 19/18 a cada
+        # amostra com margem fraca. O exibido não pisca; só troca
+        # quando o novo total se sustenta.
+        def projection(finish: float) -> RaceLapProjection:
+            return RaceLapProjection(
+                final_laps=finish,
+                remaining_laps=1.0,
+                class_final_laps=finish,
+                global_finish_horizon_s=70.0,
+                finish_laps=finish,
+                finish_remaining_laps=1.0,
+                display_final_laps=finish,
+                display_class_final_laps=finish,
+                finish_margin_s=1.0,
+            )
+
+        stabilizer = LapTotalStabilizer()
+        shown = []
+        now = 1000.0
+        for finish in (19.0, 18.0, 19.0, 18.0, 19.0, 18.0, 19.0, 18.0):
+            shown.append(
+                stabilizer.update("HYPERCAR", projection(finish), now)
+                .display_final_laps
+            )
+            now += 0.5
+        self.assertEqual(shown, [19.0] * 8)
+        # Evidência sustentada do novo total por 2 s: troca uma vez.
+        self.assertEqual(
+            stabilizer.update("HYPERCAR", projection(18.0), now)
+            .display_final_laps,
+            19.0,
+        )
+        self.assertEqual(
+            stabilizer.update("HYPERCAR", projection(18.0), now + 2.0)
+            .display_final_laps,
+            18.0,
+        )
+
+    def test_stabilizer_strong_margin_changes_immediately(self) -> None:
+        def projection(finish: float, margin: float) -> RaceLapProjection:
+            return RaceLapProjection(
+                final_laps=finish,
+                remaining_laps=1.0,
+                class_final_laps=finish,
+                global_finish_horizon_s=70.0,
+                finish_laps=finish,
+                finish_remaining_laps=1.0,
+                display_final_laps=finish,
+                display_class_final_laps=finish,
+                finish_margin_s=margin,
+            )
+
+        stabilizer = LapTotalStabilizer()
+        stabilizer.update("HYPERCAR", projection(18.0, 1.0), 1000.0)
+        # Margem forte (cruzamento decisivo longe da fronteira) e
+        # bandeirada (margem infinita) entram na hora.
+        self.assertEqual(
+            stabilizer.update("HYPERCAR", projection(19.0, 5.0), 1000.5)
+            .display_final_laps,
+            19.0,
+        )
+        self.assertEqual(
+            stabilizer.update(
+                "HYPERCAR", projection(18.0, float("inf")), 1001.0
+            ).display_final_laps,
+            18.0,
+        )
 
     def test_official_laps_behind_overall_leader_is_not_class_lap_down(self) -> None:
         # Líder geral ultrapassou o jogador antes do líder da classe:

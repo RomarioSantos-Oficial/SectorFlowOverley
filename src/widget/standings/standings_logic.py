@@ -25,9 +25,11 @@ from ..base.classes import CLASS_DEFINITIONS, canonical_class, driver_class_text
 from ..base.yellow import standings_under_yellow
 from ..base.config_defaults import config_bool
 from ..base.pit_cell import pit_cell_text
+from ..lap_projection import LapTotalStabilizer
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
     estimate_laps,
+    estimate_laps_detailed,
 )
 from .delta_history_store import DeltaHistoryStore, SCHEMA_VERSION
 from .standings_assets import detect_manufacturer
@@ -232,6 +234,7 @@ class StandingsLogic:
         self._personal_best_until: dict[int, float] = {}
         self._observed_laps_once = False
         self._race_totals: dict[str, int] = {}
+        self._lap_total_stabilizer = LapTotalStabilizer()
         self._last_current_time = 0.0
         self._delta_seen_laps: dict[str, int] = {}
         self._delta_lap_history: dict[str, list[DeltaLapSample]] = {}
@@ -272,6 +275,7 @@ class StandingsLogic:
         self._personal_best_until.clear()
         self._observed_laps_once = False
         self._race_totals.clear()
+        self._lap_total_stabilizer.reset()
         self._last_current_time = 0.0
         self._delta_seen_laps.clear()
         self._delta_lap_history.clear()
@@ -1666,6 +1670,7 @@ class StandingsLogic:
                     prediction_rows,
                     pit_loss_s=pit_loss_s,
                     reference_kind=reference_kind,
+                    stabilize_key=f"{class_key}:{reference_kind}",
                 )
             else:
                 total_text, total_calc = "--", "session_not_race"
@@ -1900,8 +1905,22 @@ class StandingsLogic:
         # também a explicação do cálculo. Aqui não temos acesso a class_rows
         # então chamamos a versão reduzida (classe vazia) que tenta com a
         # referência apenas.
-        text, _ = StandingsLogic._total_laps_info(reference, session, [])
-        return text
+        if reference is None:
+            return "--"
+        track_length = float(getattr(session, "track_length_m", 0.0) or 0.0)
+        lap_fraction = (
+            max(0.0, min(0.999, reference.lap_distance_m / track_length))
+            if track_length > 0.0
+            else 0.0
+        )
+        estimate, _ = estimate_laps(
+            session,
+            reference,
+            [reference],
+            int(reference.laps),
+            lap_fraction,
+        )
+        return "--" if estimate is None else f"{estimate:.1f}"
 
     @staticmethod
     def _laps_down_to_leader(
@@ -1940,9 +1959,13 @@ class StandingsLogic:
             return 0
         return progress_down
 
-    @staticmethod
-    def _total_laps_info(reference: StandingRow | None, session: Any, class_rows: list[StandingRow] | None = None, *, pit_loss_s: float = 0.0, reference_kind: str = "class_leader") -> tuple[str, str]:
-        """Retorna o total usando exatamente a regra do Lap Timer."""
+    def _total_laps_info(self, reference: StandingRow | None, session: Any, class_rows: list[StandingRow] | None = None, *, pit_loss_s: float = 0.0, reference_kind: str = "class_leader", stabilize_key: str = "") -> tuple[str, str]:
+        """Retorna o total usando exatamente a regra do Lap Timer.
+
+        O total inteiro passa pelo estabilizador: perto da fronteira
+        do cruzamento decisivo ele só troca com evidência sustentada,
+        sem piscar entre 18.0 e 19.x a cada amostra (print da Joana).
+        """
         if reference is None:
             return "--", "no_ref"
         track_length = float(getattr(session, "track_length_m", 0.0) or 0.0)
@@ -1951,7 +1974,7 @@ class StandingsLogic:
             if track_length > 0.0
             else 0.0
         )
-        estimate, remaining_laps = estimate_laps(
+        projection = estimate_laps_detailed(
             session,
             reference,
             list(class_rows or [reference]),
@@ -1959,8 +1982,19 @@ class StandingsLogic:
             lap_fraction,
             pit_loss_s=pit_loss_s,
         )
-        if estimate is None:
+        if projection is None:
             return "--", "lap_timer:no_time"
+        if stabilize_key:
+            now_s = float(
+                getattr(session, "current_event_time_s", 0.0)
+                or getattr(session, "current_time_s", 0.0)
+                or 0.0
+            )
+            projection = self._lap_total_stabilizer.update(
+                stabilize_key, projection, now_s
+            )
+        estimate = projection.display_final_laps
+        remaining_laps = projection.remaining_laps
         return (
             f"{estimate:.1f}",
             f"lap_timer:est={estimate:.3f} rem={remaining_laps or 0.0:.3f}"

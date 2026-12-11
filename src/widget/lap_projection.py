@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Iterable
 
 
@@ -20,6 +20,14 @@ class RaceLapProjection:
     # total uma volta atrás da volta atual. Ver _display_total.
     display_final_laps: float = 0.0
     display_class_final_laps: float = 0.0
+    # Distância, em segundos, do cruzamento decisivo até a fronteira
+    # que mudaria o total inteiro (zero do cronômetro / horizonte da
+    # bandeirada). Margem pequena = projeção na fronteira, onde ruído
+    # de ritmo/fonte fazia o total piscar (print da Joana: Hypercar
+    # 17/18.0 oscilando com 70 s restantes e ritmo ~49 s). O
+    # estabilizador usa isto para só trocar o total com evidência
+    # sustentada. Infinito = total certo (fixo/finished/bandeirada).
+    finish_margin_s: float = math.inf
 
 
 def _number(source: Any, name: str) -> float:
@@ -67,7 +75,13 @@ def _lap_time(row: Any) -> float:
     """
     best = _number(row, "best_lap_s")
     best = best if 3.0 <= best <= 1800.0 else 0.0
-    for name in ("estimated_lap_s", "last_lap_s", "best_lap_s"):
+    # Ritmo ESTÁVEL dentro da volta: última concluída, depois melhor.
+    # A estimada do jogo (mEstimatedLapTime) varia a cada amostra com
+    # setor/tráfego e alterna entre memória e REST; usá-la como ritmo
+    # fazia o total inteiro piscar quando o cruzamento decisivo caía
+    # perto do zero (70 s restantes, ritmo ~49 s: cruzar em ~21 s
+    # decide entre 18 e 19 voltas). Ela só entra sem última/melhor.
+    for name in ("last_lap_s", "best_lap_s", "estimated_lap_s"):
         value = _number(row, name)
         if not 3.0 <= value <= 1800.0:
             continue
@@ -83,6 +97,12 @@ def _lap_time(row: Any) -> float:
 
 
 def _time_to_line(row: Any, pace_s: float, track_length_m: float) -> float:
+    if track_length_m > 1.0:
+        # Posição na pista + ritmo estável: o instante projetado do
+        # cruzamento não oscila com a estimada do jogo alternando
+        # entre memória e REST a cada amostra.
+        fraction = _lap_fraction(row, track_length_m)
+        return max(0.001, pace_s * (1.0 - fraction))
     estimated = _number(row, "estimated_lap_s")
     time_into = _number(row, "time_into_lap_s")
     if (
@@ -90,11 +110,8 @@ def _time_to_line(row: Any, pace_s: float, track_length_m: float) -> float:
         and pace_s * 0.85 <= estimated <= pace_s * 1.15
         and 0.0 <= time_into < estimated
     ):
-        # Estimada do jogo coerente com o ritmo típico: ela já leva
-        # em conta o trecho da pista onde o carro está.
         return max(0.001, estimated - time_into)
-    fraction = _lap_fraction(row, track_length_m)
-    return max(0.001, pace_s * (1.0 - fraction))
+    return max(0.001, pace_s)
 
 
 def _active(rows: Iterable[Any]) -> list[Any]:
@@ -254,6 +271,91 @@ def _display_total(progress_at_finish: float) -> float:
     if fraction <= 1e-9:
         return float(whole)
     return whole + 1.0 + fraction
+
+
+def _boundary_margin_s(
+    next_line_s: float, pace_s: float, boundary_s: float
+) -> float:
+    """Segundos entre o cruzamento projetado mais próximo e a fronteira."""
+    if pace_s < 3.0:
+        return math.inf
+    steps = (boundary_s - next_line_s) / pace_s
+    nearest = next_line_s + round(steps) * pace_s
+    return abs(nearest - boundary_s)
+
+
+class LapTotalStabilizer:
+    """Histerese do total inteiro exibido, por chave (categoria/alvo).
+
+    Perto da fronteira (cruzamento decisivo a poucos segundos do
+    zero/horizonte), qualquer ruído de ritmo ou de fonte alternando
+    virava o total inteiro a cada amostra: o cabeçalho piscava entre
+    18.0 e 19.x sem a corrida mudar. Regra: total novo só entra com
+    evidência sustentada — margem forte (>= ``strong_margin_s``)
+    entra na hora; margem fraca precisa se repetir pelo mesmo total
+    durante ``sustain_s`` segundos de tempo de sessão. Enquanto isso
+    o total exibido fica congelado no último aceito. Bandeirada,
+    corrida por voltas e finished têm margem infinita e entram na
+    hora, sem atrasar o fim da corrida.
+    """
+
+    def __init__(
+        self, *, strong_margin_s: float = 3.0, sustain_s: float = 2.0
+    ) -> None:
+        self._strong_margin_s = max(0.0, float(strong_margin_s))
+        self._sustain_s = max(0.0, float(sustain_s))
+        self._accepted: dict[str, RaceLapProjection] = {}
+        self._candidate: dict[str, tuple[float, float]] = {}
+        self._last_now: dict[str, float] = {}
+
+    def reset(self) -> None:
+        self._accepted.clear()
+        self._candidate.clear()
+        self._last_now.clear()
+
+    def update(
+        self,
+        key: str,
+        projection: RaceLapProjection,
+        now_s: float,
+    ) -> RaceLapProjection:
+        now = float(now_s or 0.0)
+        last_now = self._last_now.get(key, 0.0)
+        if now > 0.0 and last_now > 0.0 and now + 2.0 < last_now:
+            # Sessão reiniciou: evidência anterior não vale.
+            self._accepted.pop(key, None)
+            self._candidate.pop(key, None)
+        if now > 0.0:
+            self._last_now[key] = now
+        accepted = self._accepted.get(key)
+        if (
+            accepted is None
+            or projection.finish_laps == accepted.finish_laps
+            or projection.finish_margin_s >= self._strong_margin_s
+            or now <= 0.0
+        ):
+            self._accepted[key] = projection
+            self._candidate.pop(key, None)
+            return projection
+        candidate_finish, candidate_since = self._candidate.get(
+            key, (projection.finish_laps, now)
+        )
+        if candidate_finish != projection.finish_laps:
+            candidate_finish, candidate_since = projection.finish_laps, now
+        self._candidate[key] = (candidate_finish, candidate_since)
+        if now - candidate_since >= self._sustain_s:
+            self._accepted[key] = projection
+            self._candidate.pop(key, None)
+            return projection
+        # Segura o total aceito (inteiro e decimal exibidos) até a
+        # evidência sustentar a troca; o restante da projeção nova
+        # (restantes, horizonte) continua valendo.
+        return replace(
+            projection,
+            finish_laps=accepted.finish_laps,
+            display_final_laps=accepted.display_final_laps,
+            display_class_final_laps=accepted.display_class_final_laps,
+        )
 
 
 def project_race_laps(
@@ -447,6 +549,24 @@ def project_race_laps(
             # O alvo é o próprio líder da categoria: o total da
             # categoria também atrasa com a parada dele.
             class_final = max(class_progress, class_final - pit_laps)
+    if horizon <= 0.0:
+        margin = math.inf
+    else:
+        # Fronteiras que viram o total inteiro: cruzamento do líder
+        # geral perto do zero do cronômetro e cruzamento do líder da
+        # categoria perto do horizonte da bandeirada.
+        margin = min(
+            _boundary_margin_s(
+                _time_to_line(overall_leader, overall_pace, track_length_m),
+                overall_pace,
+                remaining_s,
+            ),
+            _boundary_margin_s(
+                _time_to_line(class_leader, class_pace, track_length_m),
+                class_pace,
+                horizon,
+            ),
+        )
     return RaceLapProjection(
         final_laps=final,
         remaining_laps=max(0.0, final - target_progress),
@@ -458,4 +578,5 @@ def project_race_laps(
         reference="overall_leader_checkered",
         display_final_laps=_display_total(final),
         display_class_final_laps=_display_total(class_final),
+        finish_margin_s=margin,
     )
