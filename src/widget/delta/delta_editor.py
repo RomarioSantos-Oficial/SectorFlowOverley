@@ -188,7 +188,7 @@ class DeltaEditor(QDialog):
         selected_scope = str(
             self.config.get(
                 "fastest_lap_scope",
-                "player_class",
+                "all_classes",
             )
         )
         selected_index = scope.findData(selected_scope)

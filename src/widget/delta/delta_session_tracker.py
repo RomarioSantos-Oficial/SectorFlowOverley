@@ -18,6 +18,7 @@ class SessionTrackingResult:
     current_fastest: FastestLapData | None
     current_fastest_laps: list[FastestLapData]
     new_announcement: FastestLapData | None
+    new_announcements: list[FastestLapData]
 
 
 class DeltaSessionTracker:
@@ -25,7 +26,7 @@ class DeltaSessionTracker:
         self.logo_manager = logo_manager
         self._session_key = ""
         self._player_class = ""
-        self._scope = "player_class"
+        self._scope = "all_classes"
         self._fastest_times: dict[str, float] = {}
         self._current_by_class: dict[str, FastestLapData] = {}
         self._observed_session_once = False
@@ -40,12 +41,15 @@ class DeltaSessionTracker:
         self,
         session: Any,
         announce_initial_fastest: bool = False,
-        scope: str = "player_class",
+        scope: str = "all_classes",
     ) -> SessionTrackingResult:
+        # Padrao: todas as categorias anunciam a sua volta mais
+        # rapida. So a escolha explicita no editor restringe a
+        # categoria do jogador.
         scope = (
-            "all_classes"
-            if str(scope).strip().casefold() == "all_classes"
-            else "player_class"
+            "player_class"
+            if str(scope).strip().casefold() == "player_class"
+            else "all_classes"
         )
         session_key = self._make_session_key(session)
         session_changed = self._session_changed(session_key, session)
@@ -85,15 +89,15 @@ class DeltaSessionTracker:
         selected.sort(
             key=lambda item: item[1].overall_position or 9999
         )
-        announcement = None
+        announcements: list[FastestLapData] = []
 
         for class_key, fastest in selected:
             previous = self._fastest_times.get(class_key, 0.0)
             if previous <= 0:
                 if announce_initial_fastest or self._observed_session_once:
-                    announcement = announcement or fastest
+                    announcements.append(fastest)
             elif fastest.lap_time_s < previous - 0.0005:
-                announcement = announcement or fastest
+                announcements.append(fastest)
             self._fastest_times[class_key] = fastest.lap_time_s
             self._current_by_class[class_key] = fastest
 
@@ -113,7 +117,8 @@ class DeltaSessionTracker:
             session_changed=session_changed,
             current_fastest=current_laps[0] if current_laps else None,
             current_fastest_laps=current_laps,
-            new_announcement=announcement,
+            new_announcement=announcements[0] if announcements else None,
+            new_announcements=announcements,
         )
 
     def _find_fastest_by_class(
