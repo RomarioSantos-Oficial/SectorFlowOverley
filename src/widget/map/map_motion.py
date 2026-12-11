@@ -418,6 +418,7 @@ def marker_colors(
     yellow_causer: bool = False,
     pit_exit_blue: bool = False,
     inactive_state: str = "",
+    is_overall_leader: bool = False,
 ) -> MarkerColors:
     """Resolve as cores do marcador sem misturar significados.
 
@@ -451,12 +452,16 @@ def marker_colors(
         fill = str(colors.get("vehicle_yellow", "#FFD21F"))
 
     # Saindo do box: so o NUMERO fica azul, a bolinha mantem a cor
-    # da categoria (ou amarela, se tambem for o causador).
-    number_color = (
-        str(colors.get("vehicle_blue", "#1E88E5"))
-        if pit_exit_blue and not inactive
-        else None
-    )
+    # da categoria (ou amarela, se tambem for o causador). Fora
+    # dessa regra, o numero do lider geral e branco como os demais
+    # (regra da Joana), nunca preto solido: a coroa nao muda a cor
+    # do numero, so o contorno preto ao redor da letra permanece.
+    if pit_exit_blue and not inactive:
+        number_color = str(colors.get("vehicle_blue", "#1E88E5"))
+    elif is_overall_leader:
+        number_color = "#FFFFFF"
+    else:
+        number_color = None
 
     return MarkerColors(
         fill=fill,

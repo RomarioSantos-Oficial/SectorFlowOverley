@@ -389,6 +389,26 @@ class GarageDnfTests(unittest.TestCase):
         self.assertEqual(blue.number_outline, "#000000")
         self.assertEqual(normal.edge, "#10151D")
 
+    def test_overall_leader_number_white_blue_on_pit_exit(self) -> None:
+        # Print da Joana: coroa ok, mas o "1" do lider geral preto.
+        # O numero dele e branco com contorno preto, como os demais,
+        # e azul com contorno preto nas voltas de saida do box.
+        leader = marker_colors("P2E", {}, is_overall_leader=True)
+        self.assertEqual(leader.number_color, "#FFFFFF")
+        self.assertEqual(leader.number_outline, "#000000")
+        exiting = marker_colors(
+            "P2E", {}, is_overall_leader=True, pit_exit_blue=True
+        )
+        self.assertEqual(exiting.number_color, "#1E88E5")
+        self.assertEqual(exiting.number_outline, "#000000")
+        # Cor de texto configurada escura nao pinta o lider de preto.
+        dark = marker_colors(
+            "P2E",
+            {"colors": {"vehicle_text": "#000000"}},
+            is_overall_leader=True,
+        )
+        self.assertEqual(dark.number_color, "#FFFFFF")
+
     def test_leader_badge_above_ball_without_touching(self) -> None:
         for ball in (12.0, 18.0, 30.0):
             for badge in (10.0, 14.0, 24.0):

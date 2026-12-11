@@ -1770,6 +1770,9 @@ class TrackMapWidget(QWidget):
                 int(getattr(driver, "laps", 0) or 0),
             ),
             inactive_state=garage_dnf_state(driver),
+            is_overall_leader=(
+                int(getattr(driver, "position", 0) or 0) == 1
+            ),
         )
         fill = QColor(marker.fill)
         outline_width = max(
@@ -1996,7 +1999,11 @@ class TrackMapWidget(QWidget):
                     self._number_path_cache[path_key] = path
                 painter.save()
                 painter.translate(point)
-                painter.setBrush(self._brush(QColor(number_color)))
+                # Contorno primeiro, preenchimento depois: desenhar
+                # os dois juntos deixava o contorno preto cobrir o
+                # miolo de algarismos estreitos (o "1" do lider
+                # geral virava preto solido no print da Joana).
+                painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(
                     self._pen(
                         QColor(marker.number_outline),
@@ -2004,6 +2011,9 @@ class TrackMapWidget(QWidget):
                         round_caps=True,
                     )
                 )
+                painter.drawPath(path)
+                painter.setBrush(self._brush(QColor(number_color)))
+                painter.setPen(Qt.PenStyle.NoPen)
                 painter.drawPath(path)
                 painter.restore()
 
