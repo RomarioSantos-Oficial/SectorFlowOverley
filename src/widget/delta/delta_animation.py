@@ -6,7 +6,11 @@ from dataclasses import dataclass
 from typing import Any
 
 try:
-    from ..base.config_defaults import config_bool, delta_element_enabled
+    from ..base.config_defaults import (
+        config_bool,
+        delta_bar_enabled,
+        delta_element_enabled,
+    )
 except ImportError:  # carregado direto do arquivo pelos testes puros
     import importlib.util as _ilu
     from pathlib import Path as _Path
@@ -19,11 +23,13 @@ except ImportError:  # carregado direto do arquivo pelos testes puros
     _spec.loader.exec_module(_defaults)
     config_bool = _defaults.config_bool
     delta_element_enabled = _defaults.delta_element_enabled
+    delta_bar_enabled = _defaults.delta_bar_enabled
 
 __all__ = [
     "SmoothValue",
     "TimedFade",
     "config_bool",
+    "delta_bar_enabled",
     "delta_element_enabled",
     "fastest_lap_enabled",
     "sector_visible_until",

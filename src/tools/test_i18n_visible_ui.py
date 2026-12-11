@@ -228,7 +228,7 @@ class VisibleUiTranslationTests(unittest.TestCase):
             footer_widgets[:3],
             [window.connection_label, window.discord_button, window.releases_button],
         )
-        self.assertEqual(footer_widgets[-1].text(), tr("F12 alterna o modo de edição"))
+        self.assertEqual(footer_widgets[-1].text(), tr("F11 alterna o modo de edição"))
 
         window.set_lmu_status(False, "telemetria indisponível")
         self.assertEqual(window.connection_label.text(), tr("LMU: Desconectado"))

@@ -2,8 +2,8 @@
 
 Garante que a reorganização visual não perdeu nenhum controle nem
 função, que os grupos existem na ordem combinada, que a rolagem do
-conteúdo é única (grupos e cartões juntos) com o rodapé fixo fora
-dela, que o visual é
+miolo é única (grupos e cartões juntos) com cabeçalho fixo no topo
+e rodapé fixo embaixo, fora dela, que o visual é
 achatado (sem caixa dentro de caixa), que a grade é 4/3/2/1 colunas
 conforme a largura, que as abas seguem o padrão do modo edição e que
 os títulos estão traduzidos nos 8 idiomas.
@@ -74,8 +74,7 @@ class ToolbarGroupsTests(unittest.TestCase):
             "self.discord_button",
             "self.releases_button",
             "self.connection_label",
-            "self.diagnostics_label",
-            "F12 alterna o modo de edição",
+            "F11 alterna o modo de edição",
             "self._toggle_widget",
             "self._open_editor",
         ]
@@ -94,23 +93,48 @@ class ToolbarGroupsTests(unittest.TestCase):
 
 
 class SingleScrollTests(unittest.TestCase):
-    def test_one_scroll_for_the_whole_page(self) -> None:
-        # Uma única QScrollArea no menu: cabeçalho, grupos
+    def test_one_scroll_for_the_middle_only(self) -> None:
+        # Uma única QScrollArea no menu, só para o miolo: grupos
         # (Perfil/Aparência/Execução/Desempenho) e abas/grade rolam
         # juntos; a grade não tem rolagem própria.
         self.assertEqual(MENU_SOURCE.count("QScrollArea()"), 1)
         self.assertIn('page_scroll.setObjectName("menuPageScroll")', MENU_SOURCE)
         self.assertNotIn("_grid_scroll", MENU_SOURCE)
         order = [
-            MENU_SOURCE.index("page_layout.addWidget(self._build_header())"),
             MENU_SOURCE.index("page_layout.addWidget(self._build_toolbar())"),
             MENU_SOURCE.index("page_layout.addWidget(self.content_tabs)"),
             MENU_SOURCE.index("page_scroll.setWidget(page)"),
         ]
         self.assertEqual(order, sorted(order))
 
+    def test_header_fixed_outside_scroll(self) -> None:
+        # Cabeçalho (logo, nome, subtítulo, Versão/Notas,
+        # Apoie/Doações) fora da área de rolagem: fixo no topo do
+        # layout raiz, antes da rolagem, sempre visível.
+        self.assertNotIn(
+            "page_layout.addWidget(self._build_header())", MENU_SOURCE
+        )
+        self.assertLess(
+            MENU_SOURCE.index("root.addWidget(self._menu_header, 0)"),
+            MENU_SOURCE.index("root.addWidget(page_scroll, 1)"),
+        )
+        # Altura fixa e referência explícita: não pode voltar para
+        # dentro da página rolável nem encolher com o miolo.
+        self.assertIn("self._menu_header = self._build_header()", MENU_SOURCE)
+        self.assertIn('setProperty("menuRegion", "header")', MENU_SOURCE)
+        for marker in (
+            '"headerLogo"',
+            '"mainTitle"',
+            '"subtitle"',
+            "self.version_label",
+            '"updateNotesButton"',
+            '"donationLabel"',
+            '"donationButton"',
+        ):
+            self.assertIn(marker, MENU_SOURCE, marker)
+
     def test_footer_fixed_outside_scroll(self) -> None:
-        # Rodapé (LMU, diagnóstico, F12, Discord/Atualizações) fora
+        # Rodapé (LMU, Discord/Atualizações, F11) fora
         # da área de rolagem: fixo embaixo no layout raiz, depois da
         # rolagem, sempre visível e sem rolar junto.
         self.assertNotIn(
@@ -118,8 +142,35 @@ class SingleScrollTests(unittest.TestCase):
         )
         self.assertLess(
             MENU_SOURCE.index("root.addWidget(page_scroll, 1)"),
-            MENU_SOURCE.index("root.addWidget(self._build_footer())"),
+            MENU_SOURCE.index("root.addWidget(self._menu_footer, 0)"),
         )
+        self.assertIn("self._menu_footer = self._build_footer()", MENU_SOURCE)
+        self.assertIn('setProperty("menuRegion", "footer")', MENU_SOURCE)
+        # Os dois com altura fixa (stretch 0 no raiz, miolo stretch 1).
+        self.assertEqual(
+            MENU_SOURCE.count("QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed"),
+            2,
+        )
+
+
+    def test_footer_without_telemetry_and_f11_on_right(self) -> None:
+        self.assertNotIn("diagnostics_label", MENU_SOURCE)
+        self.assertNotIn("quadros", MENU_SOURCE)
+        footer = MENU_SOURCE[MENU_SOURCE.index("def _build_footer"):]
+        order = [
+            footer.index("layout.addWidget(self.connection_label)"),
+            footer.index("layout.addStretch(1)"),
+            footer.index("layout.addWidget(self.discord_button)"),
+            footer.index("layout.addWidget(self.releases_button)"),
+            footer.index("layout.addWidget(shortcut_label)"),
+        ]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('tr("F11 alterna o modo de edição")', MENU_SOURCE)
+
+    def test_update_check_only_on_open(self) -> None:
+        self.assertNotIn("_UPDATE_CHECK_INTERVAL_S", MENU_SOURCE)
+        self.assertNotIn("_update_repeat_timer", MENU_SOURCE)
+        self.assertEqual(MENU_SOURCE.count("self._check_update_async()"), 1)
 
 
 class ResponsiveTests(unittest.TestCase):

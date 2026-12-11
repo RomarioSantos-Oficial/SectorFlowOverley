@@ -19,6 +19,7 @@ from src.ui.config_io import (
     read_json_object,
     widget_config_from_root,
 )
+from src.ui.error_log import install_global_error_logging
 from src.ui.performance import budget_scaled_interval
 
 from .driver_panel_widget import DriverPanelWidget
@@ -29,14 +30,19 @@ class DriverPanelProcessController:
     """Controla a Telemetry que vive em um processo Qt independente."""
 
     def __init__(self, config_path: str | Path) -> None:
-        context = multiprocessing.get_context("spawn")
+        self._context = multiprocessing.get_context("spawn")
         self.config_path = Path(config_path)
         self.performance_profile = "standard"
-        self._session_active = context.Value("b", False, lock=False)
-        self._edit_mode = context.Value("b", False, lock=False)
-        self._stop = context.Event()
-        self._geometry = context.Queue()
-        self._process = context.Process(
+        self._session_active = self._context.Value("b", False, lock=False)
+        self._edit_mode = self._context.Value("b", False, lock=False)
+        self._stop = self._context.Event()
+        self._geometry = self._context.Queue()
+        self._process = None
+        self._closed = False
+
+    def _spawn(self) -> None:
+        self._stop.clear()
+        self._process = self._context.Process(
             target=run_driver_panel_process,
             args=(
                 str(self.config_path),
@@ -49,10 +55,22 @@ class DriverPanelProcessController:
             name="SectorFlowTelemetryUI",
             daemon=True,
         )
+        self._process.start()
 
     def start(self) -> None:
-        if not self._process.is_alive():
-            self._process.start()
+        if self._closed:
+            return
+        if self._process is None or not self._process.is_alive():
+            self._spawn()
+
+    def is_alive(self) -> bool:
+        return self._process is not None and self._process.is_alive()
+
+    @property
+    def exit_code(self) -> int | None:
+        if self._process is None:
+            return None
+        return self._process.exitcode
 
     def set_session_active(self, active: bool) -> None:
         self._session_active.value = bool(active)
@@ -72,10 +90,11 @@ class DriverPanelProcessController:
         return changes
 
     def close(self) -> None:
+        self._closed = True
         self._stop.set()
-        if self._process.is_alive():
+        if self._process is not None and self._process.is_alive():
             self._process.join(timeout=2.0)
-        if self._process.is_alive():
+        if self._process is not None and self._process.is_alive():
             self._process.terminate()
             self._process.join(timeout=1.0)
         self._geometry.close()
@@ -303,6 +322,7 @@ def run_driver_panel_process(
     geometry: Any,
     parent_pid: int,
 ) -> None:
+    install_global_error_logging()
     app = QApplication([])
     app.setApplicationName("SectorFlow Telemetry")
     host = _DriverPanelHost(

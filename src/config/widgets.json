@@ -86,7 +86,7 @@
         },
         "delta_bar": {
           "enabled": true,
-          "locked": true
+          "locked": false
         },
         "split": {
           "enabled": true,
@@ -643,6 +643,10 @@
       "render_interval_seconds": 0.2,
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
+      "show_pit_stop_lap": true,
+      "pit_alternate_seconds": 3.0,
+      "pit_stop_lap_laps": 3,
+      "pit_font_size": 24,
       "maximum_categories": 3,
       "position_change_in_class": true,
       "show_global_header": true,
@@ -652,7 +656,6 @@
       "show_header_local_time": true,
       "show_header_grip": true,
       "show_header_track_limits": true,
-      "show_header_source": true,
       "show_column_legend": true,
       "standings_data_hold_seconds": 2,
       "show_gap": true,
@@ -666,7 +669,6 @@
       "tyre_icon_scale": 1.25,
       "show_invalid_lap_status": true,
       "show_pit_status": true,
-      "show_penalty_column": true,
       "show_energy": true,
       "show_damage": true,
       "enable_local_api": true,
@@ -761,9 +763,8 @@
       "show_delta": false,
       "delta_sample_laps": 5,
       "delta_background_opacity": 0.85,
+      "planned_pit_loss_seconds": 0.0,
       "show_track_limits_column": true,
-      "detach_penalty_column": true,
-      "penalty_column_gap": 0.0,
       "fuel_capacity_defaults_l": {
         "LMP2": 75.0,
         "LMP2_WEC": 63.0,
@@ -850,7 +851,7 @@
       }
     },
     "url": {
-      "enabled": true,
+      "enabled": false,
       "bind_host": "0.0.0.0",
       "port": 8765,
       "fps": 10,
@@ -867,7 +868,10 @@
         "damage",
         "weather",
         "flags"
-      ]
+      ],
+      "hide_setup_in_garage": false,
+      "privacy_image_path": "",
+      "privacy_display_mode": "centered"
     },
     "relative": {
       "enabled": false,
@@ -899,6 +903,10 @@
       "render_interval_seconds": 0.2,
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
+      "show_pit_stop_lap": true,
+      "pit_alternate_seconds": 3.0,
+      "pit_stop_lap_laps": 3,
+      "pit_font_size": 22,
       "maximum_categories": 3,
       "player_category_rows": 8,
       "other_category_rows": 3,
@@ -910,7 +918,6 @@
       "show_header_local_time": true,
       "show_header_grip": true,
       "show_header_track_limits": true,
-      "show_header_source": true,
       "show_column_legend": false,
       "show_position_change": true,
       "show_country_flag": true,
@@ -933,7 +940,6 @@
       "show_invalid_lap_status": true,
       "show_pit_status": true,
       "show_track_limits_column": true,
-      "show_penalty_column": true,
       "show_energy": true,
       "show_damage": true,
       "enable_local_api": true,
@@ -1014,7 +1020,6 @@
       "player_opacity": 1,
       "show_header_split": true,
       "background_enabled": true,
-      "detach_penalty_column": true,
       "driver_name_format": "full",
       "position_animation_enabled": true,
       "position_animation_seconds": 3
@@ -1339,7 +1344,7 @@
         },
         "delta_bar": {
           "enabled": true,
-          "locked": true
+          "locked": false
         },
         "split": {
           "enabled": true,
@@ -1896,6 +1901,10 @@
       "render_interval_seconds": 0.2,
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
+      "show_pit_stop_lap": true,
+      "pit_alternate_seconds": 3.0,
+      "pit_stop_lap_laps": 3,
+      "pit_font_size": 24,
       "maximum_categories": 3,
       "position_change_in_class": true,
       "show_global_header": true,
@@ -1905,7 +1914,6 @@
       "show_header_local_time": true,
       "show_header_grip": true,
       "show_header_track_limits": true,
-      "show_header_source": true,
       "show_column_legend": true,
       "standings_data_hold_seconds": 2,
       "show_gap": true,
@@ -1919,7 +1927,6 @@
       "tyre_icon_scale": 1.25,
       "show_invalid_lap_status": true,
       "show_pit_status": true,
-      "show_penalty_column": true,
       "show_energy": true,
       "show_damage": true,
       "enable_local_api": true,
@@ -2014,9 +2021,8 @@
       "show_delta": false,
       "delta_sample_laps": 5,
       "delta_background_opacity": 0.85,
+      "planned_pit_loss_seconds": 0.0,
       "show_track_limits_column": true,
-      "detach_penalty_column": true,
-      "penalty_column_gap": 0.0,
       "fuel_capacity_defaults_l": {
         "LMP2": 75.0,
         "LMP2_WEC": 63.0,
@@ -2103,7 +2109,7 @@
       }
     },
     "url": {
-      "enabled": true,
+      "enabled": false,
       "bind_host": "0.0.0.0",
       "port": 8765,
       "fps": 10,
@@ -2120,7 +2126,10 @@
         "damage",
         "weather",
         "flags"
-      ]
+      ],
+      "hide_setup_in_garage": false,
+      "privacy_image_path": "",
+      "privacy_display_mode": "centered"
     },
     "relative": {
       "enabled": false,
@@ -2152,6 +2161,10 @@
       "render_interval_seconds": 0.2,
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
+      "show_pit_stop_lap": true,
+      "pit_alternate_seconds": 3.0,
+      "pit_stop_lap_laps": 3,
+      "pit_font_size": 22,
       "maximum_categories": 3,
       "player_category_rows": 8,
       "other_category_rows": 3,
@@ -2163,7 +2176,6 @@
       "show_header_local_time": true,
       "show_header_grip": true,
       "show_header_track_limits": true,
-      "show_header_source": true,
       "show_column_legend": false,
       "show_position_change": true,
       "show_country_flag": true,
@@ -2186,7 +2198,6 @@
       "show_invalid_lap_status": true,
       "show_pit_status": true,
       "show_track_limits_column": true,
-      "show_penalty_column": true,
       "show_energy": true,
       "show_damage": true,
       "enable_local_api": true,
@@ -2267,7 +2278,6 @@
       "player_opacity": 1,
       "show_header_split": true,
       "background_enabled": true,
-      "detach_penalty_column": true,
       "driver_name_format": "full",
       "position_animation_enabled": true,
       "position_animation_seconds": 3
@@ -2596,7 +2606,7 @@
             },
             "delta_bar": {
               "enabled": true,
-              "locked": true
+              "locked": false
             },
             "split": {
               "enabled": true,
@@ -3030,8 +3040,8 @@
           "show_overall_leader_marker": true,
           "show_class_leader_markers": true,
           "smooth_vehicle_motion": true,
-      "show_pit_exit_blue_number": true,
-      "pit_exit_blue_laps": 2,
+          "show_pit_exit_blue_number": true,
+          "pit_exit_blue_laps": 2,
           "show_only_same_class": false,
           "maximum_visible_lap_difference": 99,
           "flip_vertical": true,
@@ -3152,6 +3162,10 @@
           "render_interval_seconds": 0.2,
           "lap_highlight_seconds": 5,
           "pit_status_laps": 2,
+          "show_pit_stop_lap": true,
+          "pit_alternate_seconds": 3.0,
+          "pit_stop_lap_laps": 3,
+          "pit_font_size": 24,
           "maximum_categories": 3,
           "position_change_in_class": true,
           "show_global_header": true,
@@ -3161,7 +3175,6 @@
           "show_header_local_time": true,
           "show_header_grip": true,
           "show_header_track_limits": true,
-          "show_header_source": true,
           "show_column_legend": true,
           "standings_data_hold_seconds": 2,
           "show_gap": true,
@@ -3175,7 +3188,6 @@
           "tyre_icon_scale": 1.25,
           "show_invalid_lap_status": true,
           "show_pit_status": true,
-          "show_penalty_column": true,
           "show_energy": true,
           "show_damage": true,
           "enable_local_api": true,
@@ -3270,9 +3282,8 @@
           "show_delta": false,
           "delta_sample_laps": 5,
           "delta_background_opacity": 0.85,
+          "planned_pit_loss_seconds": 0.0,
           "show_track_limits_column": true,
-          "detach_penalty_column": true,
-          "penalty_column_gap": 0.0,
           "fuel_capacity_defaults_l": {
             "LMP2": 75.0,
             "LMP2_WEC": 63.0,
@@ -3359,7 +3370,7 @@
           }
         },
         "url": {
-          "enabled": true,
+          "enabled": false,
           "bind_host": "0.0.0.0",
           "port": 8765,
           "fps": 10,
@@ -3375,7 +3386,10 @@
             "damage",
             "weather",
             "flags"
-          ]
+          ],
+          "hide_setup_in_garage": false,
+          "privacy_image_path": "",
+          "privacy_display_mode": "centered"
         },
         "relative": {
           "enabled": false,
@@ -3407,6 +3421,10 @@
           "render_interval_seconds": 0.2,
           "lap_highlight_seconds": 5,
           "pit_status_laps": 2,
+          "show_pit_stop_lap": true,
+          "pit_alternate_seconds": 3.0,
+          "pit_stop_lap_laps": 3,
+          "pit_font_size": 22,
           "maximum_categories": 3,
           "player_category_rows": 8,
           "other_category_rows": 3,
@@ -3418,7 +3436,6 @@
           "show_header_local_time": true,
           "show_header_grip": true,
           "show_header_track_limits": true,
-          "show_header_source": true,
           "show_column_legend": false,
           "show_position_change": true,
           "show_country_flag": true,
@@ -3441,7 +3458,6 @@
           "show_invalid_lap_status": true,
           "show_pit_status": true,
           "show_track_limits_column": true,
-          "show_penalty_column": true,
           "show_energy": true,
           "show_damage": true,
           "enable_local_api": true,
@@ -3522,7 +3538,6 @@
           "player_opacity": 1,
           "show_header_split": true,
           "background_enabled": true,
-          "detach_penalty_column": true,
           "driver_name_format": "full",
           "position_animation_enabled": true,
           "position_animation_seconds": 3
@@ -3851,7 +3866,7 @@
             },
             "delta_bar": {
               "enabled": true,
-              "locked": true
+              "locked": false
             },
             "split": {
               "enabled": true,
@@ -4285,8 +4300,8 @@
           "show_overall_leader_marker": true,
           "show_class_leader_markers": true,
           "smooth_vehicle_motion": true,
-      "show_pit_exit_blue_number": true,
-      "pit_exit_blue_laps": 2,
+          "show_pit_exit_blue_number": true,
+          "pit_exit_blue_laps": 2,
           "show_only_same_class": false,
           "maximum_visible_lap_difference": 99,
           "flip_vertical": true,
@@ -4407,6 +4422,10 @@
           "render_interval_seconds": 0.2,
           "lap_highlight_seconds": 5,
           "pit_status_laps": 2,
+          "show_pit_stop_lap": true,
+          "pit_alternate_seconds": 3.0,
+          "pit_stop_lap_laps": 3,
+          "pit_font_size": 24,
           "maximum_categories": 3,
           "position_change_in_class": true,
           "show_global_header": true,
@@ -4416,7 +4435,6 @@
           "show_header_local_time": true,
           "show_header_grip": true,
           "show_header_track_limits": true,
-          "show_header_source": true,
           "show_column_legend": true,
           "standings_data_hold_seconds": 2,
           "show_gap": true,
@@ -4430,7 +4448,6 @@
           "tyre_icon_scale": 1.25,
           "show_invalid_lap_status": true,
           "show_pit_status": true,
-          "show_penalty_column": true,
           "show_energy": true,
           "show_damage": true,
           "enable_local_api": true,
@@ -4525,9 +4542,8 @@
           "show_delta": false,
           "delta_sample_laps": 5,
           "delta_background_opacity": 0.85,
+          "planned_pit_loss_seconds": 0.0,
           "show_track_limits_column": true,
-          "detach_penalty_column": true,
-          "penalty_column_gap": 0.0,
           "fuel_capacity_defaults_l": {
             "LMP2": 75.0,
             "LMP2_WEC": 63.0,
@@ -4614,7 +4630,7 @@
           }
         },
         "url": {
-          "enabled": true,
+          "enabled": false,
           "bind_host": "0.0.0.0",
           "port": 8765,
           "fps": 10,
@@ -4630,7 +4646,10 @@
             "damage",
             "weather",
             "flags"
-          ]
+          ],
+          "hide_setup_in_garage": false,
+          "privacy_image_path": "",
+          "privacy_display_mode": "centered"
         },
         "relative": {
           "enabled": false,
@@ -4662,6 +4681,10 @@
           "render_interval_seconds": 0.2,
           "lap_highlight_seconds": 5,
           "pit_status_laps": 2,
+          "show_pit_stop_lap": true,
+          "pit_alternate_seconds": 3.0,
+          "pit_stop_lap_laps": 3,
+          "pit_font_size": 22,
           "maximum_categories": 3,
           "player_category_rows": 8,
           "other_category_rows": 3,
@@ -4673,7 +4696,6 @@
           "show_header_local_time": true,
           "show_header_grip": true,
           "show_header_track_limits": true,
-          "show_header_source": true,
           "show_column_legend": false,
           "show_position_change": true,
           "show_country_flag": true,
@@ -4696,7 +4718,6 @@
           "show_invalid_lap_status": true,
           "show_pit_status": true,
           "show_track_limits_column": true,
-          "show_penalty_column": true,
           "show_energy": true,
           "show_damage": true,
           "enable_local_api": true,
@@ -4777,7 +4798,6 @@
           "player_opacity": 1,
           "show_header_split": true,
           "background_enabled": true,
-          "detach_penalty_column": true,
           "driver_name_format": "full",
           "position_animation_enabled": true,
           "position_animation_seconds": 3

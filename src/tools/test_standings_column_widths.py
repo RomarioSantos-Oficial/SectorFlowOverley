@@ -53,21 +53,21 @@ BASE_COLUMNS = (
     ("tyre", 76.0),
     ("energy", 105.0),
 )
-FLEXIBLE = {"driver", "flag", "tyre", "badge", "brand"}
+FLEXIBLE = {"driver", "flag", "tyre", "badge", "brand", "pit"}
 FLEXIBLE_MINIMUMS = {
     "driver": 72.0, "flag": 24.0, "tyre": 24.0, "badge": 24.0,
-    "brand": 24.0,
+    "brand": 24.0, "pit": 48.0,
 }
 # Larguras automáticas medidas do texto/altura da linha (exemplo).
 MEASURED = {
-    "position": 44.0, "change": 58.0, "pit": 72.0, "number": 52.0,
+    "position": 44.0, "change": 58.0, "number": 52.0,
     "laps": 48.0, "best": 118.0, "last": 118.0, "gap": 96.0,
     "energy": 92.0,
 }
 # Valores do screenshot da Joana.
 JOANA_WIDTHS = {
     "flag": 46.5, "badge": 76.0, "driver": 152.0, "brand": 78.0,
-    "tyre": 72.0,
+    "tyre": 72.0, "pit": 140.0,
 }
 
 

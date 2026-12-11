@@ -1,7 +1,7 @@
 """Atalhos globais do Windows (RegisterHotKey), defensivos fora dele.
 
 Fora do Windows, ou se o registro falhar, tudo vira no-op silencioso e o
-programa continua com os atalhos internos do Qt (F12 etc.).
+programa continua com os atalhos internos do Qt (F11 etc.).
 """
 from __future__ import annotations
 

@@ -24,6 +24,7 @@ from typing import Any
 from ..base.classes import CLASS_DEFINITIONS, canonical_class, driver_class_text
 from ..base.yellow import standings_under_yellow
 from ..base.config_defaults import config_bool
+from ..base.pit_cell import pit_cell_text
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
     estimate_laps,
@@ -174,6 +175,8 @@ class StandingsLogic:
         self._pit_elapsed: dict[int, float] = {}
         self._pit_was_inside: dict[int, bool] = {}
         self._pit_exit_lap: dict[int, int] = {}
+        self._pit_stop_lap: dict[int, int] = {}
+        self._pit_anchor: dict[int, float] = {}
         self._previous_best_laps: dict[int, float] = {}
         self._personal_best_until: dict[int, float] = {}
         self._observed_laps_once = False
@@ -212,6 +215,8 @@ class StandingsLogic:
         self._pit_elapsed.clear()
         self._pit_was_inside.clear()
         self._pit_exit_lap.clear()
+        self._pit_stop_lap.clear()
+        self._pit_anchor.clear()
         self._previous_best_laps.clear()
         self._personal_best_until.clear()
         self._observed_laps_once = False
@@ -1137,6 +1142,10 @@ class StandingsLogic:
             getattr(driver, "pitting", False)
         )
         active_pit = in_pits and not in_garage
+        session_number = int(getattr(session, "session", 0) or 0)
+        # Mesma identificação de sessão do cabeçalho: corrida é
+        # 10-13; practice (1-4) e quali (5-8) não são corrida.
+        is_race = 10 <= session_number <= 13
         completed_laps = int(_live_scoring_value(driver, "laps", 0) or 0)
         finish_status = int(getattr(driver, "finish_status", 0) or 0)
         was_in_pits = self._pit_was_inside.get(slot_id, False)
@@ -1144,8 +1153,26 @@ class StandingsLogic:
             self._pit_started.pop(slot_id, None)
             self._pit_elapsed.pop(slot_id, None)
             self._pit_exit_lap.pop(slot_id, None)
+            self._pit_stop_lap.pop(slot_id, None)
+            self._pit_anchor.pop(slot_id, None)
         elif active_pit:
+            if not was_in_pits:
+                # Parada nova: a volta da parada e o tempo atualizam
+                # juntos, sempre que parar no pit. A volta da parada
+                # só é registrada em corrida; em practice/quali a
+                # célula mostra apenas o tempo de pit.
+                if is_race:
+                    self._pit_stop_lap[slot_id] = completed_laps + 1
+                else:
+                    self._pit_stop_lap.pop(slot_id, None)
+                self._pit_anchor[slot_id] = now
+                self._pit_started[slot_id] = now
             self._pit_started.setdefault(slot_id, now)
+            self._pit_anchor.setdefault(slot_id, self._pit_started[slot_id])
+            if is_race:
+                self._pit_stop_lap.setdefault(slot_id, completed_laps + 1)
+            else:
+                self._pit_stop_lap.pop(slot_id, None)
             self._pit_elapsed[slot_id] = now - self._pit_started[slot_id]
             self._pit_exit_lap.pop(slot_id, None)
         else:
@@ -1153,30 +1180,38 @@ class StandingsLogic:
                 self._pit_exit_lap[slot_id] = completed_laps
             self._pit_started.pop(slot_id, None)
         self._pit_was_inside[slot_id] = active_pit
-        pit_status_laps = max(
-            0,
-            int(self.config.get("pit_status_laps", 2) or 0),
-        )
-        pit_exit_lap = self._pit_exit_lap.get(slot_id)
-        session_number = int(getattr(session, "session", 0) or 0)
+        if not is_race:
+            # Practice/quali nunca exibem volta da parada, mesmo que
+            # um estado anterior tenha registrado uma.
+            self._pit_stop_lap.pop(slot_id, None)
         pit_status_label = (
             "DNF"
-            if in_garage and 10 <= session_number <= 13
+            if in_garage and is_race
             else "GAR"
             if in_garage
             else ""
         )
+        pit_stop_lap = self._pit_stop_lap.get(slot_id)
+        pit_text = pit_cell_text(
+            now=now,
+            anchor=self._pit_anchor.get(slot_id),
+            active_pit=active_pit,
+            label=pit_status_label,
+            pit_time_s=self._pit_elapsed.get(slot_id, 0.0),
+            stop_lap=pit_stop_lap,
+            exit_lap=self._pit_exit_lap.get(slot_id),
+            completed_laps=completed_laps,
+            show_stop_lap=config_bool(
+                self.config.get("show_pit_stop_lap", True), True
+            ),
+            is_race=is_race,
+            alternate_seconds=self.config.get("pit_alternate_seconds", 3.0),
+            pit_time_laps=self.config.get("pit_status_laps", 2),
+            stop_lap_laps=self.config.get("pit_stop_lap_laps", 3),
+        )
         pit_status_visible = config_bool(
             self.config.get("show_pit_status", True), True
-        ) and (
-            bool(pit_status_label)
-            or active_pit
-            or (
-                not in_garage
-                and pit_exit_lap is not None
-                and completed_laps < pit_exit_lap + pit_status_laps
-            )
-        )
+        ) and bool(pit_text)
         car_number = (
             extra.car_number
             or str(getattr(driver, "car_number", "") or "")
@@ -1331,6 +1366,8 @@ class StandingsLogic:
             pit_time_s=self._pit_elapsed.get(slot_id, 0.0),
             pit_status_visible=pit_status_visible,
             pit_status_label=pit_status_label,
+            pit_stop_lap=int(pit_stop_lap or 0),
+            pit_cell_text=pit_text,
         )
 
     @staticmethod
@@ -1522,16 +1559,53 @@ class StandingsLogic:
                 default=leader_reference,
             )
             current_lap = lap_reference.display_lap if lap_reference is not None else 0
-            # O total do cabecalho pertence a categoria e, portanto, usa o
-            # lider da classe. O Lap Timer calcula separadamente o total do
-            # jogador e desconta as voltas confirmadas que ele perdeu.
+            # Regra do cabeçalho (pedida pela Joana): na categoria do
+            # jogador as voltas contam pelo líder DA CATEGORIA; se esse
+            # líder estiver 1+ volta à frente do jogador, a conta passa
+            # a ser pelo próprio JOGADOR dentro da categoria dele
+            # (volta atual e total dele), porque o total do líder não é
+            # a corrida que o jogador vai completar. Nas demais
+            # categorias vale o líder da classe. Em todos os casos o
+            # fim é definido pelo líder GERAL (ver project_race_laps) e
+            # a perda prevista de pit configurada entra na conta da
+            # categoria do jogador.
             prediction_reference = leader_reference
             prediction_rows = class_rows
+            reference_kind = "class_leader"
+            pit_loss_s = 0.0
+            if is_race and is_player_class and leader_reference is not None:
+                player_row = next(
+                    (row for row in class_rows if row.is_player), None
+                )
+                if player_row is not None:
+                    track_length = float(
+                        getattr(session, "track_length_m", 0.0) or 0.0
+                    )
+                    if self._laps_down_to_leader(
+                        player_row, leader_reference, track_length
+                    ) >= 1:
+                        prediction_reference = player_row
+                        current_lap = player_row.display_lap
+                        reference_kind = "player"
+                    try:
+                        pit_loss_s = max(
+                            0.0,
+                            float(
+                                self.config.get(
+                                    "planned_pit_loss_seconds", 0.0
+                                )
+                                or 0.0
+                            ),
+                        )
+                    except (TypeError, ValueError):
+                        pit_loss_s = 0.0
             if is_race:
                 total_text, total_calc = self._total_laps_info(
                     prediction_reference,
                     session,
                     prediction_rows,
+                    pit_loss_s=pit_loss_s,
+                    reference_kind=reference_kind,
                 )
             else:
                 total_text, total_calc = "--", "session_not_race"
@@ -1754,7 +1828,39 @@ class StandingsLogic:
         return text
 
     @staticmethod
-    def _total_laps_info(reference: StandingRow | None, session: Any, class_rows: list[StandingRow] | None = None) -> tuple[str, str]:
+    def _laps_down_to_leader(
+        player: StandingRow,
+        leader: StandingRow,
+        track_length_m: float,
+    ) -> int:
+        """Voltas confirmadas do jogador atrás do líder da categoria.
+
+        Mesma confirmação da projeção: dado oficial de voltas atrás do
+        líder geral (diferença entre jogador e líder da classe) quando
+        ele existe; senão, a parte inteira da diferença de progresso.
+        """
+        if player.slot_id == leader.slot_id:
+            return 0
+        official = player.laps_behind_leader - leader.laps_behind_leader
+        if official > 0:
+            return official
+        if official == 0 and (
+            player.laps_behind_leader or leader.laps_behind_leader
+        ):
+            return 0
+        def progress(row: StandingRow) -> float:
+            fraction = (
+                max(0.0, min(0.999999, row.lap_distance_m / track_length_m))
+                if track_length_m > 1.0
+                else 0.0
+            )
+            return max(0, row.laps) + fraction
+
+        gap = progress(leader) - progress(player)
+        return max(0, math.floor(gap + 1e-6))
+
+    @staticmethod
+    def _total_laps_info(reference: StandingRow | None, session: Any, class_rows: list[StandingRow] | None = None, *, pit_loss_s: float = 0.0, reference_kind: str = "class_leader") -> tuple[str, str]:
         """Retorna o total usando exatamente a regra do Lap Timer."""
         if reference is None:
             return "--", "no_ref"
@@ -1770,12 +1876,14 @@ class StandingsLogic:
             list(class_rows or [reference]),
             int(reference.laps),
             lap_fraction,
+            pit_loss_s=pit_loss_s,
         )
         if estimate is None:
             return "--", "lap_timer:no_time"
         return (
             f"{estimate:.1f}",
-            f"lap_timer:est={estimate:.3f} rem={remaining_laps or 0.0:.3f}",
+            f"lap_timer:est={estimate:.3f} rem={remaining_laps or 0.0:.3f}"
+            f" ref={reference_kind} pit_loss={pit_loss_s:.0f}s",
         )
 
     @staticmethod

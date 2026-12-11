@@ -55,7 +55,9 @@ class WeatherUpdatePolicyTests(unittest.TestCase):
                 edit_mode=True,
             )
         )
-        self.assertTrue(
+        # Fase B: desativado sem cliente de rede nao consome, nem em
+        # modo editar; a excecao e so o publicado com cliente ativo.
+        self.assertFalse(
             weather_should_update(
                 enabled=False,
                 visible=False,

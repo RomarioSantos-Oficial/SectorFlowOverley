@@ -2,6 +2,24 @@
 
 ## Não lançado
 
+- Fase B (performance e robustez): clima, pneus e bateria só reaplicam
+  layout/estilo quando algo estrutural muda (largura, configuração ou
+  blocos visíveis), e o traço de referência do delta é reconstruído uma
+  vez por volta de referência, não a cada atualização. Widget
+  desativado não consome: sem atualização, sem timers internos e sem
+  processo isolado (exceção: publicado no compartilhamento de rede com
+  cliente ativo, como o clima oculto localmente). Widget isolado que
+  cair religa sozinho com backoff e limite para não entrar em loop, e
+  erros do programa vão para um log rotativo
+  (`SectorFlow/logs/sectorflow.log`) com o motivo.
+- Voltas do cabeçalho do Standings: na categoria do jogador conta pelo
+  líder da categoria; se ele estiver 1+ volta à frente do jogador,
+  conta pelo próprio jogador. O fim continua definido pelo líder geral,
+  volta muito lenta de amarela/incidente não vira ritmo de referência e
+  o editor tem a perda prevista no pit para descontar das voltas dentro
+  do tempo restante (padrão 0, sem desconto). Fuel Time passa a mostrar
+  o fator limitante do pit (combustível/energia/pneus) ao lado das
+  voltas, sem mudar nenhum número do cálculo de combustível.
 - Animação de troca de posição no Standings/Relative: bloco de posição
   muda para a cor de ganho/perda por alguns segundos com transição
   suave (editor: ligar/desligar e duração), sem animar na primeira

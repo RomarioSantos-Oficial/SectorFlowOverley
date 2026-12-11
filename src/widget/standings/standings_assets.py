@@ -297,17 +297,42 @@ class BadgeImageStore:
         return cached if not cached.isNull() else None
 
 
+def default_flag_path(project_root: Path, config: dict[str, Any]) -> Path:
+    """Arquivo da bandeira padrao (imagem da Joana), configuravel.
+
+    ``default_flag_image`` na config pode apontar outro arquivo
+    (relativo a raiz do projeto ou absoluto); sem a chave, vale
+    ``images/flags/default_country.png``.
+    """
+    configured = str(
+        config.get("default_flag_image", "images/flags/default_country.png")
+        or "images/flags/default_country.png"
+    ).strip()
+    candidate = Path(configured)
+    if not candidate.is_absolute():
+        candidate = Path(project_root) / candidate
+    return candidate
+
+
 class CountryFlagStore(QObject):
     """Cache leve de bandeiras baixadas do CDN da Flagpedia.
 
     O Qt faz a requisicao de forma assincrona. Na primeira aparicao de um pais,
     enquanto a imagem baixa, o widget usa o emoji existente. O PNG fica salvo
     para as proximas execucoes.
+
+    Pais desconhecido (sem codigo resolvivel) ou bandeira que nao
+    baixou (falha registrada) usa a bandeira padrao da Joana
+    (``images/flags/default_country.png``; copia embutida em
+    ``default_flag_image.py`` quando o arquivo nao esta em disco),
+    nunca o globo. Com ``use_flag_images`` desligado, nada muda: o
+    widget continua no emoji, como o usuario configurou.
     """
 
     DEFAULT_URL = "https://flagcdn.com/40x30/{code}.png"
     MAX_DOWNLOAD_BYTES = 256 * 1024
     MAX_PIXMAP_CACHE = 256
+    _DEFAULT_KEY = "__default__"
 
     def __init__(
         self,
@@ -331,6 +356,9 @@ class CountryFlagStore(QObject):
         previous_cache = str(
             self.config.get("flag_cache_directory", "data/flags")
         )
+        previous_default = str(
+            self.config.get("default_flag_image", "")
+        )
         self.config = dict(config)
         current_url = str(
             self.config.get("flag_provider_url", self.DEFAULT_URL)
@@ -338,7 +366,14 @@ class CountryFlagStore(QObject):
         current_cache = str(
             self.config.get("flag_cache_directory", "data/flags")
         )
-        if (previous_url, previous_cache) != (current_url, current_cache):
+        current_default = str(
+            self.config.get("default_flag_image", "")
+        )
+        if (previous_url, previous_cache, previous_default) != (
+            current_url,
+            current_cache,
+            current_default,
+        ):
             self._originals.clear()
             self._pixmaps.clear()
             self._failed_until.clear()
@@ -356,12 +391,13 @@ class CountryFlagStore(QObject):
         width: int,
         height: int,
     ) -> QPixmap | None:
-        iso = country_code(nationality, code)
-        if len(iso) != 2 or not iso.isalpha():
-            return None
-        iso = iso.upper()
         width = max(1, int(width))
         height = max(1, int(height))
+        iso = country_code(nationality, code)
+        if len(iso) != 2 or not iso.isalpha():
+            # Pais nao identificado: bandeira padrao da Joana.
+            return self._default_pixmap(width, height)
+        iso = iso.upper()
         cache_key = (iso, width, height)
         cached = self._pixmaps.get(cache_key)
         if cached is not None:
@@ -378,8 +414,26 @@ class CountryFlagStore(QObject):
                     self._originals[iso] = source
             if source is None:
                 self._schedule(iso)
+                if time.monotonic() < self._failed_until.get(iso, 0.0):
+                    # Bandeira indisponivel (download falhou): padrao
+                    # da Joana ate a proxima tentativa. Enquanto o
+                    # primeiro download esta a caminho, quem chama
+                    # mostra o emoji do pais, sem piscar a padrao.
+                    return self._default_pixmap(width, height)
                 return None
 
+        return self._scaled(source, cache_key, width, height)
+
+    def _scaled(
+        self,
+        source: QPixmap,
+        cache_key: tuple[str, int, int],
+        width: int,
+        height: int,
+    ) -> QPixmap | None:
+        # KeepAspectRatio: a celula nao muda de tamanho e a imagem
+        # (bandeira do pais ou padrao) nunca deforma; quem desenha
+        # centraliza o pixmap resultante na celula.
         scaled = source.scaled(
             width,
             height,
@@ -393,6 +447,35 @@ class CountryFlagStore(QObject):
         while len(self._pixmaps) > self.MAX_PIXMAP_CACHE:
             self._pixmaps.popitem(last=False)
         return scaled
+
+    def _default_pixmap(self, width: int, height: int) -> QPixmap | None:
+        if not config_bool(self.config.get("use_flag_images", True), True):
+            return None
+        cache_key = (self._DEFAULT_KEY, width, height)
+        cached = self._pixmaps.get(cache_key)
+        if cached is not None:
+            self._pixmaps.move_to_end(cache_key)
+            return cached
+        source = self._originals.get(self._DEFAULT_KEY)
+        if source is None:
+            path = default_flag_path(self.project_root, self.config)
+            if path.is_file():
+                candidate = QPixmap(str(path))
+                if not candidate.isNull():
+                    source = candidate
+            if source is None:
+                # PNG binario nao viaja no push_files (so UTF-8): a
+                # copia embutida garante a imagem mesmo sem o arquivo.
+                from .default_flag_image import default_flag_png_bytes
+
+                candidate = QPixmap()
+                if candidate.loadFromData(default_flag_png_bytes(), "PNG"):
+                    if not candidate.isNull():
+                        source = candidate
+            if source is None:
+                return None
+            self._originals[self._DEFAULT_KEY] = source
+        return self._scaled(source, cache_key, width, height)
 
     def _schedule(self, iso: str) -> None:
         if not config_bool(self.config.get("use_flag_images", True), True):

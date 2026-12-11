@@ -42,6 +42,19 @@ class LMURestSnapshot:
                 return None
         return self.payloads[name]
 
+    def age_s(self, name: str, *, now: float | None = None) -> float | None:
+        """Idade do payload em segundos, ou ``None`` sem carimbo.
+
+        Carimbo e o instante (monotonico) em que a resposta REST foi
+        concluida. Quem consome usa a idade para nao deixar um payload
+        velho sobrescrever dado atual de outra fonte.
+        """
+        updated = self.updated_at.get(name, 0.0)
+        if updated <= 0.0:
+            return None
+        checked_at = time.monotonic() if now is None else now
+        return max(0.0, checked_at - updated)
+
 
 class LMULocalRestClient:
     """Coleta a API local do LMU sem bloquear a telemetria de alta frequencia."""

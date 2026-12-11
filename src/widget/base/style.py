@@ -616,6 +616,54 @@ def contrast_ratio(foreground: Any, background: Any) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
+def category_cell_text_color(
+    background: Any, preferred: Any = None
+) -> str:
+    """Texto da celula do nome da categoria: sempre branco.
+
+    Pedido da Joana: letras brancas sobre a cor da categoria em todas
+    as categorias (o LMGT3 verde caia para preto pelo maior contraste
+    e destoava do LMP2). ``background``/``preferred`` ficam na
+    assinatura por compatibilidade; quem decide a sombra discreta
+    para cores claras e :func:`category_cell_needs_shadow`.
+    """
+    return "#FFFFFF"
+
+
+def category_cell_needs_shadow(background: Any) -> bool:
+    """Branco sobre esta cor precisa de sombra discreta p/ legibilidade?
+
+    Verdadeiro quando o contraste do branco fica abaixo de 4.5:1
+    (P2E, GTE, LMGT3 e LMGT4 nas cores padronizadas). O texto continua
+    branco; so ganha sombra/contorno leve no desenho.
+    """
+    if not is_valid_color(background):
+        return False
+    return contrast_ratio("#FFFFFF", background) < 4.5
+
+
+def category_cell_fill_bounds(
+    cell_left: float,
+    cell_width: float,
+    gap: float,
+    header_top: float,
+    header_height: float,
+) -> tuple[float, float, float, float]:
+    """Retangulo (x, y, largura, altura) do fundo da celula da categoria.
+
+    A cor da categoria ocupa 100% do fundo da celula: altura total do
+    cabecalho (sem a faixa inferior sem cor) e largura ate o inicio
+    da celula seguinte, absorvendo o espacamento entre blocos (sem
+    margem/faixa sem cor ao redor).
+    """
+    return (
+        float(cell_left),
+        float(header_top),
+        max(1.0, float(cell_width) + max(0.0, float(gap))),
+        max(1.0, float(header_height)),
+    )
+
+
 def legible_panel_opacity(
     requested: Any,
     *,
@@ -711,6 +759,10 @@ def editor_stylesheet(tokens: WidgetTokens) -> str:
     {root} QLabel#sectionTitle {{ color: {tokens.accent}; font-size: 12px;
         font-weight: 800; letter-spacing: 2px; padding-top: {int(SPACING_SM)}px; }}
     {root} QLabel#mutedNote {{ color: {tokens.muted}; }}
+    {root} QLabel#statusOn {{ font-weight: 700; padding: 8px;
+        border-radius: 6px; background: #14532d; color: #ffffff; }}
+    {root} QLabel#statusOff {{ font-weight: 700; padding: 8px;
+        border-radius: 6px; background: #7f1d1d; color: #ffffff; }}
     {root} QGroupBox {{ background: {tokens.panel};
         border: 1px solid {tokens.border}; border-radius: {radius}px;
         margin-top: {int(SPACING_LG)}px; padding: {int(SPACING_MD)}px;
@@ -1209,6 +1261,9 @@ __all__ = [
     "WidgetTokens",
     "alert_band",
     "apply_editor_style",
+    "category_cell_fill_bounds",
+    "category_cell_needs_shadow",
+    "category_cell_text_color",
     "apply_tabular_numbers",
     "clamp_fraction",
     "contrast_ratio",

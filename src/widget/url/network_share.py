@@ -119,6 +119,58 @@ def dashboard_url(config: dict[str, Any], hosts: list[str] | None = None) -> str
     return f"http://{candidates[0]}:{port}/"
 
 
+def widget_url(
+    config: dict[str, Any], widget_id: str, hosts: list[str] | None = None
+) -> str:
+    """Link direto de um widget, para colar no navegador/OBS.
+
+    Mesmo IP atual e porta configurada do painel: se o roteador
+    trocar o IP do PC ou a porta mudar no editor, o link acompanha.
+    """
+    port = _safe_port(config.get("port", DEFAULT_PORT))
+    candidates = hosts if hosts else detect_network_hosts()
+    return f"http://{candidates[0]}:{port}/widget/{widget_id}"
+
+
+PRIVACY_SCREEN_PATH = "/privacy-screen"
+
+
+def privacy_url(config: dict[str, Any], hosts: list[str] | None = None) -> str:
+    """Link direto da tela de protecao, para colar no navegador/OBS.
+
+    Fonte separada que mostra so a imagem de protecao no modo
+    escolhido, nunca setup/telemetria. Mesmo IP atual e porta
+    configurada do painel e dos widgets.
+    """
+    port = _safe_port(config.get("port", DEFAULT_PORT))
+    candidates = hosts if hosts else detect_network_hosts()
+    return f"http://{candidates[0]}:{port}{PRIVACY_SCREEN_PATH}"
+
+
+def _alphabetical_key(name: str) -> str:
+    # Ordem alfabetica pelo nome exibido, sem acento nem caixa
+    # atrapalhando (ex.: "Água" junto dos A, "delta" junto dos D).
+    import unicodedata
+
+    decomposed = unicodedata.normalize("NFKD", str(name or ""))
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return plain.casefold()
+
+
+def sorted_widget_ids(
+    widget_ids: Iterable[str], labels: dict[str, str] | None = None
+) -> list[str]:
+    """Widgets em ordem alfabetica pelo nome exibido no idioma atual."""
+    names = labels or {}
+    return sorted(
+        widget_ids,
+        key=lambda key: (
+            _alphabetical_key(names.get(key, key.replace("_", " ").title())),
+            key,
+        ),
+    )
+
+
 def _safe_port(value: Any) -> int:
     try:
         port = int(float(value))
@@ -448,3 +500,350 @@ def windows_network_profiles(runner=None) -> list[dict[str, str]]:
         return parse_network_profiles(runner())
     except (OSError, subprocess.SubprocessError):
         return []
+
+
+# ------------------------------------------------- tela de protecao (streamer)
+# O jogo informa que o carro esta na garagem (in_garage/mInGarageStall),
+# mas nao em qual aba da interface a pessoa esta. O gatilho e a garagem:
+# com a opcao ligada, a tela compartilhada mostra so a imagem de protecao
+# enquanto estiver na garagem, escondendo setup/telemetria da transmissao.
+
+PRIVACY_IMAGE_EXTENSIONS = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+}
+
+
+def privacy_enabled(config: dict[str, Any]) -> bool:
+    """Opcao "Esconder setup na transmissao" (padrao desligado)."""
+    return config_bool(config.get("hide_setup_in_garage", False), False)
+
+
+def privacy_active(config: dict[str, Any], player_in_garage: bool) -> bool:
+    """Protecao valendo agora: opcao ligada E jogador na garagem."""
+    return privacy_enabled(config) and bool(player_in_garage)
+
+
+def player_in_garage(session: Any) -> bool:
+    """Jogador na garagem a partir da sessao (sem mudar a fonte)."""
+    for driver in list(getattr(session, "drivers", []) or []):
+        if bool(getattr(driver, "is_player", False)):
+            return bool(getattr(driver, "in_garage", False))
+    return False
+
+
+def privacy_image_mime(path: Any) -> str | None:
+    name = str(path or "").strip().lower()
+    for extension, mime in PRIVACY_IMAGE_EXTENSIONS.items():
+        if name.endswith(extension):
+            return mime
+    return None
+
+
+def load_privacy_image(config: dict[str, Any]) -> tuple[bytes, str]:
+    """Imagem de protecao: a escolhida pelo jogador ou a padrao.
+
+    Arquivo ausente, ilegivel ou de tipo nao suportado cai para a
+    imagem padrao do programa (logo SECTOR FLOW OVERLAY enviada pela
+    Joana), nunca para tela vazia nem para os widgets.
+    """
+    import os
+
+    path = str(config.get("privacy_image_path", "") or "").strip()
+    mime = privacy_image_mime(path)
+    if path and mime:
+        try:
+            with open(os.path.expandvars(os.path.expanduser(path)), "rb") as handle:
+                data = handle.read()
+            if data:
+                return data, mime
+        except OSError:
+            pass
+    # Import direto do arquivo: passar pelo pacote standings puxaria
+    # o editor Qt, e esta logica precisa rodar sem PySide6.
+    import importlib.util
+    import os as _os
+
+    module_path = _os.path.join(
+        _os.path.dirname(__file__), "privacy_default_image.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "sectorflow_privacy_default_image", module_path
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.privacy_default_image_bytes(), "image/jpeg"
+
+
+PRIVACY_DISPLAY_MODES = ("centered", "fullscreen")
+
+
+def privacy_display_mode(config: dict[str, Any]) -> str:
+    """Exibicao da imagem: centralizada 60% (padrao) ou tela cheia."""
+    mode = str(config.get("privacy_display_mode", "centered") or "").strip().lower()
+    return mode if mode in PRIVACY_DISPLAY_MODES else "centered"
+
+
+def protection_html(title: str = "SectorFlow", mode: str = "centered") -> str:
+    """Pagina compartilhada no estado protegido: so a imagem.
+
+    Sem lista de widgets, sem link de frame, sem nenhum dado de
+    setup/telemetria. Recarrega sozinha para voltar aos widgets ao
+    sair da garagem sem a pessoa precisar atualizar a pagina/OBS.
+    Centralizada: imagem no meio ocupando ~60% da tela, sem deformar
+    (object-fit contain). Tela cheia: ocupa a tela toda, sem deformar.
+    """
+    import html as _html
+
+    safe_title = _html.escape(str(title or "SectorFlow"))
+    if mode == "fullscreen":
+        img_style = "width:100%;height:100%"
+        body_style = ""
+    else:
+        img_style = "width:60%;height:60%"
+        body_style = "display:flex;align-items:center;justify-content:center"
+    return (
+        '<!doctype html><html><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="1">'
+        f"<title>{safe_title}</title>"
+        "<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;"
+        f"background:#000}}{body_style and 'body{' + body_style + '}' or ''}"
+        f"img{{display:block;{img_style};"
+        "object-fit:contain}</style></head>"
+        '<body><img src="/privacy-image" alt=""></body></html>'
+    )
+
+
+def player_in_session(session: Any) -> bool:
+    """Jogador dentro de uma sessao (nao menu principal/loading).
+
+    Mesma nocao de "dentro de sessao" dos widgets: conectado, tipo
+    de sessao valido e fora de menu/carregamento/replay. Menus e
+    outras telas fora da sessao nao mostram a protecao, igual aos
+    outros widgets nao aparecem neles.
+    """
+    if session is None:
+        return False
+    if not bool(getattr(session, "connected", False)):
+        return False
+    navigation = str(getattr(session, "navigation_state", "") or "")
+    if navigation in {"NAV_MAIN_MENU", "NAV_OPTIONS", "NAV_LOADING"}:
+        return False
+    if bool(getattr(session, "navigation_loading", False)):
+        return False
+    if bool(getattr(session, "is_replay_active", False)):
+        return False
+    if hasattr(session, "application_location"):
+        try:
+            location = int(getattr(session, "application_location", 0) or 0)
+        except (TypeError, ValueError):
+            location = 0
+        # 0=menu, 1=carregando: fora da sessao. 2=monitor/garagem,
+        # 3=pista: dentro da sessao.
+        if location in {0, 1}:
+            return False
+    try:
+        session_type = int(getattr(session, "session", 0) or 0)
+    except (TypeError, ValueError):
+        return False
+    return 1 <= session_type <= 8 or 10 <= session_type <= 13
+
+
+def _player_driver(session: Any) -> Any:
+    for driver in list(getattr(session, "drivers", []) or []):
+        if bool(getattr(driver, "is_player", False)):
+            return driver
+    return None
+
+
+def _number(value: Any) -> float:
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def player_driving_evidence(session: Any) -> bool:
+    """Sinais de que ela pegou o carro: controle ou movimento.
+
+    So isso: a localizacao (monitor/pista) NAO entra aqui. Na
+    garagem mexendo no setup o carro pode constar fora dos boxes
+    com a sessao sincronizada, e tratar isso como "dirigindo"
+    fazia a protecao nunca aparecer. Quem decide dentro/fora do
+    carro e a mesma deteccao que ativa standings e os outros
+    widgets (overlays_active), nao sinais separados.
+    """
+    if session is None:
+        return False
+    if getattr(session, "in_control_of_vehicle", None) is True:
+        return True
+    driver = _player_driver(session)
+    speeds = [
+        _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
+        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
+    ]
+    return max(speeds) > 5.0
+
+
+def garage_identified(
+    session: Any, overlays_active: bool | None = None
+) -> bool:
+    """Garagem identificada, amarrada a deteccao dos widgets.
+
+    Standings e os outros widgets so aparecem dentro do carro.
+    Entao, dentro da sessao, se eles ainda nao estao ativos e ela
+    nao esta no controle, ela esta na garagem/setup/monitor --
+    mesmo quando in_garage vem falso ou o piloto nao consta na
+    lista, que era quando a protecao nao mostrava.
+    """
+    if session is None:
+        return False
+    if player_in_garage(session):
+        return True
+    if getattr(session, "in_monitor", None) is True:
+        return True
+    try:
+        location = int(getattr(session, "application_location", 0) or 0)
+    except (TypeError, ValueError):
+        location = 0
+    if location == 2:
+        return True
+    return bool(
+        overlays_active is False
+        and getattr(session, "in_control_of_vehicle", None) is False
+    )
+
+
+def privacy_screen_html(protected: bool, mode: str = "centered") -> str:
+    """Fonte dedicada /privacy-screen para deixar fixa no OBS.
+
+    Protegido: so a imagem. Fora da garagem/no controle: pagina
+    transparente (a fonte some da cena), recarregando a cada segundo
+    para a imagem entrar/sair sozinha. Antes esta rota mostrava a
+    imagem sempre, entao a fonte ficava ativada na pista.
+    """
+    if protected:
+        return protection_html(mode=mode)
+    return (
+        '<!doctype html><html><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="1">'
+        "<title>SectorFlow</title>"
+        "<style>html,body{margin:0;width:100%;height:100%;"
+        "overflow:hidden;background:transparent}</style></head>"
+        "<body></body></html>"
+    )
+
+
+def explicit_garage_identified(session: Any) -> bool:
+    """Garagem/monitor afirmados pela fonte, sem inferencia.
+
+    Na tela de sessao do print (Posicoes/Tempo ao vivo/Configuracao
+    do carro) o REST pode publicar inControlOfVehicle=True com o
+    veiculo carregado, e _session_allows_overlays devolve True.
+    Usar overlays_active como veto absoluto fazia a protecao nunca
+    aparecer justamente nessa tela. Garagem/monitor explicitos
+    vencem esse veto; movimento continua liberando na hora.
+    """
+    if session is None:
+        return False
+    if player_in_garage(session):
+        return True
+    if getattr(session, "in_monitor", None) is True:
+        return True
+    try:
+        return int(getattr(session, "application_location", 0) or 0) == 2
+    except (TypeError, ValueError):
+        return False
+
+
+def privacy_status_reason(
+    config: dict[str, Any],
+    session: Any,
+    overlays_active: bool | None = None,
+) -> str:
+    """Motivo ao vivo da protecao, para o editor mostrar sem adivinhar.
+
+    Codigos: disabled, outside_session, active_garage, driving,
+    waiting_garage.
+    """
+    if not privacy_enabled(config):
+        return "disabled"
+    if not player_in_session(session) or bool(
+        getattr(session, "race_finished", False)
+    ):
+        return "outside_session"
+    driver = _player_driver(session)
+    speeds = [
+        _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
+        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
+    ]
+    if max(speeds) > 5.0:
+        return "driving"
+    if explicit_garage_identified(session):
+        return "active_garage"
+    if overlays_active is True:
+        # Standings ativo sem garagem/monitor explicito = dentro
+        # do carro: protecao some.
+        return "driving"
+    if overlays_active is None and player_driving_evidence(session):
+        return "driving"
+    if garage_identified(session, overlays_active):
+        return "active_garage"
+    return "waiting_garage"
+
+
+def privacy_desired(
+    config: dict[str, Any],
+    session: Any,
+    overlays_active: bool | None = None,
+) -> bool:
+    """Gatilho da protecao, na mesma logica dos widgets.
+
+    Na sessao e identificado que esta na garagem, a imagem aparece;
+    dentro do carro dirigindo, some; fora da sessao, nao aparece.
+    Garagem/monitor explicitos vencem overlays_active=True, que na
+    tela de monitor/setup pode vir verdadeiro com o veiculo
+    carregado e inControlOfVehicle=True (print da Joana).
+    """
+    return privacy_status_reason(config, session, overlays_active) == "active_garage"
+
+
+class PrivacyGate:
+    """Transicoes sem piscar e sem segurar a imagem ao sair.
+
+    Entrar na protecao e imediato (nunca vaza setup esperando).
+    Sair exige o sinal fora da garagem/no controle estavel por um
+    debounce curto (0,35 s): oscilacao breve do sinal nao pisca a
+    tela, e a saida de verdade libera em fracao de segundo, sem
+    atraso perceptivel nem imagem segurada.
+    """
+
+    EXIT_DEBOUNCE_S = 0.35
+
+    def __init__(self) -> None:
+        self.protected = False
+        self._exit_since: float | None = None
+
+    def update(self, desired: bool, now: float) -> bool:
+        if desired:
+            self.protected = True
+            self._exit_since = None
+        elif self.protected:
+            if self._exit_since is None:
+                self._exit_since = now
+            elif now - self._exit_since >= self.EXIT_DEBOUNCE_S:
+                self.protected = False
+                self._exit_since = None
+        return self.protected
+
+    def poll(self, now: float) -> bool:
+        """Reavalia a saida pendente mesmo sem novo dado de sessao."""
+        if self.protected and self._exit_since is not None:
+            if now - self._exit_since >= self.EXIT_DEBOUNCE_S:
+                self.protected = False
+                self._exit_since = None
+        return self.protected

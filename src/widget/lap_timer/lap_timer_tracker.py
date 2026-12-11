@@ -58,14 +58,22 @@ def estimate_laps(
     class_rows: list[Any],
     completed: int,
     fraction: float,
+    *,
+    pit_loss_s: float = 0.0,
 ) -> tuple[float | None, float | None]:
-    """Calcula a chegada pela bandeirada única definida pelo líder geral."""
+    """Calcula a chegada pela bandeirada única definida pelo líder geral.
+
+    ``pit_loss_s`` repassa a perda prevista em paradas do alvo para a
+    projeção (ver a fórmula em ``project_race_laps``); o padrão 0
+    mantém exatamente o cálculo anterior.
+    """
     projection = project_race_laps(
         session,
         driver,
         class_rows,
         target_completed_laps=completed,
         target_lap_fraction=fraction,
+        pit_loss_s=pit_loss_s,
     )
     if projection is None:
         return None, None

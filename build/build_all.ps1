@@ -2,13 +2,33 @@
 #   Build Completo - SectorFlow Overley 1.2.1
 #   Gera pacote portatil + instalador para Windows
 # ============================================================
-# Uso: .\build_all.ps1 [-SignWithCert "C:\cert\cert.pfx" -CertPassword "senha"]
+# Uso sem certificado (padrao atual): .\build\build_all.ps1
+# Uso com certificado PFX (senha pela variavel de ambiente):
+#   $env:SECTORFLOW_CERT_PASSWORD = "..."
+#   .\build\build_all.ps1 -SignWithCert "C:\cert\cert.pfx"
+# Uso com certificado no repositorio do Windows:
+#   .\build\build_all.ps1 -CertThumbprint <thumbprint>
 # ============================================================
 
 param(
     [string]$SignWithCert = "",
-    [string]$CertPassword = ""
+    [string]$CertThumbprint = ""
 )
+
+# Assina (quando ha certificado) via build\sign.ps1. A senha do PFX
+# vem de $env:SECTORFLOW_CERT_PASSWORD, nunca da linha de comando.
+function Invoke-Signing {
+    param([string[]]$Files)
+    if ($SignWithCert) {
+        & (Join-Path $PSScriptRoot "sign.ps1") -Files $Files -PfxPath $SignWithCert
+    } elseif ($CertThumbprint) {
+        & (Join-Path $PSScriptRoot "sign.ps1") -Files $Files -CertThumbprint $CertThumbprint
+    } else {
+        Write-Host "  Assinatura pulada (sem certificado): $($Files -join ', ')" -ForegroundColor Gray
+        return
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Assinatura falhou: $($Files -join ', ')" }
+}
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -76,6 +96,11 @@ foreach ($PrivateDirectory in $PrivateDataDirectories) {
 }
 Write-Host "  PyInstaller OK" -ForegroundColor Green
 
+# Assina o executavel NO dist, antes da copia portatil, do ZIP e do
+# instalador (o Inno empacota dist\SectorFlow): assinar so a copia
+# em app\ deixava o instalador com o exe sem assinatura.
+Invoke-Signing -Files @("dist\SectorFlow\SectorFlow.exe")
+
 # 6. Copiar para pasta de distribuicao
 Write-Host "[6/7] Preparando distribuicao..." -ForegroundColor Yellow
 $OutputDir = "app\SectorFlow"
@@ -89,15 +114,6 @@ foreach ($PrivateDirectory in $PrivateDataDirectories) {
     }
 }
 Write-Host "  Distribuido em: $OutputDir" -ForegroundColor Green
-
-# Assinatura (opcional)
-if ($SignWithCert -ne "") {
-    Write-Host "  Assinando executavel..." -ForegroundColor Yellow
-    .\sign.ps1 -pfxPath $SignWithCert -pfxPassword $CertPassword
-    Write-Host "  Assinatura OK" -ForegroundColor Green
-} else {
-    Write-Host "  Assinatura pulada (sem certificado)" -ForegroundColor Gray
-}
 
 $PortableZip = Join-Path $ProjectRoot "app\SectorFlow_Portable_1.2.1.zip"
 if (Test-Path $PortableZip) { Remove-Item -LiteralPath $PortableZip -Force }
@@ -130,6 +146,7 @@ if (-not $InnoCompiler) {
 Write-Host "[7/7] Gerando instalador com Inno Setup 6..." -ForegroundColor Yellow
 & $InnoCompiler "/Q" "build\sectorflow_installer.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup falhou." }
+Invoke-Signing -Files @("app\SectorFlow_Setup_1.2.1.exe")
 Write-Host "  Instalador: app\SectorFlow_Setup_1.2.1.exe" -ForegroundColor Green
 Write-Host ""
 Write-Host "  Para distribuir SEM instalador:" -ForegroundColor Yellow

@@ -37,11 +37,15 @@ powershell -NoProfile -Command "Get-FileHash '.\SectorFlow_Setup_<versão>.exe' 
   pela interface web do GitHub, pois o aplicativo de integração não tem
   permissão de workflows.
 
-## Assinatura digital (pendente de certificado)
+## Assinatura digital (preparada, pendente de certificado)
 
 Hoje o instalador não tem assinatura reconhecida e o Windows pode exibir o
-aviso do SmartScreen. Para resolver é preciso um certificado de assinatura
-de código (OV ou EV) em nome do titular do projeto e assinar
-`SectorFlow.exe` e o instalador com `signtool` no passo final do build.
-Isso depende de compra/validação do certificado pelo titular; nenhum código
-precisa mudar além de um passo a mais no `build_all.ps1`.
+aviso do SmartScreen. O caminho já está pronto: `build/sign.ps1` assina com
+`signtool` (SHA-256 + carimbo de tempo) e verifica; `build/build_all.ps1`
+assina `SectorFlow.exe` no `dist` antes de portátil/ZIP/instalador e assina
+o instalador no fim, quando recebe `-SignWithCert <pfx>` (senha em
+`SECTORFLOW_CERT_PASSWORD`) ou `-CertThumbprint <thumbprint>`. Falta só o
+certificado de assinatura de código (OV ou EV) em nome do titular do
+projeto — compra/validação pelo titular; nenhum código precisa mudar.
+UPX fica desligado no `build/SectorFlow.spec` para reduzir
+falso-positivo de antivírus/SmartScreen.

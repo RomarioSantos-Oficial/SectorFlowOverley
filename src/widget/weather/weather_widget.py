@@ -62,6 +62,7 @@ from .weather_models import (
 from .weather_predictor import (
     WeatherTrendPredictor,
 )
+from src.ui.performance import StructuralGate, structural_signature
 from src.widget.base.config_defaults import config_bool
 
 
@@ -142,6 +143,7 @@ class WeatherWidget(QWidget):
         self._resize_start_width = 0
         self._responsive_scale = 1.0
         self._metrics_pending = False
+        self._metrics_gate = StructuralGate()
         self._fitting = False
 
         self.setWindowTitle(
@@ -909,6 +911,27 @@ class WeatherWidget(QWidget):
         self,
     ) -> None:
         self._metrics_pending = False
+        # Fase B: atualizacao comum (so valores mudaram) nao reaplica
+        # layout/estilo; so largura/config/blocos visiveis reaplicam.
+        if not self._metrics_gate.should_apply(
+            structural_signature(
+                self.width(),
+                self.config,
+                (
+                    not self.current_panel.isHidden(),
+                    not self.forecast_panel.isHidden(),
+                    not self.status_panel.isHidden(),
+                    not self.rain_indicator.isHidden(),
+                    not self.wet_indicator.isHidden(),
+                    sum(
+                        1
+                        for card in self.forecast_cards
+                        if not card["card"].isHidden()
+                    ),
+                ),
+            )
+        ):
+            return
         minimum = max(
             0.32,
             float(

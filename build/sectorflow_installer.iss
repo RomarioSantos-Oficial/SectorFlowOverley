@@ -10,7 +10,8 @@
 #define MyAppName "SectorFlow Overley"
 #define MyAppVersion "1.2.1"
 #define MyAppPublisher "Sector Flow"
-#define MyAppURL "https://github.com/RomarioSantos-Oficial/Teste02"
+#define MyAppURL "https://github.com/RomarioSantos-Oficial/SectorFlowOverley"
+#define MyAppSupportURL "https://github.com/RomarioSantos-Oficial/SectorFlowOverley/issues"
 #define MyAppExeName "SectorFlow.exe"
 #ifndef SectorFlowSource
 #define SectorFlowSource "..\dist\SectorFlow\*"
@@ -24,8 +25,8 @@ AppVerName={#MyAppName} {#MyAppVersion}
 AppMutex=SectorFlow_ALFA_single_instance_v1
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
-AppSupportURL={#MyAppURL}
-AppUpdatesURL={#MyAppURL}
+AppSupportURL={#MyAppSupportURL}
+AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 UsePreviousAppDir=yes
@@ -34,13 +35,15 @@ UsePreviousTasks=yes
 UsePreviousLanguage=yes
 AllowNoIcons=yes
 DisableProgramGroupPage=yes
-LicenseFile=
+LicenseFile=..\LICENSE
 OutputDir=..\app
 OutputBaseFilename=SectorFlow_Setup_{#MyAppVersion}
 ; O perfil ultra64/solid gerou um bloco LZMA2 corrompido ao extrair a DLL
-; Qt6WebEngineCore.dll (aprox. 205 MB) em algumas máquinas. Um dicionário
-; menor e arquivos comprimidos separadamente deixam a instalação verificável
-; e evitam que uma falha em um bloco afete os arquivos seguintes.
+; Qt6WebEngineCore.dll (aprox. 205 MB) em algumas máquinas. Essa DLL nem
+; entra mais no pacote (ver "Pacote enxuto" em build/README_BUILD.md),
+; mas um dicionário menor e arquivos comprimidos separadamente deixam a
+; instalação verificável e evitam que uma falha em um bloco afete os
+; arquivos seguintes, então o perfil seguro fica.
 Compression=lzma2/max
 SolidCompression=no
 WizardStyle=modern
@@ -81,6 +84,9 @@ Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 ; Todos os arquivos abaixo são privados do SectorFlow. O ignoreversion garante
 ; que JSONs, traduções, imagens e DLLs sejam atualizados junto com o EXE.
 Source: "{#SectorFlowSource}"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+; Licenca e avisos acompanham a instalacao (tambem exibidos no assistente).
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Dirs]
 ; Recriadas vazias após a substituição do pacote durante a atualização.

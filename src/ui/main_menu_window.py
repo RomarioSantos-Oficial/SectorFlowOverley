@@ -70,7 +70,7 @@ class MainMenuWindow(QMainWindow):
     @edit_mode_manager.setter
     def edit_mode_manager(self, manager) -> None:
         # O runner cria o menu antes do EditModeManager e atribui depois;
-        # ligar o sinal aqui garante que F12/bandeja reflitam no botão
+        # ligar o sinal aqui garante que F11/bandeja reflitam no botão
         # independentemente da ordem de construção.
         previous = getattr(self, "_edit_mode_manager", None)
         if previous is not None and previous is not manager:
@@ -104,16 +104,27 @@ class MainMenuWindow(QMainWindow):
         self.resize(1120, 780)
         self._grid_columns = 4
 
-        # Rolagem ÚNICA do conteúdo: cabeçalho, grupos de controle
-        # (Perfil/Aparência/Execução/Desempenho) e abas com a grade de
-        # cartões rolam juntos. Só o rodapé (status do LMU,
-        # diagnóstico, atalho F12, Discord/Atualizações) fica FIXO
-        # embaixo, fora da rolagem e sempre visível.
+        # Cabeçalho (logo, nome, subtítulo, Versão/Notas e
+        # Apoie/Doações) FIXO no topo e rodapé FIXO embaixo, os dois
+        # fora da rolagem e sempre visíveis. Só o miolo rola, numa
+        # rolagem única: grupos de controle
+        # (Perfil/Aparência/Execução/Desempenho) e abas com a grade
+        # de cartões juntos.
         central = QWidget()
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+        # Referências explícitas + altura fixa: cabeçalho e rodapé são
+        # irmãos da QScrollArea no layout raiz, nunca filhos da página
+        # rolável. Sem isso, qualquer regressão de layout voltaria a
+        # fazê-los rolar junto com o miolo (verificação da Joana).
+        self._menu_header = self._build_header()
+        self._menu_header.setProperty("menuRegion", "header")
+        self._menu_header.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        root.addWidget(self._menu_header, 0)
         page_scroll = QScrollArea()
         page_scroll.setObjectName("menuPageScroll")
         page_scroll.setWidgetResizable(True)
@@ -125,9 +136,8 @@ class MainMenuWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("menuPage")
         page_layout = QVBoxLayout(page)
-        page_layout.setContentsMargins(16, 14, 16, 14)
+        page_layout.setContentsMargins(16, 12, 16, 14)
         page_layout.setSpacing(12)
-        page_layout.addWidget(self._build_header())
         page_layout.addWidget(self._build_toolbar())
         self.content_tabs = QTabWidget()
         self.content_tabs.setObjectName("menuTabs")
@@ -148,7 +158,12 @@ class MainMenuWindow(QMainWindow):
         root.addWidget(page_scroll, 1)
         # Rodapé fora da área de rolagem: fixo embaixo, sempre
         # visível, sem rolar junto com o conteúdo.
-        root.addWidget(self._build_footer())
+        self._menu_footer = self._build_footer()
+        self._menu_footer.setProperty("menuRegion", "footer")
+        self._menu_footer.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        root.addWidget(self._menu_footer, 0)
         self._apply_style()
         # Troca de tema (menu, preset ou qualquer chamador) reestiliza o
         # menu e os editores abertos imediatamente.
@@ -167,7 +182,7 @@ class MainMenuWindow(QMainWindow):
                 widget_restored.connect(self._on_widget_restored)
             except (AttributeError, TypeError, RuntimeError):
                 pass
-        # Modo edição mudado fora do botão (F12 via EditModeManager ou
+        # Modo edição mudado fora do botão (F11 via EditModeManager ou
         # bandeja via overlay) reflete no botão sem disparar toggled.
         overlay_edit_mode = getattr(
             self.overlay_manager, "edit_mode_changed", None
@@ -188,7 +203,9 @@ class MainMenuWindow(QMainWindow):
         box = QFrame()
         box.setObjectName("headerBox")
         layout = QHBoxLayout(box)
-        layout.setContentsMargins(0, 2, 0, 12)
+        # Fora da rolagem, o cabeçalho carrega as próprias margens
+        # (antes vinham da página): mesmo respiro de antes.
+        layout.setContentsMargins(16, 16, 16, 12)
         layout.setSpacing(14)
         logo_path = Path(__file__).resolve().parents[2] / "images" / "logo" / "Logo.png"
         if logo_path.is_file():
@@ -613,8 +630,14 @@ class MainMenuWindow(QMainWindow):
         if hasattr(self, "discord_button"):
             self.discord_button.setToolTip(tr("Abrir servidor do Discord"))
         if hasattr(self, "releases_button"):
-            self.releases_button.setText(tr("Atualizações"))
-            self.releases_button.setToolTip(tr("Ver atualizações do SectorFlow"))
+            info = getattr(self, "_update_notice", None)
+            if info is not None:
+                self._show_update_notice(info)
+            else:
+                self.releases_button.setText(tr("Atualizações"))
+                self.releases_button.setToolTip(
+                    tr("Ver atualizações do SectorFlow")
+                )
         if hasattr(self, "lap_archive_page"):
             self.lap_archive_page.retranslate()
         self._reload_profiles()
@@ -737,6 +760,15 @@ class MainMenuWindow(QMainWindow):
     def _profile_applied(self, profile_id: str) -> None:
         self._reload_profiles(profile_id)
         self._update_profile_buttons()
+        # O combo mostra o tema que esta valendo apos a troca de
+        # perfil (a troca reaplica o tema escolhido no novo perfil).
+        theme_combo = getattr(self, "theme_combo", None)
+        if theme_combo is not None:
+            index = theme_combo.findData(self.overlay_manager.theme_id)
+            if index >= 0 and index != theme_combo.currentIndex():
+                theme_combo.blockSignals(True)
+                theme_combo.setCurrentIndex(index)
+                theme_combo.blockSignals(False)
         configs = self.overlay_manager.config_data.get("widgets", {})
         for widget_id, row in self.rows.items():
             row.set_enabled_state(
@@ -744,8 +776,9 @@ class MainMenuWindow(QMainWindow):
             )
 
     def _build_widget_grid(self) -> QWidget:
-        # Sem QScrollArea própria: quem rola é a página inteira do
-        # menu (rolagem única), grupos e cartões juntos.
+        # Sem QScrollArea própria: quem rola é o miolo do menu
+        # (rolagem única entre cabeçalho e rodapé fixos), grupos e
+        # cartões juntos.
         content = QWidget()
         content.setObjectName("widgetGridPage")
         grid = QGridLayout(content)
@@ -831,11 +864,12 @@ class MainMenuWindow(QMainWindow):
     def _build_footer(self) -> QWidget:
         box = QFrame()
         box.setObjectName("footerBox")
-        layout = FlowLayout(box, spacing=10)
+        layout = QHBoxLayout(box)
+        layout.setSpacing(10)
         # Rodapé fixo fora da rolagem: margens laterais iguais às da
         # página (16px) para alinhar com o conteúdo acima.
         layout.setContentsMargins(16, 10, 16, 12)
-        # Status do LMU, diagnóstico e atalho à esquerda; links depois.
+        # Botões criados antes da montagem da ordem do rodapé.
         self.discord_button = QPushButton("Discord")
         self.discord_button.setObjectName("communityLinkButton")
         self.discord_button.setToolTip(tr("Abrir servidor do Discord"))
@@ -852,72 +886,157 @@ class MainMenuWindow(QMainWindow):
         self.connection_label.setObjectName("connectionLabel")
         self.connection_label.setText(tr("LMU: Desconectado"))
         self.connection_label.setProperty("connected", False)
-        self.diagnostics_label = QLabel("")
-        self.diagnostics_label.setObjectName("diagnosticsLabel")
-        shortcut_label = QLabel("F12 alterna o modo de edição")
+        shortcut_label = QLabel(tr("F11 alterna o modo de edição"))
         shortcut_label.setObjectName("footerHint")
-        # Ordem de leitura: estado da conexão, diagnóstico, atalho e,
-        # por último, os links da comunidade.
+        # LMU à esquerda; Discord, Atualizações e o aviso do modo
+        # de edição (F11) no canto direito, nessa ordem.
         layout.addWidget(self.connection_label)
-        layout.addWidget(self.diagnostics_label)
-        layout.addWidget(shortcut_label)
+        layout.addStretch(1)
         layout.addWidget(self.discord_button)
         layout.addWidget(self.releases_button)
-        from PySide6.QtCore import QTimer
-
-        diag_timer = QTimer(self)
-        diag_timer.setInterval(1000)
-        diag_timer.timeout.connect(
-            lambda: self.diagnostics_label.setText(
-                self.overlay_manager.diagnostics.summary()
-            )
+        self.update_dismiss_button = QPushButton("×")
+        self.update_dismiss_button.setObjectName("communityLinkButton")
+        self.update_dismiss_button.setToolTip(
+            tr("Dispensar aviso desta atualização")
         )
-        diag_timer.start()
+        self.update_dismiss_button.setVisible(False)
+        self.update_dismiss_button.clicked.connect(self._dismiss_update_notice)
+        layout.addWidget(self.update_dismiss_button)
+        layout.addWidget(shortcut_label)
         return box
 
+    def _update_state(self) -> dict:
+        config = getattr(self.overlay_manager, "config_data", None)
+        if not isinstance(config, dict):
+            return {}
+        state = config.get("update_notice")
+        if not isinstance(state, dict):
+            state = {}
+            config["update_notice"] = state
+        return state
+
+    def _save_update_state(self) -> None:
+        try:
+            self.overlay_manager.save_config()
+        except Exception:
+            pass
+
+    def _show_update_notice(self, info) -> None:
+        self._update_notice = info
+        self.releases_button.setText(
+            tr("Nova atualização disponível: v{version} ({source})").format(
+                version=info.version, source=info.source
+            )
+        )
+        self.releases_button.setToolTip(
+            tr("Abrir página da atualização")
+        )
+        self.releases_button.setProperty("updateAvailable", True)
+        self.releases_button.style().unpolish(self.releases_button)
+        self.releases_button.style().polish(self.releases_button)
+        if hasattr(self, "update_dismiss_button"):
+            self.update_dismiss_button.setVisible(True)
+        try:
+            self.releases_button.clicked.disconnect()
+        except Exception:
+            pass
+        self.releases_button.clicked.connect(
+            lambda url=info.url or self.RELEASES_URL: QDesktopServices.openUrl(
+                QUrl(url)
+            )
+        )
+
+    def _dismiss_update_notice(self) -> None:
+        info = getattr(self, "_update_notice", None)
+        if info is not None:
+            self._update_state()["dismissed_version"] = info.version
+            self._save_update_state()
+        self._update_notice = None
+        self.releases_button.setText(tr("Atualizações"))
+        self.releases_button.setProperty("updateAvailable", False)
+        self.releases_button.style().unpolish(self.releases_button)
+        self.releases_button.style().polish(self.releases_button)
+        if hasattr(self, "update_dismiss_button"):
+            self.update_dismiss_button.setVisible(False)
+        try:
+            self.releases_button.clicked.disconnect()
+        except Exception:
+            pass
+        self.releases_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl(self.RELEASES_URL))
+        )
+
     def _check_update_async(self) -> None:
-        """Consulta releases em segundo plano; só avisa, nunca instala."""
+        """Consulta GitHub + Overtake em segundo plano; só avisa.
+
+        Somente ao abrir o programa, com a versão dispensada
+        lembrada: a mesma versão dispensada não volta a
+        avisar; uma versão ainda mais nova avisa de novo. Offline ou
+        erro = silêncio, rodapé como está.
+        """
         import threading
+        import time
 
         from PySide6.QtCore import QTimer
 
-        self._update_info = None
-        self._update_done = False
+        from src.ui.update_check import UpdateInfo, is_newer
 
-        def worker() -> None:
-            try:
-                from src.ui.update_check import check_for_update
-
-                self._update_info = check_for_update()
-            except Exception:
-                self._update_info = None
-            self._update_done = True
-
-        threading.Thread(
-            target=worker, name="SectorFlowUpdateCheck", daemon=True
-        ).start()
-
-        timer = QTimer(self)
-        timer.setInterval(500)
-
-        def poll() -> None:
-            if not self._update_done:
-                return
-            timer.stop()
-            info = self._update_info
-            if info is None:
-                return
-            self.releases_button.setText(
-                tr("Atualização {version} disponível").format(version=info.version)
+        self._update_notice = None
+        state = self._update_state()
+        cached = state.get("cached")
+        if isinstance(cached, dict) and is_newer(str(cached.get("version", ""))):
+            info = UpdateInfo(
+                version=str(cached.get("version", "")),
+                url=str(cached.get("url", "")),
+                source=str(cached.get("source", "GitHub")),
             )
-            if info.url:
-                self.releases_button.clicked.disconnect()
-                self.releases_button.clicked.connect(
-                    lambda url=info.url: QDesktopServices.openUrl(QUrl(url))
-                )
+            if state.get("dismissed_version") != info.version:
+                self._show_update_notice(info)
 
-        timer.timeout.connect(poll)
-        timer.start()
+        def run_check() -> None:
+            import time as _time
+
+            result: dict = {"done": False, "info": None}
+
+            def worker() -> None:
+                try:
+                    from src.ui.update_check import check_for_update
+
+                    result["info"] = check_for_update()
+                except Exception:
+                    result["info"] = None
+                result["done"] = True
+
+            threading.Thread(
+                target=worker, name="SectorFlowUpdateCheck", daemon=True
+            ).start()
+            timer = QTimer(self)
+            timer.setInterval(500)
+
+            def poll() -> None:
+                if not result["done"]:
+                    return
+                timer.stop()
+                st2 = self._update_state()
+                st2["last_check"] = _time.time()
+                info = result["info"]
+                if info is not None:
+                    st2["cached"] = {
+                        "version": info.version,
+                        "url": info.url,
+                        "source": info.source,
+                    }
+                    self._save_update_state()
+                    if st2.get("dismissed_version") != info.version:
+                        self._show_update_notice(info)
+                else:
+                    st2.pop("cached", None)
+                    self._save_update_state()
+
+            timer.timeout.connect(poll)
+            timer.start()
+
+        run_check()
 
     def _apply_preset(self, index: int) -> None:
         preset_id = str(self.preset_combo.itemData(index) or "")
@@ -990,7 +1109,7 @@ class MainMenuWindow(QMainWindow):
             tr(
                 "1. Abra o Le Mans Ultimate e entre na pista.\n"
                 "2. Escolha um preset e um tema na barra superior.\n"
-                "3. Use o Modo edição (F12) para mover os overlays.\n"
+                "3. Use o Modo edição (F11) para mover os overlays.\n"
                 "Sem o jogo aberto, use o botão Demonstração para montar "
                 "o layout com telemetria falsa."
             ),
@@ -1100,7 +1219,9 @@ class MainMenuWindow(QMainWindow):
             )
         elif widget_id == "url":
             editor = UrlEditor(
-                deepcopy(self.overlay_manager.config_data["widgets"][widget_id]), None
+                deepcopy(self.overlay_manager.config_data["widgets"][widget_id]),
+                None,
+                status_provider=self.overlay_manager.privacy_status,
             )
         elif widget_id == "relative":
             editor = RelativeEditor(

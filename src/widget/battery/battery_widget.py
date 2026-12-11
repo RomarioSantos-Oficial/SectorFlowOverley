@@ -56,6 +56,11 @@ from .battery_models import (
 from .battery_tracker import (
     BatteryLapTracker,
 )
+from src.ui.performance import (
+    StructuralGate,
+    set_stylesheet_if_changed,
+    structural_signature,
+)
 from src.widget.base.config_defaults import config_bool
 
 
@@ -608,14 +613,10 @@ class MetricCard(QFrame):
             value
         )
 
-        if color:
-            self.value_label.setStyleSheet(
-                f"color: {color};"
-            )
-        else:
-            self.value_label.setStyleSheet(
-                ""
-            )
+        set_stylesheet_if_changed(
+            self.value_label,
+            f"color: {color};" if color else "",
+        )
 
 
 class BatteryWidget(QWidget):
@@ -656,6 +657,7 @@ class BatteryWidget(QWidget):
         self._resize_start_width = 0
         self._responsive_scale = 1.0
         self._metrics_pending = False
+        self._metrics_gate = StructuralGate()
         self._fitting = False
 
         self.setWindowTitle(
@@ -1096,8 +1098,9 @@ class BatteryWidget(QWidget):
                 "mode_regen",
                 "#16C784",
             )
-        self.mode_label.setStyleSheet(
-            f"color: {mode_color};"
+        set_stylesheet_if_changed(
+            self.mode_label,
+            f"color: {mode_color};",
         )
 
         self.this_card.set_value(
@@ -1202,6 +1205,18 @@ class BatteryWidget(QWidget):
         self,
     ) -> None:
         self._metrics_pending = False
+        # Fase B: atualizacao comum nao reaplica layout/estilo.
+        if not self._metrics_gate.should_apply(
+            structural_signature(
+                self.width(),
+                self.config,
+                (
+                    bool(getattr(self, "_compact_mode", False)),
+                    not self.info_frame.isHidden(),
+                ),
+            )
+        ):
+            return
         minimum = max(
             0.35,
             float(

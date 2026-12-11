@@ -811,3 +811,108 @@ class FlagWindowsJoanaTests(unittest.TestCase):
         self.assertTrue(alert.active)
         self.assertEqual(alert.driver, "FULL COURSE YELLOW")
         self.assertEqual(alert.cars, [])
+
+
+class CardRadarSameCausersTests(unittest.TestCase):
+    """Cartao e radar com os mesmos causadores (bug da Joana).
+
+    O cartao identificava piloto/bandeira, mas o radar as vezes
+    nao mostrava o causador nem onde ele estava.
+    """
+
+    def test_blue_causer_survives_missing_position_sample(self) -> None:
+        session = FlagsLogicUnitTests._session()
+        player = session.drivers[0]
+        player.flag = 6
+        player.speed_kmh = 150.0
+        player.laps = 10
+        car = DriverData(
+            slot_id=2, driver_name="Lapping Car", vehicle_class="HYPER",
+            position=1, speed_kmh=258.0, lap_distance_m=940.0, laps=11,
+        )
+        session.drivers = [player, car]
+        logic = FlagsLogic({})
+        first = logic.update(session).blue
+        self.assertEqual([c.driver for c in first.cars], ["CAR"])
+        # Amostra seguinte sem posicao/velocidade de volta: ultima
+        # posicao conhecida mantem o causador no radar.
+        car.lap_distance_m = 0.0
+        car.laps = 0
+        second = logic.update(session).blue
+        self.assertTrue(second.active)
+        self.assertEqual(second.driver, "CAR")
+        self.assertEqual([c.driver for c in second.cars], ["CAR"])
+        self.assertEqual(second.cars[0].distance, -60.0)
+
+    def test_yellow_causer_survives_missing_position_sample(self) -> None:
+        session = FlagsLogicUnitTests._session(sector_flags=(1, 0, 0))
+        player = session.drivers[0]
+        player.speed_kmh = 180.0
+        causer = DriverData(
+            slot_id=2, driver_name="Stopped Car", vehicle_class="LMGT3",
+            position=3, speed_kmh=5.0, lap_distance_m=1400.0,
+        )
+        session.drivers = [player, causer]
+        logic = FlagsLogic({})
+        first = logic.update(session).yellow
+        self.assertEqual([c.driver for c in first.cars], ["CAR"])
+        causer.lap_distance_m = 0.0
+        second = logic.update(session).yellow
+        self.assertTrue(second.active)
+        self.assertEqual(second.driver, "CAR")
+        self.assertEqual([c.driver for c in second.cars], ["CAR"])
+        self.assertEqual(second.cars[0].distance, 400.0)
+
+    def test_fcy_marked_causer_in_central_rule_enters_radar(self) -> None:
+        # Marcado a 20 km/h: causador pela regra central (< 28,8),
+        # mas o limite extra do editor (15,12) o apagava do radar
+        # enquanto o cartao FCY abria.
+        session = FlagsLogicUnitTests._session(game_phase=6)
+        player = session.drivers[0]
+        player.speed_kmh = 180.0
+        causer = DriverData(
+            slot_id=2, driver_name="Rolling Hazard", vehicle_class="LMGT3",
+            position=3, speed_kmh=20.0, lap_distance_m=1400.0,
+            under_yellow=True,
+        )
+        session.drivers = [player, causer]
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertTrue(alert.active)
+        self.assertEqual([c.driver for c in alert.cars], ["HAZARD"])
+
+    def test_yellow_pit_state_alone_does_not_erase_causer(self) -> None:
+        # pit_state > 0 sem in_pits/pitting/garage: standings conta
+        # como causador; o Flags nao pode filtrar por conta propria.
+        session = FlagsLogicUnitTests._session(sector_flags=(1, 0, 0))
+        player = session.drivers[0]
+        player.speed_kmh = 180.0
+        causer = DriverData(
+            slot_id=2, driver_name="Stopped Car", vehicle_class="LMGT3",
+            position=3, speed_kmh=5.0, lap_distance_m=1400.0,
+            pit_state=1,
+        )
+        session.drivers = [player, causer]
+        alert = FlagsLogic({}).get_yellow_flag_car_info(session)
+        self.assertEqual([c.driver for c in alert.cars], ["CAR"])
+        self.assertEqual(alert.driver, "CAR")
+
+    def test_blue_duplicate_zero_slots_both_shown(self) -> None:
+        session = FlagsLogicUnitTests._session()
+        player = session.drivers[0]
+        player.flag = 6
+        player.speed_kmh = 150.0
+        player.laps = 10
+        cars = [
+            DriverData(
+                slot_id=0, driver_name=f"Lapping {name}",
+                vehicle_class="HYPER", position=index + 1,
+                speed_kmh=258.0, lap_distance_m=940.0 - index * 10,
+                laps=11,
+            )
+            for index, name in enumerate(("One", "Two"))
+        ]
+        session.drivers = [player, *cars]
+        alert = FlagsLogic({}).get_blue_flag_car_info(session)
+        self.assertEqual(
+            sorted(c.driver for c in alert.cars), ["ONE", "TWO"]
+        )

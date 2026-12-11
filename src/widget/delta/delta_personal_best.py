@@ -20,6 +20,74 @@ except ImportError:  # carregado direto do arquivo, sem o pacote src
     reconstruct_trace = _trace_module.reconstruct_trace
 
 
+# Cache do traco de referencia reconstruido (Fase B): a volta de
+# referencia tem milhares de pontos e nao muda entre atualizacoes --
+# so muda quando outra volta vira a referencia. Reconstruir a cada
+# atualizacao do delta era o custo; agora a reconstrucao acontece uma
+# vez por traco e as atualizacoes seguintes so interpolam (bisect).
+# A chave guarda identidade + tamanho + tempo da volta + amostras do
+# comeco/meio/fim, e a referencia ao traco original fica retida para
+# o id nao ser reutilizado por outra lista. Contadores provam o cache.
+_trace_cache: dict[str, Any] = {}
+_trace_cache_stats = {"rebuilds": 0, "hits": 0}
+
+
+def trace_cache_stats() -> dict[str, int]:
+    return dict(_trace_cache_stats)
+
+
+def reset_trace_cache() -> None:
+    _trace_cache.clear()
+    _trace_cache_stats["rebuilds"] = 0
+    _trace_cache_stats["hits"] = 0
+
+
+def _trace_fingerprint(
+    trace: Sequence[dict[str, Any]],
+) -> tuple[Any, ...]:
+    def sample(point: Any) -> tuple[Any, Any]:
+        if isinstance(point, dict):
+            return (point.get("distance"), point.get("elapsed_s"))
+        if isinstance(point, (tuple, list)) and len(point) >= 2:
+            return (point[0], point[1])
+        return (None, None)
+
+    size = len(trace)
+    if size == 0:
+        return (0,)
+    return (
+        size,
+        sample(trace[0]),
+        sample(trace[size // 2]),
+        sample(trace[-1]),
+    )
+
+
+def _cached_trace_points(
+    trace: Sequence[dict[str, Any]],
+    lap_seconds: float | None,
+) -> tuple[list[tuple[float, float]] | None, list[float]]:
+    key = (
+        id(trace),
+        _trace_fingerprint(trace),
+        None if lap_seconds is None else round(float(lap_seconds), 6),
+    )
+    if _trace_cache.get("key") == key:
+        _trace_cache_stats["hits"] += 1
+        return _trace_cache["points"], _trace_cache["distances"]
+    points = reconstruct_trace(trace, lap_seconds)
+    distances = [point[0] for point in points] if points else []
+    _trace_cache.clear()
+    _trace_cache.update(
+        key=key,
+        trace_ref=trace,
+        points=points,
+        distances=distances,
+    )
+    _trace_cache_stats["rebuilds"] += 1
+    return points, distances
+
+
 def normalize_trace(
     trace: Sequence[dict[str, Any]],
     lap_seconds: float | None = None,
@@ -32,9 +100,11 @@ def normalize_trace(
     traço legado de cabeça/cauda planas recuperado, traço
     contaminado descartado) vive em ``src/laps/trace.py`` e é a
     mesma usada ao gravar a volta, para gravação e leitura nunca
-    discordarem sobre a referência.
+    discordarem sobre a referência. O resultado e cacheado por traco
+    (ver ``_cached_trace_points``); quem chama nao deve mutar a lista.
     """
-    return reconstruct_trace(trace, lap_seconds)
+    points, _distances = _cached_trace_points(trace, lap_seconds)
+    return points
 
 
 def interpolate_trace_elapsed(
@@ -51,10 +121,9 @@ def interpolate_trace_elapsed(
         return None
     fraction = max(0.0, min(1.0, fraction))
 
-    points = normalize_trace(trace, lap_seconds)
+    points, distances = _cached_trace_points(trace, lap_seconds)
     if points is None:
         return None
-    distances = [point[0] for point in points]
     right_index = bisect_left(distances, fraction)
     if right_index <= 0:
         return points[0][1]

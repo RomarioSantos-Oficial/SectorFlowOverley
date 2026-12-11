@@ -20,6 +20,7 @@ from src.ui.config_io import (
     read_json_object,
     widget_config_from_root,
 )
+from src.ui.error_log import install_global_error_logging
 from src.ui.performance import budget_scaled_interval
 from src.widget.standings.standings_assets import (
     hydrate_session_driver_countries,
@@ -102,23 +103,32 @@ class IsolatedWidgetProcessController:
         bus: SharedSessionBus,
         update_interval_s: float,
     ) -> None:
-        context = multiprocessing.get_context("spawn")
+        self._context = multiprocessing.get_context("spawn")
+        self._config_path = str(config_path)
+        self._bus = bus
         self.widget_id = str(widget_id)
         self.update_interval_s = max(0.016, float(update_interval_s))
-        self._session_active = context.Value("b", False, lock=False)
-        self._edit_mode = context.Value("b", False, lock=False)
-        self._stop = context.Event()
-        self._geometry = context.Queue()
-        self._process = context.Process(
+        self._session_active = self._context.Value("b", False, lock=False)
+        self._edit_mode = self._context.Value("b", False, lock=False)
+        self._stop = self._context.Event()
+        self._geometry = self._context.Queue()
+        self._process: Any | None = None
+        self._closed = False
+
+    def _spawn(self) -> None:
+        # Processo novo a cada religamento: um Process do
+        # multiprocessing nao pode ser iniciado duas vezes.
+        self._stop.clear()
+        self._process = self._context.Process(
             target=run_isolated_widget_process,
             args=(
-                str(config_path),
+                self._config_path,
                 self.widget_id,
                 self.update_interval_s,
-                bus.buffer,
-                bus.length,
-                bus.sequence,
-                bus.lock,
+                self._bus.buffer,
+                self._bus.length,
+                self._bus.sequence,
+                self._bus.lock,
                 self._session_active,
                 self._edit_mode,
                 self._stop,
@@ -128,10 +138,22 @@ class IsolatedWidgetProcessController:
             name=f"SectorFlow-{self.widget_id}-UI",
             daemon=True,
         )
+        self._process.start()
 
     def start(self) -> None:
-        if not self._process.is_alive():
-            self._process.start()
+        if self._closed:
+            return
+        if self._process is None or not self._process.is_alive():
+            self._spawn()
+
+    def is_alive(self) -> bool:
+        return self._process is not None and self._process.is_alive()
+
+    @property
+    def exit_code(self) -> int | None:
+        if self._process is None:
+            return None
+        return self._process.exitcode
 
     def set_session_active(self, active: bool) -> None:
         self._session_active.value = bool(active)
@@ -151,10 +173,11 @@ class IsolatedWidgetProcessController:
         return changes
 
     def close(self) -> None:
+        self._closed = True
         self._stop.set()
-        if self._process.is_alive():
+        if self._process is not None and self._process.is_alive():
             self._process.join(timeout=2.0)
-        if self._process.is_alive():
+        if self._process is not None and self._process.is_alive():
             self._process.terminate()
             self._process.join(timeout=1.0)
         self._geometry.close()
@@ -471,6 +494,7 @@ def run_isolated_widget_process(
     geometry: Any,
     parent_pid: int,
 ) -> None:
+    install_global_error_logging()
     app = QApplication([])
     app.setApplicationName(f"SectorFlow {widget_id}")
     app.setQuitOnLastWindowClosed(False)

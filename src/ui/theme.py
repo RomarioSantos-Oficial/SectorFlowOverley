@@ -554,6 +554,7 @@ def build_menu_stylesheet(theme: Mapping[str, Any] | None) -> str:
         QLabel#connectionLabel[connected="false"] {{ color: {t["danger"]}; }}
         QLabel#diagnosticsLabel, QLabel#footerHint {{ color: {t["muted"]}; font-size: 12px; }}
         QPushButton#communityLinkButton {{ background: {t["panel"]}; border-color: {t["border"]}; color: {t["text"]}; padding: 4px 10px; min-height: 20px; font-size: 12px; }}
+        QPushButton#communityLinkButton[updateAvailable="true"] {{ background: {t["success"]}; border-color: {t["success"]}; color: #06130B; font-weight: 800; }}
         QScrollArea {{ border: none; background: transparent; }}
         QScrollBar:vertical {{ background: {t["panel"]}; width: 12px; margin: 0; }}
         QScrollBar::handle:vertical {{ background: {t["muted"]}; border-radius: 6px; min-height: 32px; }}

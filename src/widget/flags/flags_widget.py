@@ -1323,14 +1323,24 @@ class FlagsWidget(QWidget):
             # causadores da amarela em vermelho, da azul em azul, e um
             # carro que é causador das duas aparece uma vez só (o
             # perigo da amarela tem prioridade na cor).
-            yellow_slots = {car.slot_id for car in yellow.cars}
+            # Identidade completa, nao so slot: slot zero/duplicado
+            # nao pode apagar um causador da azul na mescla.
+            def _identity(car: FlagCar) -> tuple[Any, ...]:
+                return (
+                    car.slot_id,
+                    car.driver,
+                    car.category,
+                    car.position,
+                )
+
+            yellow_ids = {_identity(car) for car in yellow.cars}
             self.yellow_radar.update_radar_data(
                 yellow.cars
                 + (
                     [
                         car
                         for car in blue.cars
-                        if car.slot_id not in yellow_slots
+                        if _identity(car) not in yellow_ids
                     ]
                     if blue.active
                     else []

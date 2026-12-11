@@ -71,7 +71,6 @@ class StandingsEditor(QDialog):
         ("energy", "Energia", 105.0),
         ("damage", "Danos", 80.0),
         ("track_limits", "Punição", 88.0),
-        ("penalty", "Informação", 90.0),
     )
 
     def __init__(self, config: dict[str, Any], parent: QWidget | None = None) -> None:
@@ -87,6 +86,7 @@ class StandingsEditor(QDialog):
         root.setSpacing(int(SPACING_SM))
         build_editor_tabs(root, self, (
             ("Geral", (self._build_rules, self._build_columns,)),
+            ("Pit", (self._build_pit,)),
             ("Layout e dados", (self._build_dimensions, self._build_local_source,)),
             ("Aparência", (self._build_colors,)),
         ))
@@ -169,7 +169,6 @@ class StandingsEditor(QDialog):
             ("show_header_grip", "Estado da pista:"),
             ("show_header_track_limits", "Limites de pista:"),
             ("show_header_split", "Split da sessão:"),
-            ("show_header_source", "Fonte dos dados:"),
         ):
             check = QCheckBox()
             check.setChecked(self._checked(key, True))
@@ -198,10 +197,7 @@ class StandingsEditor(QDialog):
             ("show_gap", "Gap:", True),
             ("show_tyre", "Pneu:", True),
             ("show_invalid_lap_status", "Volta inválida:", True),
-            ("show_pit_status", "Tempo/status do pit:", True),
             ("show_track_limits_column", "Coluna de punição:", True),
-            ("show_penalty_column", "Coluna de informação:", True),
-            ("detach_penalty_column", "Informação fora do bloco:", True),
             ("show_energy", "Bateria/Energia:", True),
             ("show_damage", "Dano:", True),
         )
@@ -279,6 +275,104 @@ class StandingsEditor(QDialog):
                 lambda value, current=key: self._set_column_width(current, value)
             )
             form.addRow(label + ":", control)
+        self.layout_content.addWidget(group)
+
+    def _build_pit(self) -> None:
+        """Aba Pit: todos os controles da célula de pit num lugar só.
+
+        Antes ficavam espalhados (largura no fim da aba Geral, fonte e
+        volta da parada no meio de "Tamanho e fonte") e a usuária não
+        encontrava as opções novas no editor.
+        """
+        group = QGroupBox("Pit")
+        form = QFormLayout(group)
+        note = QLabel(
+            "Tempo de pit, volta da parada (só em corrida) e tamanho "
+            "da célula de pit."
+        )
+        note.setObjectName("mutedNote")
+        note.setWordWrap(True)
+        form.addRow(note)
+        show_pit_status = QCheckBox()
+        show_pit_status.setChecked(self._checked("show_pit_status", True))
+        show_pit_status.toggled.connect(
+            lambda value: self._set("show_pit_status", value)
+        )
+        form.addRow("Tempo/status do pit:", show_pit_status)
+        widths = self.config.setdefault("column_widths", {})
+        pit_width = QDoubleSpinBox()
+        pit_width.setRange(24.0, 600.0)
+        pit_width.setSingleStep(2.0)
+        pit_width.setSuffix(" px")
+        pit_width.setValue(float(widths.get("pit", 90.0)))
+        pit_width.valueChanged.connect(
+            lambda value: self._set_column_width("pit", value)
+        )
+        form.addRow("Largura da coluna Tempo do pit:", pit_width)
+        pit_status_laps = QSpinBox()
+        pit_status_laps.setRange(0, 10)
+        pit_status_laps.setSuffix(" voltas")
+        pit_status_laps.setValue(
+            int(self._value("pit_status_laps"))
+        )
+        pit_status_laps.valueChanged.connect(
+            lambda value: self._set("pit_status_laps", value)
+        )
+        pit_font_size = QSpinBox()
+        pit_font_size.setRange(8, 42)
+        pit_font_size.setValue(int(self._value("pit_font_size")))
+        pit_font_size.valueChanged.connect(
+            lambda value: self._set("pit_font_size", value)
+        )
+        show_pit_stop_lap = QCheckBox()
+        show_pit_stop_lap.setChecked(self._checked("show_pit_stop_lap", True))
+        show_pit_stop_lap.toggled.connect(
+            lambda value: self._set("show_pit_stop_lap", value)
+        )
+        pit_alternate_seconds = QDoubleSpinBox()
+        pit_alternate_seconds.setRange(0.5, 30.0)
+        pit_alternate_seconds.setSingleStep(0.5)
+        pit_alternate_seconds.setSuffix(" s")
+        pit_alternate_seconds.setValue(
+            float(self._value("pit_alternate_seconds"))
+        )
+        pit_alternate_seconds.valueChanged.connect(
+            lambda value: self._set("pit_alternate_seconds", value)
+        )
+        pit_stop_lap_laps = QSpinBox()
+        pit_stop_lap_laps.setRange(0, 10)
+        pit_stop_lap_laps.setSuffix(" voltas")
+        pit_stop_lap_laps.setValue(int(self._value("pit_stop_lap_laps")))
+        pit_stop_lap_laps.valueChanged.connect(
+            lambda value: self._set("pit_stop_lap_laps", value)
+        )
+        form.addRow("Manter tempo do pit por:", pit_status_laps)
+        form.addRow("Fonte da célula do pit:", pit_font_size)
+        form.addRow("Mostrar volta da parada no pit:", show_pit_stop_lap)
+        form.addRow(
+            "Alternar tempo/volta do pit a cada:", pit_alternate_seconds
+        )
+        form.addRow("Manter volta da parada por:", pit_stop_lap_laps)
+        if not self.IS_RELATIVE:
+            # Relative não desenha o cabeçalho de categoria: o desconto
+            # de pit das voltas do cabeçalho seria controle morto aqui.
+            planned_pit_loss = QDoubleSpinBox()
+            planned_pit_loss.setRange(0.0, 900.0)
+            planned_pit_loss.setSingleStep(5.0)
+            planned_pit_loss.setDecimals(0)
+            planned_pit_loss.setSuffix(" s")
+            planned_pit_loss.setValue(
+                float(self._value("planned_pit_loss_seconds") or 0.0)
+            )
+            planned_pit_loss.valueChanged.connect(
+                lambda value: self._set(
+                    "planned_pit_loss_seconds", value
+                )
+            )
+            form.addRow(
+                "Perda prevista no pit (voltas do cabeçalho):",
+                planned_pit_loss,
+            )
         self.layout_content.addWidget(group)
 
     def _build_dimensions(self) -> None:
@@ -371,15 +465,6 @@ class StandingsEditor(QDialog):
         position_animation_seconds.valueChanged.connect(
             lambda value: self._set("position_animation_seconds", value)
         )
-        pit_status_laps = QSpinBox()
-        pit_status_laps.setRange(0, 10)
-        pit_status_laps.setSuffix(" voltas")
-        pit_status_laps.setValue(
-            int(self._value("pit_status_laps"))
-        )
-        pit_status_laps.valueChanged.connect(
-            lambda value: self._set("pit_status_laps", value)
-        )
         auto_fit = QCheckBox()
         auto_fit.setChecked(self._checked("auto_fit_height"))
         auto_fit.toggled.connect(
@@ -448,7 +533,6 @@ class StandingsEditor(QDialog):
             "Duração da animação de posição:",
             position_animation_seconds,
         )
-        form.addRow("Manter tempo do pit por:", pit_status_laps)
         form.addRow("Ajustar fundo ao conteúdo:", auto_fit)
         form.addRow("Opacidade geral do widget:", opacity)
         form.addRow("Opacidade do fundo do painel:", panel_opacity)

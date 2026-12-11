@@ -205,7 +205,7 @@ class FlagsEditor(QDialog):
             green_duration,
         )
         form.addRow(
-            "Prévia no F12:",
+            "Prévia no F11:",
             preview,
         )
 

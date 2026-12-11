@@ -36,8 +36,12 @@ from .standings_assets import (
 from .delta_history_store import DeltaHistoryStore
 from .lmu_online_client import LMUOnlineIdentityClient
 from .standings_layout import (
+    COLUMN_LEGEND_LABELS,
     allocate_column_widths,
+    badge_column_enabled,
+    category_info_right,
     column_alignment,
+    legend_column_keys,
     column_specs as _layout_column_specs,
     minimum_panel_width as _layout_minimum_panel_width,
     preferred_panel_width as _layout_preferred_panel_width,
@@ -66,6 +70,9 @@ from src.widget.base.style import (
     BADGE_RADIUS,
     SPACING_SM,
     apply_tabular_numbers,
+    category_cell_fill_bounds,
+    category_cell_needs_shadow,
+    category_cell_text_color,
     contrast_ratio,
     draw_class_stripe,
     draw_panel,
@@ -87,6 +94,10 @@ class StandingsWidget(QWidget):
     BORROW_INACTIVE_PIT_FOR_DRIVER = True
     BRAND_CELL_BLACK_BACKGROUND = True
     BRAND_LOGO_FILL_WIDTH = True
+    # Standings: legenda na mesma linha da categoria, de BEST em
+    # diante. Relative nao tem linha de categoria e mantem a legenda
+    # avulsa acima das linhas.
+    LEGEND_IN_CATEGORY_HEADER = True
 
     BASE_COLUMNS = (
         ("position", 46.0),
@@ -110,17 +121,17 @@ class StandingsWidget(QWidget):
         ("energy", 105.0),
         ("damage", 80.0),
         ("track_limits", 88.0),
-        ("penalty", 90.0),
     )
     # Nome e imagens podem ceder espaco. As demais colunas carregam dados
     # numericos e conservam a largura medida para a fonte uniforme da linha.
-    FLEXIBLE_COLUMNS = {"driver", "flag", "tyre", "badge", "brand"}
+    FLEXIBLE_COLUMNS = {"driver", "flag", "tyre", "badge", "brand", "pit"}
     FLEXIBLE_MIN_WIDTHS = {
         "driver": 72.0,
         "flag": 24.0,
         "tyre": 24.0,
         "badge": 24.0,
         "brand": 24.0,
+        "pit": 48.0,
     }
 
     def __init__(
@@ -340,7 +351,7 @@ class StandingsWidget(QWidget):
 
     def _effective_column_width(self, key: str, configured_width: float) -> float:
         width = max(24.0, float(configured_width))
-        if key in {"driver", "flag", "tyre", "badge", "brand"}:
+        if key in {"driver", "flag", "tyre", "badge", "brand", "pit"}:
             return width
 
         samples: dict[str, tuple[str, float]] = {
@@ -687,7 +698,7 @@ class StandingsWidget(QWidget):
             height += max(2.0, 4.0 * self._scale)
         if not self.view.categories:
             return max(self.minimumHeight(), round(max(100.0, height)))
-        if self._bool("show_column_legend"):
+        if self._bool("show_column_legend") and not self.LEGEND_IN_CATEGORY_HEADER:
             height += self._legend_height()
         category_height = self._category_header_height()
         row_height = max(
@@ -745,11 +756,10 @@ class StandingsWidget(QWidget):
 
     def _visible_column_keys(self) -> tuple[str, ...]:
         enabled = self._enabled_columns()
-        detach = self._bool("detach_penalty_column")
         return tuple(
             key
             for key, _width in self.BASE_COLUMNS
-            if enabled.get(key, True) and not (detach and key == "penalty")
+            if key != "penalty" and enabled.get(key, True)
         )
 
     @staticmethod
@@ -778,7 +788,6 @@ class StandingsWidget(QWidget):
             ("show_header_grip", self.view.grip_text, 0.145, "pista.png"),
             ("show_header_track_limits", self.view.track_limits_text, 0.20, "⚠"),
             ("show_header_split", self._split_text(), 0.13, ""),
-            ("show_header_source", self.view.source_text, 0.10, ""),
         )
         now = time.monotonic()
         hold_seconds = max(
@@ -798,7 +807,6 @@ class StandingsWidget(QWidget):
                 "show_header_grip": {"", "--"},
                 "show_header_track_limits": {"", "-- / --"},
                 "show_header_split": {""},
-                "show_header_source": {""},
             }
             is_placeholder = value in placeholders.get(key, {""})
             if value and not is_placeholder:
@@ -809,7 +817,7 @@ class StandingsWidget(QWidget):
                     value = cached[0]
             # Split so existe quando a sessao realmente o fornece. Os demais
             # campos configurados conservam a celula e usam marcador neutro.
-            if not value and key in {"show_header_split", "show_header_source"}:
+            if not value and key == "show_header_split":
                 continue
             items.append((value or "--", fraction, icon))
         return items
@@ -1084,7 +1092,10 @@ class StandingsWidget(QWidget):
             return 0.0
 
         original_scale = self._scale
-        show_legend = self._bool("show_column_legend")
+        show_legend = (
+            self._bool("show_column_legend")
+            and not self.LEGEND_IN_CATEGORY_HEADER
+        )
         minimum_scale_factor = 0.12
 
         def dimensions(scale_factor: float) -> tuple[float, float, float, float]:
@@ -1193,6 +1204,28 @@ class StandingsWidget(QWidget):
         color = QColor(category.color)
         colors = self.config.get("colors", {})
         gap = max(3.0, 6.0 * self._scale)
+        # Legenda na mesma linha da categoria: nome/contagem/voltas
+        # ocupam a area antes de BEST e as legendas de BEST em diante
+        # caem exatamente sobre as suas colunas, em toda categoria.
+        legend_cells: list[tuple[str, QRectF]] = []
+        info_width = rect.width()
+        if self.LEGEND_IN_CATEGORY_HEADER and self._bool(
+            "show_column_legend"
+        ):
+            cells = self._column_rects(rect)
+            keys = legend_column_keys(
+                [key for key, _cell in cells], self.BASE_COLUMNS
+            )
+            legend_cells = [
+                (key, cell) for key, cell in cells if key in keys
+            ]
+            info_right = category_info_right(
+                [(key, cell.left(), cell.width()) for key, cell in cells],
+                keys,
+                rect.left(),
+                rect.right(),
+            )
+            info_width = max(1.0, info_right - rect.left())
         definitions: list[tuple[str, str]] = [("class", category.class_name)]
         if category.show_count:
             definitions.append(
@@ -1220,7 +1253,7 @@ class StandingsWidget(QWidget):
                 + (icon_extra if key == "count" else 0.0)
                 for key, text in definitions
             ]
-            widths = proportional_widths(needs, rect.width(), gap=gap)
+            widths = proportional_widths(needs, info_width, gap=gap)
             fits = all(
                 need <= width + 1.0 for need, width in zip(needs, widths)
             )
@@ -1250,8 +1283,32 @@ class StandingsWidget(QWidget):
             zip(definitions, boxes)
         ):
             if key == "class":
-                draw_class_stripe(
-                    painter, box, color.name(), scale=self._scale
+                # Fundo da celula do nome da categoria na cor
+                # padronizada da categoria (a mesma do mapa e da
+                # celula de posicao; category.color ja vem de
+                # canonical_class com a personalizacao da config).
+                # So este fundo muda: contagem, voltas, separadores e
+                # a linha inferior continuam como estavam. Relative
+                # herda este desenho.
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(
+                    self._color_with_opacity(
+                        color.name(), self._value("row_opacity")
+                    )
+                )
+                # Cor ocupando 100% do fundo da celula: altura total
+                # do cabecalho e ate a celula seguinte, sem margem
+                # nem faixa sem cor ao redor.
+                painter.drawRect(
+                    QRectF(
+                        *category_cell_fill_bounds(
+                            box.left(),
+                            box.width(),
+                            gap,
+                            rect.top(),
+                            rect.height(),
+                        )
+                    )
                 )
             if index > 0:
                 painter.setPen(
@@ -1264,7 +1321,19 @@ class StandingsWidget(QWidget):
                     )
                 )
                 painter.drawLine(box.topLeft(), box.bottomLeft())
-            painter.setPen(QColor(colors.get("text", "#F4F6F8")))
+            if key == "class":
+                # Letras sempre brancas sobre a cor da categoria
+                # (pedido da Joana; LMGT3 nao cai mais para preto).
+                painter.setPen(
+                    QColor(
+                        category_cell_text_color(
+                            color.name(),
+                            colors.get("text", "#F4F6F8"),
+                        )
+                    )
+                )
+            else:
+                painter.setPen(QColor(colors.get("text", "#F4F6F8")))
             target = box.adjusted(8 * self._scale, 0, -8 * self._scale, 0)
             if key == "count":
                 size = min(target.height() * .68, target.width() * .26)
@@ -1284,8 +1353,40 @@ class StandingsWidget(QWidget):
             )
             painter.save()
             painter.setClipRect(box)
+            if key == "class" and category_cell_needs_shadow(
+                color.name()
+            ):
+                # Cor clara demais para branco puro: sombra discreta
+                # atras das letras brancas, sem trocar para preto.
+                shadow_pen = painter.pen()
+                painter.setPen(QColor(0, 0, 0, 140))
+                offset = max(0.7, 1.0 * self._scale)
+                painter.drawText(
+                    target.translated(offset, offset),
+                    Qt.AlignmentFlag.AlignCenter,
+                    label,
+                )
+                painter.setPen(shadow_pen)
             painter.drawText(target, Qt.AlignmentFlag.AlignCenter, label)
             painter.restore()
+        if legend_cells:
+            self._draw_legend_labels(
+                painter,
+                rect,
+                [
+                    (
+                        key,
+                        QRectF(
+                            cell.left(),
+                            rect.top(),
+                            cell.width(),
+                            rect.height() - 3 * self._scale,
+                        ),
+                    )
+                    for key, cell in legend_cells
+                ],
+                separator_before_first=True,
+            )
         painter.setPen(QPen(color, max(1.5, 2.0 * self._scale)))
         painter.drawLine(rect.bottomLeft(), rect.bottomRight())
         self._column_content_scale = previous_content_scale
@@ -1321,6 +1422,7 @@ class StandingsWidget(QWidget):
             return str(calc)
 
     def _draw_legend(self, painter: QPainter, rect: QRectF) -> None:
+        """Legenda avulsa (Relative, sem linha de categoria)."""
         colors = self.config.get("colors", {})
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(
@@ -1330,15 +1432,25 @@ class StandingsWidget(QWidget):
             )
         )
         painter.drawRect(rect)
-        labels = {
-            "position": "P", "change": "+/-", "flag": "PAÍS", "badge": "BADGE",
-            "driver": "PILOTO", "brand": "MAR", "number": "#", "laps": "VLT",
-            "pit": "PIT", "best": "BEST", "last": "LAST", "interval": "INT", "delta": "DELTA", "gap": "GAP", "track_limits": "PEN",
-            "penalty": "INFO",
-            "tyre": "TYR",
-            "energy": "VE/FUEL", "damage": "DMG",
-        }
-        legend_cells = self._column_rects(rect)
+        cells = self._column_rects(rect)
+        keys = legend_column_keys(
+            [key for key, _cell in cells],
+            self.BASE_COLUMNS,
+            category_line=False,
+        )
+        self._draw_legend_labels(
+            painter, rect, [(key, cell) for key, cell in cells if key in keys]
+        )
+
+    def _draw_legend_labels(
+        self,
+        painter: QPainter,
+        rect: QRectF,
+        legend_cells: list[tuple[str, QRectF]],
+        *,
+        separator_before_first: bool = False,
+    ) -> None:
+        colors = self.config.get("colors", {})
         first_column_key = legend_cells[0][0] if legend_cells else ""
         for key, cell in legend_cells:
             base_width = dict(self.BASE_COLUMNS).get(key, cell.width())
@@ -1357,7 +1469,7 @@ class StandingsWidget(QWidget):
             painter.save()
             painter.setClipRect(cell)
             legend_font = self._section_font("column_legend_font_size", 12.0, rect, letter_spacing=1.0)
-            label = labels.get(key, key.upper())
+            label = COLUMN_LEGEND_LABELS.get(key, key.upper())
             while (
                 legend_font.pixelSize() > 6
                 and QFontMetrics(legend_font).horizontalAdvance(label)
@@ -1377,7 +1489,7 @@ class StandingsWidget(QWidget):
             else:
                 painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, label)
             painter.restore()
-            if key != first_column_key:
+            if key != first_column_key or separator_before_first:
                 painter.setPen(
                     QPen(
                         self._color_with_opacity(
@@ -1388,85 +1500,13 @@ class StandingsWidget(QWidget):
                     )
                 )
                 painter.drawLine(cell.topLeft(), cell.bottomLeft())
-        if (
-            self._bool("detach_penalty_column")
-            and self._bool("show_penalty_column", True)
-        ):
-            popup_gap = max(
-                0.0,
-                float(self.config.get("penalty_column_gap", 0.0)) * self._scale,
-            )
-            popup_width = max(
-                18.0,
-                self._effective_column_width(
-                    "penalty",
-                    float(
-                        self.config.get("column_widths", {}).get(
-                            "penalty", dict(self.BASE_COLUMNS).get("penalty", 90.0)
-                        )
-                    ),
-                ) * self._scale,
-            )
-            popup = QRectF(
-                rect.right() + popup_gap,
-                rect.top(),
-                popup_width,
-                rect.height(),
-            )
-            painter.save()
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(
-                self._color_with_opacity(
-                    colors.get("legend_background", "#0E1319"),
-                    self._value("row_opacity"),
-                )
-            )
-            painter.drawRect(popup)
-            painter.setFont(self._section_font("column_legend_font_size", 12.0, rect, letter_spacing=1.0))
-            painter.setPen(QColor(colors.get("muted", "#A7AFBA")))
-            painter.drawText(
-                popup,
-                Qt.AlignmentFlag.AlignCenter,
-                "STS" if self.FINISH_FLAG_IN_STATUS_COLUMN else "PEN",
-            )
-            painter.restore()
         self._column_content_scale = 1.0
 
     def _draw_row(self, painter: QPainter, rect: QRectF, row: StandingRow, category: CategoryBlock) -> None:
         colors = self.config.get("colors", {})
         cells = self._column_rects(rect)
         draw_cells = type(self)._row_cells_with_pit_borrow(cells, row)
-        penalty_cell = next((cell for key, cell in cells if key == "penalty"), None)
-        detached_penalty = self._bool("detach_penalty_column")
-        penalty_gap = max(
-            0.0,
-            float(self.config.get("penalty_column_gap", 0.0)) * self._scale,
-        ) if detached_penalty else 0.0
-        main_right = (
-            max(rect.left(), penalty_cell.left() - penalty_gap)
-            if penalty_cell is not None and detached_penalty
-            else rect.right()
-        )
-        main_rect = QRectF(
-            rect.left(), rect.top(), main_right - rect.left(), rect.height()
-        )
-        if penalty_cell is not None and detached_penalty:
-            # A coluna de avisos fica fora do corpo da classificação. Limpa
-            # também o vão de separação, inclusive sobre o fundo geral.
-            painter.save()
-            painter.setCompositionMode(
-                QPainter.CompositionMode.CompositionMode_Clear
-            )
-            painter.fillRect(
-                QRectF(
-                    main_right,
-                    rect.top(),
-                    rect.right() - main_right,
-                    rect.height(),
-                ),
-                Qt.GlobalColor.transparent,
-            )
-            painter.restore()
+        main_rect = QRectF(rect)
         painter.setPen(Qt.PenStyle.NoPen)
         base_color = (
             self._normal_row_surface_color(row, colors)
@@ -1497,37 +1537,6 @@ class StandingsWidget(QWidget):
                     )
                 )
                 painter.drawLine(cell.topLeft(), cell.bottomLeft())
-        if (
-            detached_penalty
-            and self._bool("show_penalty_column", True)
-        ):
-            popup_gap = max(
-                0.0,
-                float(self.config.get("penalty_column_gap", 0.0)) * self._scale,
-            )
-            popup_width = max(
-                18.0,
-                self._effective_column_width(
-                    "penalty",
-                    float(
-                        self.config.get("column_widths", {}).get(
-                            "penalty", dict(self.BASE_COLUMNS).get("penalty", 90.0)
-                        )
-                    ),
-                ) * self._scale,
-            )
-            popup = QRectF(
-                rect.right() + popup_gap,
-                rect.top(),
-                popup_width,
-                rect.height(),
-            )
-            painter.save()
-            painter.setClipRect(popup)
-            if row.is_player and self._highlight_player_cell("penalty"):
-                painter.fillRect(popup, self._row_surface_color(row, colors))
-            self._draw_cell(painter, "penalty", popup, row, category)
-            painter.restore()
         self._column_content_scale = 1.0
         row_color = self._row_class_color(row, category)
         draw_class_stripe(painter, main_rect, row_color.name(), scale=self._scale)
@@ -1549,10 +1558,7 @@ class StandingsWidget(QWidget):
                 max(0.7, 1.0 * self._scale),
             )
         )
-        if penalty_cell is None or not detached_penalty:
-            painter.drawLine(rect.bottomLeft(), rect.bottomRight())
-        else:
-            painter.drawLine(rect.bottomLeft(), QPointF(main_right, rect.bottom()))
+        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
 
     @classmethod
     def _row_cells_with_pit_borrow(
@@ -1794,14 +1800,18 @@ class StandingsWidget(QWidget):
                 -5 * self._scale,
             )
             painter.setPen(Qt.PenStyle.NoPen)
+            text = str(getattr(row, "pit_cell_text", "") or "")
+            if not text:
+                text = (
+                    row.pit_status_label
+                    if row.pit_status_label in {"GAR", "DNF"}
+                    else f"{row.pit_time_s:.0f} s"
+                )
             if row.pit_status_label == "GAR":
-                text = "GAR"
                 background = QColor("#FF54B8")
             elif row.pit_status_label == "DNF":
-                text = "DNF"
                 background = QColor(colors.get("invalid_lap", "#FF3B45"))
             else:
-                text = f"{row.pit_time_s:.0f} s"
                 background = QColor(
                     "#FF54B8" if row.is_class_fastest and row.in_pits else "#D95B00"
                 )
@@ -1809,14 +1819,18 @@ class StandingsWidget(QWidget):
             painter.drawRoundedRect(
                 cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
             )
-            self._text(
-                painter,
-                cell,
-                text,
-                0.54,
-                True,
-                QColor("#FFFFFF"),
-            )
+            # Fonte própria da célula de pit (editor), sem depender do
+            # tamanho uniforme das linhas; encolhe só para não cortar.
+            font = self._section_font("pit_font_size", 24.0, cell)
+            while (
+                font.pixelSize() > 6
+                and QFontMetrics(font).horizontalAdvance(text)
+                > max(1.0, cell.width())
+            ):
+                font.setPixelSize(font.pixelSize() - 1)
+            painter.setFont(font)
+            painter.setPen(QColor("#FFFFFF"))
+            painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, text)
         elif key == "best":
             if row.personal_best_highlight:
                 color = QColor(colors.get("personal_best", "#008E16"))
@@ -1901,8 +1915,7 @@ class StandingsWidget(QWidget):
             painter.restore()
             status = type(self)._automatic_status_kind(
                 row,
-                self._bool("show_invalid_lap_status", True)
-                and not self._bool("detach_penalty_column"),
+                self._bool("show_invalid_lap_status", True),
             )
             cell = rect.adjusted(
                 3 * self._scale,
@@ -2308,16 +2321,7 @@ class StandingsWidget(QWidget):
 
     def _column_rects(self, rect: QRectF) -> list[tuple[str, QRectF]]:
         columns = self._column_width_specs()
-        penalty_gap = (
-            max(0.0, float(self.config.get("penalty_column_gap", 0.0)))
-            * self._scale
-            if (
-                self._bool("detach_penalty_column")
-                and any(key == "penalty" for key, _w, _m, _f in columns)
-            )
-            else 0.0
-        )
-        usable_width = max(1.0, rect.width() - penalty_gap)
+        usable_width = max(1.0, rect.width())
         # Largura manual é a largura real da célula vezes a escala;
         # automáticas acompanham o texto medido. Só com painel mais
         # estreito que a soma (tela/arraste) entra a prioridade de
@@ -2340,8 +2344,6 @@ class StandingsWidget(QWidget):
         for index, ((key, _preferred, _minimum, _manual), actual) in enumerate(
             zip(columns, actual_widths)
         ):
-            if key == "penalty":
-                x += penalty_gap
             if index == len(columns) - 1:
                 actual = rect.right() - x
             result.append((key, QRectF(x, rect.top(), actual, rect.height())))
@@ -2364,11 +2366,7 @@ class StandingsWidget(QWidget):
             for key, default_width in self.BASE_COLUMNS
             if key not in self.FLEXIBLE_COLUMNS
         }
-        exclude = (
-            ("penalty",)
-            if self._bool("detach_penalty_column")
-            else ()
-        )
+        exclude = ("penalty",)
         return _layout_column_specs(
             self.BASE_COLUMNS,
             configured_widths,
@@ -2423,32 +2421,30 @@ class StandingsWidget(QWidget):
         )
 
     def _penalty_popup_reserve(self, scale: float | None = None) -> float:
-        effective = self._scale if scale is None else scale
-        if not (
-            self._bool("detach_penalty_column")
-            and self._bool("show_penalty_column", True)
-        ):
-            return 0.0
-        configured = float(
-            self.config.get("column_widths", {}).get(
-                "penalty", dict(self.BASE_COLUMNS).get("penalty", 90.0)
-            )
-        )
-        width = max(
-            18.0,
-            self._effective_column_width("penalty", configured) * effective,
-        )
-        gap = max(
-            0.0,
-            float(self.config.get("penalty_column_gap", 0.0)) * effective,
-        )
-        return width + gap
+        del scale
+        # Coluna STS removida: nenhuma reserva externa, mesmo com
+        # config antiga ligando show/detach da coluna de informacao.
+        return 0.0
 
     def _enabled_columns(self) -> dict[str, bool]:
         return {
             "change": self._bool("show_position_change", True),
             "flag": self._bool("show_country_flag", True),
-            "badge": self._bool("show_badge", True),
+            # Badge: editor manda, mas sessao sem acesso as badges
+            # (todas vazias) desativa a coluna sozinha nos dois
+            # widgets; volta quando alguma badge aparecer. O
+            # _rebuild reajusta a largura quando as colunas mudam,
+            # entao as outras larguras e a legenda acompanham.
+            "badge": badge_column_enabled(
+                self._bool("show_badge", True),
+                [
+                    row.badge
+                    for category in getattr(
+                        getattr(self, "view", None), "categories", []
+                    )
+                    for row in category.rows
+                ],
+            ),
             "brand": self._bool("show_brand_logo", True),
             "number": self._bool("show_car_number", True),
             "laps": self._bool("show_laps", True),
@@ -2466,7 +2462,7 @@ class StandingsWidget(QWidget):
                 and self.view.session_type == "Race"
             ),
             "gap": self._bool("show_gap", True),
-            "penalty": self._bool("show_penalty_column", True),
+            "penalty": False,
             "track_limits": self._bool("show_track_limits_column", True),
             "tyre": self._bool("show_tyre", True),
             "energy": self._bool("show_energy", True),

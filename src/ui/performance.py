@@ -1,8 +1,10 @@
 """Orçamento de FPS e diagnóstico de performance (lógica pura)."""
 from __future__ import annotations
 
+import json
 import time
 from collections import deque
+from typing import Any, Iterable
 
 FPS_OPTIONS = (30, 60, 120)
 # Widgets caros que o modo leve atualiza com metade da frequência.
@@ -135,6 +137,22 @@ class Diagnostics:
         )
 
 
+def widget_should_update(
+    *,
+    enabled: bool,
+    url_client_active: bool = False,
+) -> bool:
+    """Widget desativado nao consome atualizacao (Fase B).
+
+    Unica excecao: publicado no compartilhamento de rede COM cliente
+    ativo (OBS/celular assistindo) -- e o caso do clima oculto ou
+    desativado localmente que a Joana pediu para continuar atualizando
+    na rede. Sem cliente, publicado tambem nao consome nada. Visivel
+    ou em modo de edicao, sozinho, nao religa widget desativado.
+    """
+    return bool(enabled or url_client_active)
+
+
 def weather_should_update(
     *,
     enabled: bool,
@@ -142,14 +160,83 @@ def weather_should_update(
     url_client_active: bool,
     edit_mode: bool,
 ) -> bool:
-    """Clima atualiza igual aos outros widgets, inclusive em edicao.
+    """Clima: habilitado atualiza mesmo oculto; desativado, so na rede.
 
-    Antes o clima era o unico widget de sessao alimentado so quando
-    visivel na tela local: publicado no compartilhamento de rede mas
-    oculto/desligado localmente (tipico no modo editar), ele congelava
-    na pagina URL/OBS enquanto radar/bateria/flags/mapa -- alimentados
-    por estarem habilitados -- seguiam mudando. Agora vale o mesmo
-    criterio dos demais: habilitado, visivel, com cliente de rede
-    ativo ou em modo de edicao.
+    Habilitado mas oculto localmente (modo editar, auto-ocultacao)
+    continua recebendo sessao, igual a radar/bateria/flags/mapa -- era
+    o congelamento na pagina URL/OBS. Desativado nao consome, exceto
+    publicado no compartilhamento com cliente ativo. ``visible`` e
+    ``edit_mode`` ficam na assinatura por compatibilidade, mas nao
+    religam um clima desativado sem cliente de rede.
     """
-    return bool(enabled or visible or url_client_active or edit_mode)
+    return widget_should_update(
+        enabled=enabled,
+        url_client_active=url_client_active,
+    )
+
+
+def structural_signature(
+    width: float,
+    config: dict[str, Any] | None,
+    extra: Iterable[Any] = (),
+) -> tuple[Any, ...]:
+    """Assinatura do que e estrutural num widget (layout/estilo).
+
+    Largura (escala responsiva), configuracao inteira (cores, fontes,
+    visibilidade de blocos, tema ja resolvido nas cores) e estados
+    estruturais extras (painel visivel, modo compacto...). Valor de
+    telemetria (temperatura, carga, texto) NAO entra: atualizacao
+    comum nao muda a assinatura e nao reaplica layout/estilo.
+    """
+    try:
+        config_key = json.dumps(
+            config or {},
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+        )
+    except (TypeError, ValueError):
+        config_key = repr(config)
+    return (round(float(width or 0.0), 1), config_key, tuple(extra))
+
+
+class StructuralGate:
+    """So deixa reaplicar layout/estilo quando a estrutura muda.
+
+    ``should_apply`` devolve True na primeira vez e quando a
+    assinatura estrutural muda; atualizacao comum (mesma assinatura)
+    devolve False e conta como pulada. Os contadores sao a prova
+    mensuravel de que o caminho comum nao reaplica estilo.
+    """
+
+    def __init__(self) -> None:
+        self._signature: tuple[Any, ...] | None = None
+        self.applied_count = 0
+        self.skipped_count = 0
+
+    def should_apply(self, signature: tuple[Any, ...]) -> bool:
+        if signature == self._signature:
+            self.skipped_count += 1
+            return False
+        self._signature = signature
+        self.applied_count += 1
+        return True
+
+    def invalidate(self) -> None:
+        self._signature = None
+
+
+def set_stylesheet_if_changed(widget: Any, stylesheet: str) -> bool:
+    """Aplica stylesheet so se mudou (cor semantica igual nao reaplica).
+
+    Devolve True quando aplicou. Duck-typing de proposito: logica
+    pura testavel sem Qt, e os widgets passam o QLabel/QFrame real.
+    """
+    try:
+        current = widget.styleSheet()
+    except Exception:
+        current = None
+    if current == stylesheet:
+        return False
+    widget.setStyleSheet(stylesheet)
+    return True

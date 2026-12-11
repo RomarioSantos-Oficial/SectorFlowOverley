@@ -10,7 +10,9 @@ from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
@@ -28,8 +30,12 @@ from src.ui.widget_registry import WIDGET_DEFINITIONS
 from src.i18n import tr
 from src.widget.base.editor_layout import add_editor_tab
 from src.widget.base.style import apply_editor_style
+from src.widget.base.config_defaults import config_bool
 from src.widget.url.network_share import (
     DIAGNOSTIC_STEPS,
+    privacy_display_mode,
+    privacy_enabled,
+    privacy_url,
     dashboard_url,
     detect_network_hosts,
     effective_bind_host,
@@ -37,6 +43,8 @@ from src.widget.url.network_share import (
     windows_network_profiles,
     qr_matrix,
     sharing_enabled,
+    sorted_widget_ids,
+    widget_url,
 )
 from src.widget.url.url_server_widget import _safe_int
 
@@ -57,7 +65,10 @@ class UrlEditor(QDialog):
     _probe_done = Signal(dict)
     _profiles_done = Signal(list)
 
-    def __init__(self, config: dict[str, Any], parent=None) -> None:
+    def __init__(
+        self, config: dict[str, Any], parent=None, status_provider=None
+    ) -> None:
+        self._status_provider = status_provider
         super().__init__(parent)
         self.config = deepcopy(config)
         self.url_rows: dict[str, tuple[QLineEdit, QPushButton]] = {}
@@ -71,6 +82,8 @@ class UrlEditor(QDialog):
         self._probe_done.connect(self._show_probe_result)
         self._profiles_done.connect(self._show_network_profiles)
         self.network_label: QLabel | None = None
+        self.privacy_link_line: QLineEdit | None = None
+        self.privacy_status_label: QLabel | None = None
         self.setWindowTitle("Compartilhamento de widgets na rede")
         self.resize(860, 720)
         root = QVBoxLayout(self)
@@ -85,6 +98,17 @@ class UrlEditor(QDialog):
         )
         intro.setWordWrap(True)
         connection_page.addWidget(intro)
+        # Sem senha: quem esta na mesma rede abre os links. Por isso
+        # instalacao/config nova nasce com o servidor DESLIGADO (ver
+        # url_defaults.json/widgets.json); ligar e sempre ato explicito.
+        # Config existente de quem ja usa nao e desligada a forca.
+        warning = QLabel(tr(
+            "Sem senha: com o compartilhamento ligado, qualquer aparelho "
+            "na mesma rede pode abrir os links e ver os overlays. Numa "
+            "instalação nova ele nasce desligado; ligue só quando for usar."
+        ))
+        warning.setWordWrap(True)
+        connection_page.addWidget(warning)
         # Estado impossivel de confundir: foi o que faltou no teste da
         # Joana (link aberto no celular com o compartilhamento
         # DESATIVADO no menu -> tempo esgotado sem explicacao).
@@ -193,6 +217,90 @@ class UrlEditor(QDialog):
         firewall_button.clicked.connect(self._open_windows_firewall)
         diagnostic_layout.addWidget(firewall_button)
         connection_page.addWidget(diagnostic)
+        # Tela de protecao para streamer: na garagem mexendo no setup,
+        # a tela compartilhada mostra so uma imagem. O jogo informa
+        # que o carro esta na garagem, nao em qual aba ela esta: o
+        # gatilho e estar na garagem, dito sem prometer detectar a aba.
+        privacy = QGroupBox(tr("Proteção para transmissão"))
+        privacy_form = QFormLayout(privacy)
+        privacy_hint = QLabel(tr(
+            "Sempre que você estiver na sessão e na garagem, a tela "
+            "compartilhada (OBS/celular) mostra só uma imagem, "
+            "escondendo o setup da transmissão. Ao sair da garagem "
+            "ou pegar o controle do carro, os widgets voltam "
+            "sozinhos. Na sua tela nada muda. O jogo informa que o "
+            "carro está na garagem, mas não em qual aba você está: "
+            "a proteção vale enquanto estiver na garagem."
+        ))
+        privacy_hint.setWordWrap(True)
+        privacy_form.addRow(privacy_hint)
+        self.privacy_toggle = QCheckBox(tr("Esconder setup na transmissão"))
+        self.privacy_toggle.setChecked(privacy_enabled(self.config))
+        self.privacy_toggle.toggled.connect(
+            lambda value: self._set("hide_setup_in_garage", bool(value))
+        )
+        privacy_form.addRow(self.privacy_toggle)
+        self.privacy_image_line = QLineEdit(
+            str(self.config.get("privacy_image_path", "") or "")
+        )
+        self.privacy_image_line.setReadOnly(True)
+        self.privacy_image_line.setPlaceholderText(tr(
+            "Sem imagem escolhida: usa a imagem padrão do programa"
+        ))
+        choose_image = QPushButton(tr("Escolher imagem…"))
+        choose_image.clicked.connect(self._choose_privacy_image)
+        clear_image = QPushButton(tr("Usar padrão"))
+        clear_image.clicked.connect(self._clear_privacy_image)
+        image_row = QWidget()
+        image_layout = QHBoxLayout(image_row)
+        image_layout.setContentsMargins(0, 0, 0, 0)
+        image_layout.addWidget(self.privacy_image_line, 1)
+        image_layout.addWidget(choose_image)
+        image_layout.addWidget(clear_image)
+        privacy_form.addRow(tr("Imagem de proteção:"), image_row)
+        self.privacy_mode_combo = QComboBox()
+        self.privacy_mode_combo.addItem(
+            tr("Centralizada (60% da tela)"), "centered"
+        )
+        self.privacy_mode_combo.addItem(tr("Tela cheia"), "fullscreen")
+        mode_index = self.privacy_mode_combo.findData(
+            privacy_display_mode(self.config)
+        )
+        self.privacy_mode_combo.setCurrentIndex(max(0, mode_index))
+        self.privacy_mode_combo.currentIndexChanged.connect(
+            lambda _index: self._set(
+                "privacy_display_mode",
+                self.privacy_mode_combo.currentData(),
+            )
+        )
+        privacy_form.addRow(tr("Exibição da imagem:"), self.privacy_mode_combo)
+        # Link direto da tela de protecao: fonte separada para colar
+        # no navegador/OBS, mostrando so a imagem de protecao.
+        self.privacy_link_line = QLineEdit()
+        self.privacy_link_line.setReadOnly(True)
+        self.privacy_link_line.setToolTip(tr(
+            "Cole no navegador ou no OBS como fonte separada: "
+            "mostra só a imagem de proteção, nunca o setup."
+        ))
+        privacy_copy = QPushButton(tr("Copiar link"))
+        privacy_copy.clicked.connect(self._copy_privacy_url)
+        privacy_link_row = QWidget()
+        privacy_link_layout = QHBoxLayout(privacy_link_row)
+        privacy_link_layout.setContentsMargins(0, 0, 0, 0)
+        privacy_link_layout.addWidget(self.privacy_link_line, 1)
+        privacy_link_layout.addWidget(privacy_copy)
+        privacy_form.addRow(tr("Link da tela de proteção:"), privacy_link_row)
+        # Status ao vivo: sem isto, "nao aparece no OBS" vira
+        # adivinhacao entre sessao, garagem, servidor e cache.
+        self.privacy_status_label = QLabel()
+        self.privacy_status_label.setWordWrap(True)
+        privacy_form.addRow(self.privacy_status_label)
+        self._privacy_status_timer = QTimer(self)
+        self._privacy_status_timer.timeout.connect(
+            self._refresh_privacy_status
+        )
+        self._privacy_status_timer.start(500)
+        connection_page.addWidget(privacy)
         connection_page.addStretch(1)
 
         widgets_page = add_editor_tab(tabs, "Widgets compartilhados")
@@ -205,14 +313,19 @@ class UrlEditor(QDialog):
         group = QGroupBox("Publicação individual")
         widgets_form = QFormLayout(group)
         chosen = set(self.config.get("published_widgets", []))
-        for key in AVAILABLE:
+        # Ordem alfabetica pelo nome exibido no idioma atual, igual
+        # a lista do painel web.
+        ordered = sorted_widget_ids(
+            AVAILABLE, {key: tr(WIDGET_LABELS.get(key, key)) for key in AVAILABLE}
+        )
+        for key in ordered:
             box = QCheckBox("Compartilhar")
             box.setChecked(key in chosen)
             box.toggled.connect(lambda value, current=key: self._toggle(current, value))
             widgets_form.addRow(WIDGET_LABELS.get(key, key.replace("_", " ").title()) + ":", box)
             url_line = QLineEdit()
             url_line.setReadOnly(True)
-            copy_button = QPushButton("Copiar")
+            copy_button = QPushButton(tr("Copiar link"))
             copy_button.clicked.connect(
                 lambda _checked=False, current=key: self._copy_url(current)
             )
@@ -238,6 +351,18 @@ class UrlEditor(QDialog):
         self._tokens = apply_editor_style(self, self.config)
         self._refresh_links()
 
+    def _set_status_object_name(self, name: str) -> None:
+        # Verde/vermelho semantico do status vem da folha
+        # compartilhada do editor (QLabel#statusOn/statusOff em
+        # widget/base/style.py), nao de stylesheet fixo aqui: assim
+        # o editor segue o tema como os demais.
+        if self.status_label is None:
+            return
+        self.status_label.setObjectName(name)
+        style = self.status_label.style()
+        style.unpolish(self.status_label)
+        style.polish(self.status_label)
+
     def _set(self, key: str, value: Any) -> None:
         self.config[key] = value
         self.config_changed.emit(deepcopy(self.config))
@@ -248,6 +373,21 @@ class UrlEditor(QDialog):
         if value:
             selected.append(key)
         self._set("published_widgets", selected)
+
+    def _choose_privacy_image(self) -> None:
+        path, _filter = QFileDialog.getOpenFileName(
+            self,
+            tr("Escolher imagem de proteção"),
+            str(self.config.get("privacy_image_path", "") or ""),
+            tr("Imagens (*.png *.jpg *.jpeg *.webp *.gif *.bmp)"),
+        )
+        if path:
+            self.privacy_image_line.setText(path)
+            self._set("privacy_image_path", path)
+
+    def _clear_privacy_image(self) -> None:
+        self.privacy_image_line.clear()
+        self._set("privacy_image_path", "")
 
     def _toggle_sharing(self) -> None:
         # Ativar aqui mesmo sobe o servidor pelo mesmo caminho do menu
@@ -276,19 +416,13 @@ class UrlEditor(QDialog):
                     "● SERVIDOR LIGADO — o link abaixo já abre no "
                     "celular e no OBS."
                 )
-                self.status_label.setStyleSheet(
-                    "font-weight:700; padding:8px; border-radius:6px; "
-                    "background:#14532d; color:#ffffff;"
-                )
+                self._set_status_object_name("statusOn")
             else:
                 self.status_label.setText(
                     "● SERVIDOR DESLIGADO — o link abaixo NÃO vai abrir "
                     "no celular nem no OBS até ativar o compartilhamento."
                 )
-                self.status_label.setStyleSheet(
-                    "font-weight:700; padding:8px; border-radius:6px; "
-                    "background:#7f1d1d; color:#ffffff;"
-                )
+                self._set_status_object_name("statusOff")
         if self.toggle_button is not None:
             self.toggle_button.setText(
                 "Desativar compartilhamento" if enabled
@@ -405,6 +539,7 @@ class UrlEditor(QDialog):
 
     def _refresh_links(self) -> None:
         self._refresh_status()
+        self._refresh_privacy_status()
         QTimer.singleShot(700, self._run_selftest)
         QTimer.singleShot(700, self._load_network_profiles)
         bases = self._base_urls()
@@ -415,15 +550,78 @@ class UrlEditor(QDialog):
             self.dashboard_line.setToolTip("Links alternativos: " + ", ".join(bases[1:]))
         self._refresh_qr(url)
         selected = set(self.config.get("published_widgets", []))
+        host = primary.split("//", 1)[1].rsplit(":", 1)[0]
+        if self.privacy_link_line is not None:
+            # IP atual e porta configurada, igual aos outros links:
+            # mudou IP/porta, o link da protecao acompanha.
+            self.privacy_link_line.setText(privacy_url(self.config, [host]))
         for key, (line, button) in self.url_rows.items():
-            line.setText(f"{primary}/widget/{key}")
+            # Link direto de cada widget, com IP atual e porta
+            # configurada, sempre copiavel para colar no
+            # navegador/OBS sem navegar pelo painel.
+            line.setText(widget_url(self.config, key, [host]))
             active = key in selected
-            line.setEnabled(active)
-            button.setEnabled(active)
+            line.setEnabled(True)
+            button.setEnabled(True)
             line.setToolTip(
                 tr("URL ativa para OBS") if active
                 else tr("Ative Publicar para liberar esta URL")
             )
+
+    def _refresh_privacy_status(self) -> None:
+        if self.privacy_status_label is None:
+            return
+        status: dict[str, Any] = {}
+        if self._status_provider is not None:
+            try:
+                status = dict(self._status_provider() or {})
+            except Exception:
+                status = {}
+        reason = str(status.get("reason", "waiting_garage"))
+        texts = {
+            "active_garage": tr("Proteção agora: ATIVA — na garagem"),
+            "driving": tr("Proteção agora: inativa — dentro do carro"),
+            "outside_session": tr(
+                "Proteção agora: inativa — fora da sessão"
+            ),
+            "disabled": tr("Proteção agora: inativa — opção desligada"),
+            "waiting_garage": tr(
+                "Proteção agora: inativa — aguardando sessão/garagem"
+            ),
+        }
+        text = texts.get(reason, texts["waiting_garage"])
+        if status:
+            age = status.get("privacy_screen_last_age_s")
+            if age is None:
+                access = tr("OBS ainda não acessou a tela de proteção")
+            else:
+                access = tr(
+                    "OBS acessou a tela de proteção há {seconds}s",
+                    seconds=max(0, round(float(age))),
+                )
+            text += "\n" + tr(
+                "Servidor: {server} · porta {port} · {access}",
+                server=(
+                    tr("respondendo")
+                    if status.get("server_listening")
+                    else tr("parado")
+                ),
+                port=status.get("listening_port")
+                or _safe_int(self.config.get("port", 8765), 8765),
+                access=access,
+            )
+        self.privacy_status_label.setText(text)
+        self._set_status_object_name_for(
+            self.privacy_status_label,
+            "statusOn" if reason == "active_garage" else "statusOff",
+        )
+
+    @staticmethod
+    def _set_status_object_name_for(label: QLabel, name: str) -> None:
+        label.setObjectName(name)
+        style = label.style()
+        style.unpolish(label)
+        style.polish(label)
 
     def _copy_dashboard_url(self) -> None:
         if self.dashboard_line is None:
@@ -432,10 +630,15 @@ class UrlEditor(QDialog):
         if clipboard is not None:
             clipboard.setText(self.dashboard_line.text())
 
+    def _copy_privacy_url(self) -> None:
+        if self.privacy_link_line is None:
+            return
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(self.privacy_link_line.text())
+
     def _copy_url(self, key: str) -> None:
         line, _button = self.url_rows[key]
-        if not line.isEnabled():
-            return
         clipboard = QApplication.clipboard()
         if clipboard is not None:
             clipboard.setText(line.text())

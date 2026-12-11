@@ -69,6 +69,22 @@ DELTA_ELEMENT_DEFAULTS: dict[str, bool] = {
 }
 
 
+def delta_bar_enabled(config: Any) -> bool:
+    """Barra de ganho/perda (com o número) visível?
+
+    Duas chaves históricas mandam na mesma parte e as duas precisam
+    estar ligadas: ``show_gain_loss`` (interruptor do editor) e o
+    elemento ``delta_bar``. Config antiga sem nenhuma das duas mantém
+    a barra, como hoje; desligar qualquer uma some com a seção
+    inteira (sem trilho vazio ocupando espaço).
+    """
+    if not isinstance(config, Mapping):
+        return True
+    if not config_bool(config.get("show_gain_loss", True), True):
+        return False
+    return delta_element_enabled(config.get("elements", {}), "delta_bar")
+
+
 def delta_element_enabled(elements: Any, key: str) -> bool:
     """Elemento do Delta ligado? Sem a chave, vale a tabela única."""
     default = DELTA_ELEMENT_DEFAULTS.get(key, False)
@@ -211,6 +227,9 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "tyre_icon_scale": 1.25,
     "lap_highlight_seconds": 5,
     "pit_status_laps": 2,
+    "show_pit_stop_lap": True,
+    "pit_alternate_seconds": 3.0,
+    "pit_stop_lap_laps": 3,
     "maximum_categories": 3,
     "player_category_rows": 8,
     "other_category_rows": 3,
@@ -218,7 +237,6 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "position_animation_enabled": True,
     "position_animation_seconds": 3,
     "background_enabled": True,
-    "detach_penalty_column": True,
     "driver_name_format": "full",
     "auto_fit_height": True,
     "logo_directory": "images/logos",
@@ -241,10 +259,15 @@ STANDINGS_DEFAULTS: dict[str, Any] = {
     "global_header_font_size": 20,
     "category_header_font_size": 18,
     "column_legend_font_size": 12,
+    "pit_font_size": 24,
     "show_global_header": True,
     "show_column_legend": True,
     "delta_sample_laps": 5,
     "delta_background_opacity": 0.85,
+    # Perda total prevista em paradas ainda por fazer, descontada das
+    # voltas do cabeçalho da categoria do jogador. 0 = sem desconto
+    # (comportamento anterior); config antiga sem a chave preservada.
+    "planned_pit_loss_seconds": 0.0,
     "position": {"x": 0.01, "y": 0.02},
     "size": {"width": 0.74, "height": 0.72},
 }
@@ -258,6 +281,7 @@ RELATIVE_DEFAULTS: dict[str, Any] = {
     "global_header_font_size": 18,
     "category_header_font_size": 16,
     "column_legend_font_size": 11,
+    "pit_font_size": 22,
     "show_global_header": False,
     "show_column_legend": False,
     "position": {"x": 0.02, "y": 0.25},

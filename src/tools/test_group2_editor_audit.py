@@ -480,10 +480,8 @@ class BehaviorTests(unittest.TestCase):
             encoding="utf-8"
         )
         for key in (
-            "detach_penalty_column",
             "driver_name_format",
             "position_change_in_class",
-            "show_header_source",
         ):
             self.assertIn(key, editor, key)
         self.assertIn("IS_RELATIVE = True", editor)
@@ -491,12 +489,20 @@ class BehaviorTests(unittest.TestCase):
             ROOT / "src/widget/standings/standings_editor.py"
         ).read_text(encoding="utf-8")
         self.assertIn('"use_cloud_profiles"', standings_editor)
-        self.assertIn("show_header_source", standings_editor)
+        # STS e fonte dos dados removidos a pedido da Joana: nem
+        # editor nem desenho leem essas opcoes (config antiga com
+        # elas ligadas e simplesmente ignorada).
         widget = (ROOT / "src/widget/standings/standings_widget.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn("show_header_source", widget)
-        self.assertIn("source_text", widget)
+        for removed in (
+            "show_header_source",
+            "show_penalty_column",
+            "detach_penalty_column",
+        ):
+            self.assertNotIn(removed, editor, removed)
+            self.assertNotIn(removed, standings_editor, removed)
+            self.assertNotIn(removed, widget, removed)
 
 
 if __name__ == "__main__":

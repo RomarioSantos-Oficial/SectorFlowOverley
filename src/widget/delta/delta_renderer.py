@@ -162,14 +162,15 @@ class DeltaRenderer:
                 scale,
             )
 
-        self._draw_delta_bar(
-            painter,
-            layout.delta_bar,
-            data.delta_s,
-            config,
-            scale,
-            available=bool(getattr(data, "delta_available", True)),
-        )
+        if layout.delta_bar is not None:
+            self._draw_delta_bar(
+                painter,
+                layout.delta_bar,
+                data.delta_s,
+                config,
+                scale,
+                available=bool(getattr(data, "delta_available", True)),
+            )
 
         if layout.history is not None:
             self._draw_history(
@@ -628,9 +629,9 @@ class DeltaRenderer:
         )
 
         if not gain_loss_enabled(config):
-            # Ganho/perda desligado pelo usuario: painel, trilho e linha
-            # central permanecem (layout intacto), sem preenchimento,
-            # marcador nem numero.
+            # Guarda defensiva: com ganho/perda desligado o layout nem
+            # reserva esta seção, então aqui só chega config antiga
+            # inconsistente — sem preenchimento, marcador nem número.
             return
 
         if not available:
@@ -783,7 +784,7 @@ class DeltaRenderer:
             QPointF(graph.right(), center_y),
         )
 
-        if len(history) < 2 or not gain_loss_enabled(config):
+        if len(history) < 2:
             # Sem ganho/perda: grade e linha central ficam, as linhas
             # coloridas do historico nao sao desenhadas.
             return
@@ -914,14 +915,17 @@ class DeltaRenderer:
         inner = rect.adjusted(padding, padding * 0.55, -padding, -padding * 0.55)
         gap = max(4.0, 10.0 * scale)
 
-        # --- Logo da montadora limpo, sem caixa/borda/fundo ---
+        # --- Logo da montadora sobre fundo preto na celula da marca ---
+        # Pedido da Joana: celula da marca com fundo preto (igual a
+        # imagem completa da bandeira padrao, fundo preto original).
         x = inner.left()
         if config_bool(config.get("show_manufacturer_logo", True), True):
             logo_w = inner.height() * 1.35
             logo_rect = QRectF(x, inner.top(), logo_w, inner.height())
+            painter.fillRect(logo_rect, QColor("#000000"))
             pixmap = self.logo_manager.pixmap(fastest.logo_path)
             if pixmap is not None and not pixmap.isNull():
-                # Sem contorno nem caixa: so o logo, integrado a faixa.
+                # Logo sobre o fundo preto da celula, sem contorno.
                 target = pixmap_contain_rect(
                     logo_rect,
                     pixmap.width(),
@@ -1036,7 +1040,16 @@ class DeltaRenderer:
                 painter.drawRect(flag_rect)
             finally:
                 painter.restore()
-            painter.drawPixmap(flag_rect.toRect(), flag)
+            # Centralizada no tamanho real do pixmap (KeepAspectRatio
+            # no store): esticar para o retangulo deformava a imagem,
+            # principalmente a bandeira padrao (losango).
+            fitted = QRectF(
+                flag_rect.center().x() - flag.width() / 2.0,
+                flag_rect.center().y() - flag.height() / 2.0,
+                flag.width(),
+                flag.height(),
+            )
+            painter.drawPixmap(fitted, flag, QRectF(flag.rect()))
             driver_right = flag_rect.left() - gap
         else:
             emoji = flag_emoji(fastest.nationality, fastest.country_code)
