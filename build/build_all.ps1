@@ -96,6 +96,17 @@ foreach ($PrivateDirectory in $PrivateDataDirectories) {
 }
 Write-Host "  PyInstaller OK" -ForegroundColor Green
 
+# Smoke test pos-build (sem abrir a GUI): exe existe, pacote sem os
+# modulos Qt excluidos e tamanho registrado. Falha aqui = nao publicar.
+$BuiltExe = "dist\SectorFlow\SectorFlow.exe"
+if (-not (Test-Path $BuiltExe)) { throw "Smoke test: $BuiltExe nao foi gerado." }
+$Forbidden = Get-ChildItem "dist\SectorFlow" -Recurse -File | Where-Object {
+    $_.Name -match '^(Qt6WebEngine|QtWebEngineProcess|icudtl\.dat$)' -or $_.Extension -eq '.pak'
+}
+if ($Forbidden) { throw "Smoke test: arquivos Qt excluidos voltaram ao pacote: $($Forbidden.Name -join ', ')" }
+$DistSizeMB = [math]::Round(((Get-ChildItem "dist\SectorFlow" -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
+Write-Host "  Smoke test OK - dist\SectorFlow com $DistSizeMB MB, sem WebEngine/.pak" -ForegroundColor Green
+
 # Assina o executavel NO dist, antes da copia portatil, do ZIP e do
 # instalador (o Inno empacota dist\SectorFlow): assinar so a copia
 # em app\ deixava o instalador com o exe sem assinatura.
@@ -121,10 +132,10 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     (Resolve-Path $OutputDir).Path,
     $PortableZip,
-    [System.IO.Compression.CompressionLevel]::Fastest,
+    [System.IO.Compression.CompressionLevel]::Optimal,
     $true
 )
-Write-Host "  Pacote portatil: $PortableZip" -ForegroundColor Green
+Write-Host "  Pacote portatil: $PortableZip (compressao Optimal)" -ForegroundColor Green
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
@@ -152,3 +163,16 @@ Write-Host ""
 Write-Host "  Para distribuir SEM instalador:" -ForegroundColor Yellow
 Write-Host "  Extraia SectorFlow_Portable_1.3.zip em uma pasta limpa e execute SectorFlow.exe" -ForegroundColor Yellow
 Write-Host ""
+
+# Hashes SHA256 dos artefatos finais (depois de assinar): publicar
+# junto da release para o usuario conferir o download.
+$HashFile = Join-Path $ProjectRoot "app\SHA256SUMS_1.3.txt"
+$Artifacts = @($PortableZip, (Join-Path $ProjectRoot "app\SectorFlow_Setup_1.3.exe"))
+$HashLines = foreach ($Artifact in $Artifacts) {
+    $Hash = (Get-FileHash -LiteralPath $Artifact -Algorithm SHA256).Hash.ToLower()
+    $SizeMB = [math]::Round(((Get-Item $Artifact).Length / 1MB), 1)
+    Write-Host "  $(Split-Path $Artifact -Leaf): $SizeMB MB  SHA256 $Hash" -ForegroundColor Green
+    "$Hash  $(Split-Path $Artifact -Leaf)"
+}
+Set-Content -LiteralPath $HashFile -Value $HashLines -Encoding ascii
+Write-Host "  Hashes: $HashFile" -ForegroundColor Green

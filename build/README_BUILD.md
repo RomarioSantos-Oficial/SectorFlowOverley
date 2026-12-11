@@ -162,3 +162,37 @@ faltou.
   restaurar os `hiddenimports` de QtWebEngine/Qml/Quick/Multimedia,
   esvaziar `excludes` e remover o filtro de `a.binaries`/`a.datas`
   no spec (o commit da Fase D mostra exatamente o que mudou).
+
+---
+
+## Auditoria do build (2026-12-10)
+
+Verificado arquivo a arquivo; o que já estava na melhor forma ficou
+como estava, e só entrou melhoria segura e reversível:
+
+| Arquivo | Veredito |
+|---|---|
+| `SectorFlow.spec` | Já bom: onedir (abre rápido, sem extrair a cada execução — onefile foi descartado), UPX desligado, excludes/filtro Qt enxutos, datas só públicas. Melhorado: `optimize=1` (asserts fora do bytecode; reversível para 0) e excludes de stdlib de desenvolvimento (`tkinter`, `idlelib`, `lib2to3`, `test`, `pydoc_data`), sem import fora dos testes. `strip` não se aplica ao Windows. |
+| `sectorflow_installer.iss` | Já bom: `lzma2/max` sem sólido (sólido já corrompeu bloco aqui), x64, licença, idioma inicial, limpeza na atualização. Melhorado: atalho no Menu Iniciar e `[UninstallDelete]` do cache de sessão (preferências preservadas). |
+| `build_all.ps1` | Já bom: ordem assinar exe → portátil/ZIP → Inno → assinar instalador, bloqueio de dados privados, `--clean`. Melhorado: ZIP com compressão `Optimal` (menor; só o build demora mais), smoke test pós-PyInstaller (exe existe, nenhum WebEngine/.pak voltou, tamanho do `dist` impresso) e `app\SHA256SUMS_1.3.txt` com hash/tamanho do ZIP e do instalador, gerado depois de assinar. |
+| `sign.ps1` | Já bom: SHA-256 + timestamp RFC 3161, verificação, senha só por variável de ambiente. Sem mudança. |
+| `requirements*.txt` | Já bom: versões fixadas, runtime separado de build. Sem mudança. |
+
+Fica para depois, com motivo:
+
+- **Só `PySide6_Essentials` no ambiente de build** (sem `PySide6_Addons`):
+  o código só importa QtCore/QtGui/QtWidgets/QtNetwork, todos do
+  Essentials, e isso impediria o WebEngine de existir na máquina de
+  build. Não entrou agora porque exige venv novo e build completo de
+  prova no Windows; o spec já exclui/filtra esses módulos do pacote.
+- **Compressão sólida no Inno**: menor, mas já gerou bloco corrompido
+  nesta máquina; só retestar com instalador de prova instalado e
+  desinstalado em PC limpo.
+- **Certificado de assinatura**: decisão/compra pendente; o caminho já
+  está pronto em `sign.ps1`.
+
+Tamanho: as imagens/dados empacotados somam ~4 MB (duplicatas são só
+bandeiras de países com a mesma imagem, poucos KB e intencionais); o
+peso do pacote é Qt/Python, já enxuto pelos excludes. O ganho desta
+rodada é ZIP menor, bytecode sem asserts e prova automática
+(smoke test + hashes), não dezenas de MB.
