@@ -274,31 +274,85 @@ def themed_header_section_styles(
     return styles
 
 
-def fastest_position_label_rect(
-    name_right: float,
-    flag_left: float,
-    label_width: float,
-    top: float,
-    height: float,
+def fastest_strip_segments(
+    inner_width: float,
     gap: float,
-) -> tuple[float, float, float, float]:
-    """Retangulo da posicao/categoria na volta mais rapida.
+    logo_width: float,
+    name_width: float,
+    position_width: float,
+    flag_width: float,
+    time_width: float,
+) -> dict[str, tuple[float, float]]:
+    """Segmentos (x, largura) da faixa de volta mais rapida.
 
-    Pedido da Joana: a posicao/categoria de quem deu a volta mais rapida fica a
-    frente da bandeira, bem no meio da distancia entre o nome do
-    piloto e a bandeira -- nao embaixo do tempo. O rotulo e
-    centralizado nesse espaco, sem sobrepor nome nem bandeira; se o
-    espaco for menor que o rotulo, ocupa o espaco disponivel e a
-    fonte ajusta ao retangulo.
+    Ordem da Joana: marca, nome, posicao/categoria, bandeira, tempo.
+    Nome, posicao/categoria e tempo usam a MESMA fonte; por isso as
+    larguras medidas nessa fonte nao encolhem aqui. Se apertar, o
+    layout cede nesta ordem: espacos, celula da marca, bandeira e
+    por ultimo a largura do nome (que o desenho abrevia com
+    reticencias na mesma fonte) -- nunca a fonte da
+    posicao/categoria. Sobrando espaco, a posicao fica centrada
+    entre o nome e a bandeira.
     """
-    available_left = float(name_right) + float(gap)
-    available_right = float(flag_left) - float(gap)
-    available = max(1.0, available_right - available_left)
-    width = min(max(1.0, float(label_width)), available)
-    center = (available_left + available_right) / 2.0
-    x = min(max(available_left, center - width / 2.0),
-            available_right - width)
-    return (x, float(top), width, max(1.0, float(height)))
+    widths = {
+        "logo": max(0.0, float(logo_width)),
+        "name": max(0.0, float(name_width)),
+        "position": max(0.0, float(position_width)),
+        "flag": max(0.0, float(flag_width)),
+        "time": max(0.0, float(time_width)),
+    }
+    order = ("logo", "name", "position", "flag", "time")
+    present = [key for key in order if widths[key] > 0]
+    gap = max(0.0, float(gap))
+    inner = max(0.0, float(inner_width))
+
+    def total() -> float:
+        return sum(widths.values()) + gap * max(0, len(present) - 1)
+
+    slack_before_position = 0.0
+    slack_after_position = 0.0
+    if total() <= inner:
+        slack = inner - total()
+        if widths["position"] > 0:
+            slack_before_position = slack / 2.0
+            slack_after_position = slack - slack_before_position
+        else:
+            slack_before_position = slack
+    else:
+        # 1) Espacos menores.
+        gap = max(2.0, gap * 0.5) if gap > 2.0 else gap
+        # 2) Marca e bandeira menores (sem sumir).
+        if total() > inner and widths["logo"] > 0:
+            widths["logo"] = max(
+                min(widths["logo"], 24.0), widths["logo"] * 0.55
+            )
+        if total() > inner and widths["flag"] > 0:
+            widths["flag"] = max(
+                min(widths["flag"], 18.0), widths["flag"] * 0.6
+            )
+        # 3) Nome abrevia na mesma fonte; posicao/tempo intactos.
+        if total() > inner:
+            widths["name"] = max(
+                0.0, widths["name"] - (total() - inner)
+            )
+
+    segments: dict[str, tuple[float, float]] = {}
+    x = 0.0
+    for index, key in enumerate(order):
+        if widths[key] <= 0:
+            segments[key] = (x, 0.0)
+            continue
+        if index > 0 and any(widths[prev] > 0 for prev in order[:index]):
+            x += gap
+            if key == "position":
+                x += slack_before_position
+            elif key == "flag" and widths["position"] > 0:
+                x += slack_after_position
+            elif key == "flag":
+                x += slack_before_position
+        segments[key] = (x, widths[key])
+        x += widths[key]
+    return segments
 
 
 def announcement_kind(

@@ -33,7 +33,7 @@ from .delta_models import (
     DeltaViewData,
     FastestLapData,
     announcement_kind,
-    fastest_position_label_rect,
+    fastest_strip_segments,
     fastest_text_color,
     session_flag_color,
     themed_header_section_styles,
@@ -985,18 +985,18 @@ class DeltaRenderer:
     ) -> None:
         """Anuncio de melhor volta na cor das LETRAS, sem fundo colorido.
 
-        Pedido da Joana (grupo 4): nada de faixa/bloco roxo atras — a
-        indicacao e o texto roxo (clareado ate ler sobre o fundo, com
-        contorno) na mesma linha do melhor setor: "[logo] G. Duran
-        1:45.676". Logica, tempo de exibicao, fade e chaves
-        fastest_lap_* nao mudam; so o desenho.
+        Ordem da Joana: marca, nome do piloto, posicao/categoria
+        (ex. P2 LMGT4), bandeira e tempo da volta. Nome,
+        posicao/categoria e tempo usam a MESMA fonte, no tamanho
+        normal do nome/tempo: se apertar, o layout cede (espacos,
+        marca, bandeira e abreviacao do nome), nunca a fonte da
+        posicao/categoria para menor.
         """
         colors = config.get("colors", {})
         if not isinstance(colors, dict):
             colors = {}
         tokens = resolve_tokens(config)
         style = delta_section_style(config, "fastest_lap")
-
         on_strip = QColor(
             fastest_text_color(colors, style, tokens.background)
         )
@@ -1005,17 +1005,45 @@ class DeltaRenderer:
         inner = rect.adjusted(padding, padding * 0.55, -padding, -padding * 0.55)
         gap = max(4.0, 10.0 * scale)
 
-        # --- Logo da montadora sobre fundo preto na celula da marca ---
-        # Pedido da Joana: celula da marca com fundo preto (igual a
-        # imagem completa da bandeira padrao, fundo preto original).
-        x = inner.left()
-        if config_bool(config.get("show_manufacturer_logo", True), True):
-            logo_w = inner.height() * 1.35
-            logo_rect = QRectF(x, inner.top(), logo_w, inner.height())
+        driver_name = fastest.driver_name or "Fastest lap"
+        lap_text = self._format_lap(fastest.lap_time_s)
+        class_position = fastest.class_position or fastest.position
+        class_name = str(fastest.vehicle_class or "").upper()
+        position = (
+            f"P{class_position} {class_name}".strip()
+            if class_position > 0
+            else class_name
+        )
+
+        # Fonte unica dos tres textos, no tamanho normal que o nome
+        # e o tempo ja usavam.
+        common_font = self._font(config, inner.height() * 0.52, True)
+        metrics = QFontMetricsF(common_font)
+        show_logo = config_bool(
+            config.get("show_manufacturer_logo", True), True
+        )
+        segments = fastest_strip_segments(
+            inner.width(),
+            gap,
+            inner.height() * 1.35 if show_logo else 0.0,
+            metrics.horizontalAdvance(driver_name),
+            metrics.horizontalAdvance(position) if position else 0.0,
+            inner.height() * 0.72,
+            metrics.horizontalAdvance(lap_text),
+        )
+
+        def segment_rect(key: str) -> QRectF:
+            x, width = segments[key]
+            return QRectF(
+                inner.left() + x, inner.top(), width, inner.height()
+            )
+
+        # --- Marca sobre fundo preto na celula dela ---
+        if show_logo:
+            logo_rect = segment_rect("logo")
             painter.fillRect(logo_rect, QColor("#000000"))
             pixmap = self.logo_manager.pixmap(fastest.logo_path)
             if pixmap is not None and not pixmap.isNull():
-                # Logo sobre o fundo preto da celula, sem contorno.
                 target = pixmap_contain_rect(
                     logo_rect,
                     pixmap.width(),
@@ -1024,13 +1052,11 @@ class DeltaRenderer:
                 )
                 painter.drawPixmap(target, pixmap, QRectF(pixmap.rect()))
             else:
-                # Fallback de iniciais da montadora, branco sobre o roxo.
                 from src.ui.icons import manufacturer_initials
 
                 initials = manufacturer_initials(
                     fastest.manufacturer or fastest.vehicle_name
                 )
-                # Iniciais sem caixa tambem: so as letras.
                 painter.setFont(
                     self._fit_font(
                         config, logo_rect, initials,
@@ -1045,57 +1071,45 @@ class DeltaRenderer:
                     initials,
                     outline=True,
                 )
-            x = logo_rect.right() + gap
 
-        # --- Tempo (direita, destaque); posicao e categoria entre nome e bandeira ---
-        lap_text = self._format_lap(fastest.lap_time_s)
-        class_position = fastest.class_position or fastest.position
-        class_name = str(fastest.vehicle_class or "").upper()
-        # Ordem final da Joana, da esquerda para a direita: marca,
-        # nome do piloto, posicao e categoria (ex. P2 LMGT4),
-        # bandeira e tempo da volta.
-        position = (
-            f"P{class_position} {class_name}".strip()
-            if class_position > 0
-            else class_name
+        # --- Nome do piloto (abrevia na mesma fonte se apertar) ---
+        name_rect = segment_rect("name")
+        shown_name = metrics.elidedText(
+            driver_name,
+            Qt.TextElideMode.ElideRight,
+            max(0.0, name_rect.width()),
         )
-        lap_font = self._fit_font(
-            config,
-            QRectF(0, 0, inner.width() * 0.34, inner.height()),
-            lap_text,
-            inner.height() * 0.52,
-            10,
-            True,
-        )
-        lap_width = (
-            QFontMetricsF(lap_font).horizontalAdvance(lap_text)
-            + gap
-        )
-        lap_rect = QRectF(
-            inner.right() - lap_width,
-            inner.top(),
-            lap_width,
-            inner.height(),
-        )
-        painter.setFont(lap_font)
+        painter.setFont(common_font)
         painter.setPen(on_strip)
         draw_text_legible(
             painter,
-            lap_rect,
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            lap_text,
+            name_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            shown_name,
             outline=True,
         )
-        # A posicao/categoria NAO fica mais embaixo do tempo:
-        # ela e desenhada depois do nome e da bandeira, centralizada
-        # entre os dois (pedido da Joana).
 
-        # --- Bandeira (se houver) antes do tempo ---
-        flag_w = inner.height() * 0.72
+        # --- Posicao e categoria, mesma fonte do nome/tempo ---
+        if position:
+            muted_on_strip = QColor(on_strip)
+            muted_on_strip.setAlpha(210)
+            painter.setFont(common_font)
+            painter.setPen(muted_on_strip)
+            draw_text_legible(
+                painter,
+                segment_rect("position"),
+                Qt.AlignmentFlag.AlignHCenter
+                | Qt.AlignmentFlag.AlignVCenter,
+                position,
+                outline=True,
+            )
+
+        # --- Bandeira antes do tempo ---
+        flag_segment = segment_rect("flag")
         flag_rect = QRectF(
-            lap_rect.left() - gap - flag_w,
+            flag_segment.left(),
             inner.top() + inner.height() * 0.22,
-            flag_w,
+            flag_segment.width(),
             inner.height() * 0.56,
         )
         flag = self.flag_store.pixmap(
@@ -1104,7 +1118,6 @@ class DeltaRenderer:
             max(1, round(flag_rect.width())),
             max(1, round(flag_rect.height())),
         )
-        driver_right = lap_rect.left() - gap
         if flag is not None:
             painter.save()
             try:
@@ -1113,9 +1126,6 @@ class DeltaRenderer:
                 painter.drawRect(flag_rect)
             finally:
                 painter.restore()
-            # Centralizada no tamanho real do pixmap (KeepAspectRatio
-            # no store): esticar para o retangulo deformava a imagem,
-            # principalmente a bandeira padrao (losango).
             fitted = QRectF(
                 flag_rect.center().x() - flag.width() / 2.0,
                 flag_rect.center().y() - flag.height() / 2.0,
@@ -1123,7 +1133,6 @@ class DeltaRenderer:
                 flag.height(),
             )
             painter.drawPixmap(fitted, flag, QRectF(flag.rect()))
-            driver_right = flag_rect.left() - gap
         else:
             emoji = flag_emoji(fastest.nationality, fastest.country_code)
             if emoji:
@@ -1137,73 +1146,17 @@ class DeltaRenderer:
                 painter.drawText(
                     flag_rect, Qt.AlignmentFlag.AlignCenter, emoji
                 )
-                driver_right = flag_rect.left() - gap
 
-        # --- Nome do piloto (grande, esquerda) ---
-        driver_name = fastest.driver_name or "Fastest lap"
-        driver_rect = QRectF(
-            x,
-            inner.top(),
-            max(10.0, driver_right - x),
-            inner.height(),
-        )
-        driver_font = self._fit_font(
-            config, driver_rect, driver_name,
-            inner.height() * 0.52, 9, True,
-        )
-        painter.setFont(driver_font)
+        # --- Tempo da volta, mesma fonte do nome/posicao ---
+        painter.setFont(common_font)
         painter.setPen(on_strip)
         draw_text_legible(
             painter,
-            driver_rect,
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            driver_name,
+            segment_rect("time"),
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            lap_text,
             outline=True,
         )
-
-        # --- Posicao e categoria entre o nome e a bandeira ---
-        # Pedido da Joana: a frente da bandeira, bem no meio da
-        # distancia entre o nome do piloto e a bandeira, nao embaixo
-        # do tempo. Sem bandeira, o limite direito e o tempo.
-        if position:
-            name_right = x + QFontMetricsF(driver_font).horizontalAdvance(
-                driver_name
-            )
-            flag_left = driver_right + gap
-            position_font = self._fit_font(
-                config,
-                QRectF(0, 0, inner.width() * 0.30, inner.height()),
-                position,
-                inner.height() * 0.34,
-                7,
-                True,
-            )
-            position_width = QFontMetricsF(
-                position_font
-            ).horizontalAdvance(position)
-            position_rect = QRectF(*fastest_position_label_rect(
-                name_right,
-                flag_left,
-                position_width,
-                inner.top(),
-                inner.height(),
-                gap,
-            ))
-            painter.setFont(self._fit_font(
-                config, position_rect, position,
-                inner.height() * 0.34, 7, True,
-            ))
-            muted_on_strip = QColor(on_strip)
-            muted_on_strip.setAlpha(210)
-            painter.setPen(muted_on_strip)
-            draw_text_legible(
-                painter,
-                position_rect,
-                Qt.AlignmentFlag.AlignHCenter
-                | Qt.AlignmentFlag.AlignVCenter,
-                position,
-                outline=True,
-            )
 
     def _draw_sectors(
         self,

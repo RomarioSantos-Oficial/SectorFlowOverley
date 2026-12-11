@@ -27,7 +27,7 @@ session_type_font_size = _models.session_type_font_size
 session_flag_color = _models.session_flag_color
 session_flag_state = _models.session_flag_state
 themed_header_section_styles = _models.themed_header_section_styles
-fastest_position_label_rect = _models.fastest_position_label_rect
+fastest_strip_segments = _models.fastest_strip_segments
 
 sys.path.insert(0, str(ROOT))
 # O __init__ do pacote flags importa o editor (QtGui); a logica de
@@ -272,40 +272,70 @@ class HeaderThemeTests(unittest.TestCase):
 
 
 class FastestPositionLayoutTests(unittest.TestCase):
-    def test_position_centered_between_name_and_flag(self) -> None:
-        # Nome termina em 200, bandeira comeca em 500: a posicao
-        # (P1) fica bem no meio, a frente da bandeira.
-        x, y, w, h = fastest_position_label_rect(
-            name_right=200.0, flag_left=500.0, label_width=40.0,
-            top=0.0, height=50.0, gap=10.0,
-        )
-        self.assertAlmostEqual(x + w / 2.0, 350.0)
-        self.assertGreaterEqual(x, 210.0)
-        self.assertLessEqual(x + w, 490.0)
-        self.assertEqual((y, h), (0.0, 50.0))
+    """Faixa: marca, nome, posicao/categoria, bandeira, tempo.
 
-    def test_position_never_overlaps_name_or_flag(self) -> None:
-        x, _y, w, _h = fastest_position_label_rect(
-            name_right=430.0, flag_left=500.0, label_width=120.0,
-            top=0.0, height=50.0, gap=10.0,
-        )
-        self.assertGreaterEqual(x, 440.0)
-        self.assertLessEqual(x + w, 490.0)
+    Nome, posicao/categoria e tempo na MESMA fonte (tamanho normal
+    do nome/tempo); apertando, o layout cede sem encolher a fonte
+    da posicao/categoria.
+    """
 
-    def test_position_and_category_order(self) -> None:
-        # Ordem final da Joana: marca, nome, posicao e categoria
-        # (P2 LMGT4), bandeira e tempo.
+    def test_segments_in_order_without_overlap(self) -> None:
+        segments = fastest_strip_segments(
+            inner_width=1000.0, gap=10.0, logo_width=90.0,
+            name_width=220.0, position_width=150.0,
+            flag_width=48.0, time_width=170.0,
+        )
+        order = ("logo", "name", "position", "flag", "time")
+        for prev, key in zip(order, order[1:]):
+            self.assertLessEqual(
+                segments[prev][0] + segments[prev][1],
+                segments[key][0],
+            )
+        self.assertLessEqual(
+            segments["time"][0] + segments["time"][1], 1000.0
+        )
+        # Larguras medidas na fonte comum nao encolhem sobrando espaco.
+        self.assertEqual(segments["position"][1], 150.0)
+        self.assertEqual(segments["time"][1], 170.0)
+
+    def test_tight_layout_shrinks_logo_flag_and_name_not_position(self) -> None:
+        segments = fastest_strip_segments(
+            inner_width=560.0, gap=10.0, logo_width=90.0,
+            name_width=260.0, position_width=150.0,
+            flag_width=48.0, time_width=170.0,
+        )
+        # Posicao/categoria e tempo intactos (mesma fonte); quem
+        # cedeu foi marca/bandeira/espacos e a largura do nome.
+        self.assertEqual(segments["position"][1], 150.0)
+        self.assertEqual(segments["time"][1], 170.0)
+        self.assertLess(segments["logo"][1], 90.0)
+        self.assertLess(segments["name"][1], 260.0)
+        order = ("logo", "name", "position", "flag", "time")
+        for prev, key in zip(order, order[1:]):
+            self.assertLessEqual(
+                segments[prev][0] + segments[prev][1],
+                segments[key][0] + 0.001,
+            )
+        self.assertLessEqual(
+            segments["time"][0] + segments["time"][1], 560.001
+        )
+
+    def test_same_font_for_name_position_and_time(self) -> None:
         renderer = (
             ROOT / "src/widget/delta/delta_renderer.py"
         ).read_text(encoding="utf-8")
         self.assertIn("f\"P{class_position} {class_name}\"", renderer)
-        self.assertIn("marca,", renderer)
-        # Posicao/categoria desenhada depois do nome e antes do fim
-        # da faixa, centralizada entre nome e bandeira.
-        self.assertLess(
-            renderer.index("driver_name = fastest.driver_name"),
-            renderer.index("fastest_position_label_rect("),
+        # Uma fonte comum, no tamanho normal do nome/tempo, usada
+        # nos tres textos; nada de fonte menor para a posicao.
+        self.assertIn(
+            "common_font = self._font(config, inner.height() * 0.52, True)",
+            renderer,
         )
+        self.assertGreaterEqual(renderer.count("painter.setFont(common_font)"), 3)
+        fastest = renderer[renderer.index("def _draw_fastest_lap("):]
+        fastest = fastest[:fastest.index("def _draw_sectors(")]
+        self.assertNotIn("inner.height() * 0.34", fastest)
+        self.assertIn("elidedText", fastest)
 
 
 if __name__ == "__main__":
