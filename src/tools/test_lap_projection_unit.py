@@ -427,6 +427,49 @@ class RaceLapProjectionTests(unittest.TestCase):
         )
         self.assertEqual(crossed.display_final_laps, 17.8)
 
+    def test_overall_leader_class_total_only_changes_at_his_crossing(
+        self,
+    ) -> None:
+        # Pedido da Joana: a categoria do líder geral também usa a
+        # mesma regra — o total dela só recalcula quando o líder
+        # geral, que é o líder da categoria dele, passa na linha.
+        # No cabeçalho, a referência de cada categoria é o líder
+        # dela; na do líder geral, os dois são o mesmo carro.
+        def projection(display: float) -> RaceLapProjection:
+            return RaceLapProjection(
+                final_laps=display,
+                remaining_laps=display - 17.0,
+                class_final_laps=display,
+                global_finish_horizon_s=70.0,
+                finish_laps=19.0,
+                finish_remaining_laps=2.0,
+                display_final_laps=display,
+                display_class_final_laps=display,
+                finish_margin_s=5.0,
+                signed_finish_margin_s=5.0,
+            )
+
+        stabilizer = LapTotalStabilizer()
+        first = stabilizer.update(
+            "HYPERCAR:class_leader", projection(18.9), 1000.0,
+            reference_laps=16, reference_id="7",
+        )
+        self.assertEqual(first.display_final_laps, 18.9)
+        # Durante a volta do líder geral, mesmo com a projeção nova
+        # variando, o total da categoria dele não muda.
+        for now, display in ((1010.0, 19.4), (1030.0, 18.2), (1045.0, 19.0)):
+            held = stabilizer.update(
+                "HYPERCAR:class_leader", projection(display), now,
+                reference_laps=16, reference_id="7",
+            )
+            self.assertEqual(held.display_final_laps, 18.9)
+        # Líder geral cruzou a linha: recalcula a categoria dele.
+        crossed = stabilizer.update(
+            "HYPERCAR:class_leader", projection(19.0), 1049.0,
+            reference_laps=17, reference_id="7",
+        )
+        self.assertEqual(crossed.display_final_laps, 19.0)
+
     def test_tight_boundary_display_slides_18_9_to_19_0(self) -> None:
         # Pedido da Joana: em vez de variar entre 19 e 18, apertado
         # pode ser de 18.9 a 19.0. Líder geral na volta 17, 70 s

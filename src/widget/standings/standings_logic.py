@@ -1992,8 +1992,11 @@ class StandingsLogic:
             )
             # Só recalcula no cruzamento da referência: líder da
             # categoria, ou o jogador quando 1+ volta atrás dele
-            # (reference já é esse carro). Entre cruzamentos o
-            # total/decimal fica estável, sem variar durante a volta.
+            # (reference já é esse carro). Na categoria do líder
+            # geral a referência é ele mesmo, então o total dela só
+            # muda quando ele passa na linha, igual às outras.
+            # Entre cruzamentos o total/decimal fica estável, sem
+            # variar durante a volta.
             projection = self._lap_total_stabilizer.update(
                 stabilize_key,
                 projection,
