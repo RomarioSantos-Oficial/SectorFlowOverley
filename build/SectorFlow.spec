@@ -171,9 +171,15 @@ a = Analysis(
         'PySide6.Qt3DLogic',
         'PySide6.Qt3DAnimation',
         'PySide6.Qt3DExtras',
+        # Stdlib de desenvolvimento, sem import fora de src/tools
+        # (testes nao entram no pacote): nao arrastar para o exe.
+        'tkinter', 'idlelib', 'lib2to3', 'test', 'pydoc_data',
     ],
     noarchive=False,
-    optimize=0,
+    # optimize=1 remove asserts do bytecode empacotado (menor e sem
+    # custo em runtime). Nao usar 2: docstrings podem servir de ajuda
+    # em runtime. Reversivel: voltar para 0.
+    optimize=1,
 )
 
 # Rede de seguranca do enxugamento: mesmo com os excludes acima, os
