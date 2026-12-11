@@ -22,6 +22,9 @@ DeltaViewData = _models.DeltaViewData
 header_font_sizes = _models.header_font_sizes
 format_day_time = _models.format_day_time
 format_temperature_c = _models.format_temperature_c
+session_type_abbreviation = _models.session_type_abbreviation
+session_type_font_size = _models.session_type_font_size
+fastest_position_label_rect = _models.fastest_position_label_rect
 
 
 class HeaderFormatTests(unittest.TestCase):
@@ -93,6 +96,58 @@ class HeaderTypographyTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('"session_type", ""', renderer)
         self.assertNotIn('label_for("session_type", "SESSION")', renderer)
+
+    def test_session_type_max_five_letters(self) -> None:
+        # Pedido da Joana: no maximo 5 letras, sem numero.
+        self.assertEqual(session_type_abbreviation("Practice"), "PRACT")
+        self.assertEqual(session_type_abbreviation("Practice 1"), "PRACT")
+        self.assertEqual(session_type_abbreviation("Qualifying"), "QUALI")
+        self.assertEqual(session_type_abbreviation("Race"), "RACE")
+        self.assertEqual(session_type_abbreviation("Warmup"), "WARMU")
+        self.assertEqual(session_type_abbreviation("Test Day"), "TEST")
+        self.assertEqual(session_type_abbreviation(""), "--")
+        for name in ("Practice", "Qualifying", "Race", "Warmup",
+                     "Something Else 2"):
+            self.assertLessEqual(len(session_type_abbreviation(name)), 5)
+
+    def test_session_type_font_larger_than_other_values(self) -> None:
+        self.assertGreater(session_type_font_size(21.0), 21.0)
+        renderer = (
+            ROOT / "src/widget/delta/delta_renderer.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("session_type_abbreviation(data.session_name)",
+                      renderer)
+        self.assertIn("session_type_font_size(value_size)", renderer)
+
+
+class FastestPositionLayoutTests(unittest.TestCase):
+    def test_position_centered_between_name_and_flag(self) -> None:
+        # Nome termina em 200, bandeira comeca em 500: a posicao
+        # (P1) fica bem no meio, a frente da bandeira.
+        x, y, w, h = fastest_position_label_rect(
+            name_right=200.0, flag_left=500.0, label_width=40.0,
+            top=0.0, height=50.0, gap=10.0,
+        )
+        self.assertAlmostEqual(x + w / 2.0, 350.0)
+        self.assertGreaterEqual(x, 210.0)
+        self.assertLessEqual(x + w, 490.0)
+        self.assertEqual((y, h), (0.0, 50.0))
+
+    def test_position_never_overlaps_name_or_flag(self) -> None:
+        x, _y, w, _h = fastest_position_label_rect(
+            name_right=430.0, flag_left=500.0, label_width=120.0,
+            top=0.0, height=50.0, gap=10.0,
+        )
+        self.assertGreaterEqual(x, 440.0)
+        self.assertLessEqual(x + w, 490.0)
+
+    def test_position_only_no_car_or_class(self) -> None:
+        # Correcao da Joana: mostrar a POSICAO (P1), nao marca/carro.
+        renderer = (
+            ROOT / "src/widget/delta/delta_renderer.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('position = f"P{class_position}"', renderer)
+        self.assertNotIn("f\"P{class_position} {class_name}\"", renderer)
 
 
 if __name__ == "__main__":

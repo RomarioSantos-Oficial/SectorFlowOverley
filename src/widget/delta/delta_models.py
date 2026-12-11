@@ -142,6 +142,77 @@ def format_day_time(seconds: float | None) -> str:
     return f"{total // 3600:02d}:{(total % 3600) // 60:02d}"
 
 
+_SESSION_TYPE_ABBREVIATIONS = {
+    "PRACTICE": "PRACT",
+    "QUALIFYING": "QUALI",
+    "QUALIFICATION": "QUALI",
+    "RACE": "RACE",
+    "WARMUP": "WARMU",
+    "WARM-UP": "WARMU",
+    "TEST DAY": "TEST",
+    "TEST": "TEST",
+    "WAITING": "WAIT",
+}
+
+
+def session_type_abbreviation(session_name: object) -> str:
+    """Tipo de sessao em no maximo 5 letras, sem numero.
+
+    Pedido da Joana: sozinho no bloco em destaque, o tipo fica curto
+    (PRACT/QUALI/RACE/WARMU) para a fonte poder crescer. Nome com
+    numero ("Practice 1") perde o numero; desconhecido usa as 5
+    primeiras letras.
+    """
+    text = " ".join(str(session_name or "").strip().upper().split())
+    if not text or text == "--":
+        return "--"
+    if text in _SESSION_TYPE_ABBREVIATIONS:
+        return _SESSION_TYPE_ABBREVIATIONS[text]
+    words = [word for word in text.split() if not word.isdigit()]
+    cleaned = " ".join(words)
+    if cleaned in _SESSION_TYPE_ABBREVIATIONS:
+        return _SESSION_TYPE_ABBREVIATIONS[cleaned]
+    letters = "".join(ch for ch in cleaned if ch.isalpha())
+    return letters[:5] or "--"
+
+
+def session_type_font_size(value_size: float) -> float:
+    """Fonte do tipo de sessao: maior que os outros valores.
+
+    Ele fica sozinho no bloco (sem titulo), entao cresce 35% sobre o
+    tamanho dos valores do cabecalho; o ajuste ao retangulo da celula
+    continua garantindo que nao corta.
+    """
+    return max(7.0, float(value_size) * 1.35)
+
+
+def fastest_position_label_rect(
+    name_right: float,
+    flag_left: float,
+    label_width: float,
+    top: float,
+    height: float,
+    gap: float,
+) -> tuple[float, float, float, float]:
+    """Retangulo da posicao do piloto na volta mais rapida.
+
+    Pedido da Joana: a posicao de quem deu a volta mais rapida fica a
+    frente da bandeira, bem no meio da distancia entre o nome do
+    piloto e a bandeira -- nao embaixo do tempo. O rotulo e
+    centralizado nesse espaco, sem sobrepor nome nem bandeira; se o
+    espaco for menor que o rotulo, ocupa o espaco disponivel e a
+    fonte ajusta ao retangulo.
+    """
+    available_left = float(name_right) + float(gap)
+    available_right = float(flag_left) - float(gap)
+    available = max(1.0, available_right - available_left)
+    width = min(max(1.0, float(label_width)), available)
+    center = (available_left + available_right) / 2.0
+    x = min(max(available_left, center - width / 2.0),
+            available_right - width)
+    return (x, float(top), width, max(1.0, float(height)))
+
+
 def announcement_kind(
     sector_visible: bool,
     fastest_visible: bool,

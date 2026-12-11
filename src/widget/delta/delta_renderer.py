@@ -32,7 +32,10 @@ from .delta_models import (
     DeltaViewData,
     FastestLapData,
     announcement_kind,
+    fastest_position_label_rect,
     fastest_text_color,
+    session_type_abbreviation,
+    session_type_font_size,
     gain_loss_enabled,
     header_font_sizes,
     SECTOR_BETTER,
@@ -348,11 +351,12 @@ class DeltaRenderer:
                 str(data.session_time_text or "--:--"), value_color,
             ))
         if self._enabled(elements, "session_type"):
-            # Sem titulo: so o tipo de sessao, sem numero (pedido da
-            # Joana). O rotulo antigo salvo na config e ignorado aqui.
+            # Sem titulo: so o tipo de sessao, sem numero e em no
+            # maximo 5 letras (pedido da Joana), para a fonte crescer.
+            # O rotulo antigo salvo na config e ignorado aqui.
             items.append((
                 "session_type", "",
-                str(data.session_name or "--").upper(), value_color,
+                session_type_abbreviation(data.session_name), value_color,
             ))
         if self._enabled(elements, "day_time"):
             items.append((
@@ -497,9 +501,17 @@ class DeltaRenderer:
                     max(1.0, cell.width() - 6.0 * scale),
                     max(1.0, cell.height() - 2.0 * vertical_padding),
                 )
+                # Tipo de sessao sozinho no bloco: fonte maior que os
+                # outros valores, em negrito (True), sem cortar --
+                # _fit_font ajusta ao retangulo da celula.
+                item_value_size = (
+                    session_type_font_size(value_size)
+                    if key == "session_type"
+                    else value_size
+                )
                 painter.setFont(self._fit_font(
                     header_font_config, value_rect, value,
-                    value_size, 7, True,
+                    item_value_size, 7, True,
                 ))
                 painter.setPen(highlight_text if highlighted else status_color)
                 draw_text_legible(
@@ -982,15 +994,12 @@ class DeltaRenderer:
                 )
             x = logo_rect.right() + gap
 
-        # --- Tempo (direita, destaque) + posicao/classe (secundario) ---
+        # --- Tempo (direita, destaque); posicao entre nome e bandeira ---
         lap_text = self._format_lap(fastest.lap_time_s)
         class_position = fastest.class_position or fastest.position
-        class_name = str(fastest.vehicle_class or "").upper()
-        position = (
-            f"P{class_position} {class_name}".strip()
-            if class_position > 0
-            else class_name
-        )
+        # Correcao da Joana: entre o nome e a bandeira vai a POSICAO
+        # do piloto (ex. P1), nao o carro/marca nem a classe.
+        position = f"P{class_position}" if class_position > 0 else ""
         lap_font = self._fit_font(
             config,
             QRectF(0, 0, inner.width() * 0.34, inner.height()),
@@ -1007,7 +1016,7 @@ class DeltaRenderer:
             inner.right() - lap_width,
             inner.top(),
             lap_width,
-            inner.height() * (0.68 if position else 1.0),
+            inner.height(),
         )
         painter.setFont(lap_font)
         painter.setPen(on_strip)
@@ -1018,29 +1027,9 @@ class DeltaRenderer:
             lap_text,
             outline=True,
         )
-        if position:
-            position_rect = QRectF(
-                lap_rect.left(),
-                inner.top() + inner.height() * 0.64,
-                lap_width,
-                inner.height() * 0.36,
-            )
-            painter.setFont(
-                self._fit_font(
-                    config, position_rect, position,
-                    inner.height() * 0.26, 7, True,
-                )
-            )
-            muted_on_strip = QColor(on_strip)
-            muted_on_strip.setAlpha(210)
-            painter.setPen(muted_on_strip)
-            draw_text_legible(
-                painter,
-                position_rect,
-                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                position,
-                outline=True,
-            )
+        # A posicao do piloto NAO fica mais embaixo do tempo:
+        # ela e desenhada depois do nome e da bandeira, centralizada
+        # entre os dois (pedido da Joana).
 
         # --- Bandeira (se houver) antes do tempo ---
         flag_w = inner.height() * 0.72
@@ -1099,12 +1088,11 @@ class DeltaRenderer:
             max(10.0, driver_right - x),
             inner.height(),
         )
-        painter.setFont(
-            self._fit_font(
-                config, driver_rect, driver_name,
-                inner.height() * 0.52, 9, True,
-            )
+        driver_font = self._fit_font(
+            config, driver_rect, driver_name,
+            inner.height() * 0.52, 9, True,
         )
+        painter.setFont(driver_font)
         painter.setPen(on_strip)
         draw_text_legible(
             painter,
@@ -1113,6 +1101,50 @@ class DeltaRenderer:
             driver_name,
             outline=True,
         )
+
+        # --- Posicao do piloto entre o nome e a bandeira ---
+        # Pedido da Joana: a frente da bandeira, bem no meio da
+        # distancia entre o nome do piloto e a bandeira, nao embaixo
+        # do tempo. Sem bandeira, o limite direito e o tempo.
+        if position:
+            name_right = x + QFontMetricsF(driver_font).horizontalAdvance(
+                driver_name
+            )
+            flag_left = driver_right + gap
+            position_font = self._fit_font(
+                config,
+                QRectF(0, 0, inner.width() * 0.30, inner.height()),
+                position,
+                inner.height() * 0.34,
+                7,
+                True,
+            )
+            position_width = QFontMetricsF(
+                position_font
+            ).horizontalAdvance(position)
+            position_rect = QRectF(*fastest_position_label_rect(
+                name_right,
+                flag_left,
+                position_width,
+                inner.top(),
+                inner.height(),
+                gap,
+            ))
+            painter.setFont(self._fit_font(
+                config, position_rect, position,
+                inner.height() * 0.34, 7, True,
+            ))
+            muted_on_strip = QColor(on_strip)
+            muted_on_strip.setAlpha(210)
+            painter.setPen(muted_on_strip)
+            draw_text_legible(
+                painter,
+                position_rect,
+                Qt.AlignmentFlag.AlignHCenter
+                | Qt.AlignmentFlag.AlignVCenter,
+                position,
+                outline=True,
+            )
 
     def _draw_sectors(
         self,
