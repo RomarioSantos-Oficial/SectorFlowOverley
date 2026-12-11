@@ -905,6 +905,77 @@ class StandingsLogicUnitTests(unittest.TestCase):
             "normal",
         )
 
+    def test_relative_tone_leaders_blue_despite_contradictory_official(self) -> None:
+        # Print da Joana: jogador P14, líderes P1/P2 abaixo dele no
+        # Relative com gap +50.2, uma volta de progresso à frente e
+        # atrás fisicamente. Pintaram vermelhos porque a relação
+        # oficial de voltas atrás do líder chegou contraditória com
+        # as voltas concluídas dos líderes. Quem vai dar a volta é
+        # azul, nunca vermelho.
+        player = StandingRow(
+            overall_position=14, laps=10, lap_distance_m=4000.0,
+            laps_behind_leader=0,
+        )
+        for position in (1, 2):
+            leader = StandingRow(
+                overall_position=position, laps=11,
+                lap_distance_m=1200.0, laps_behind_leader=1,
+            )
+            self.assertEqual(
+                RelativeWidget._relative_name_tone(
+                    leader, player, "Race", 5000.0
+                ),
+                "ahead",
+            )
+
+    def test_relative_tone_red_despite_contradictory_official(self) -> None:
+        # Inverso do print: carro uma volta de progresso atrás, na
+        # frente fisicamente, com oficial contraditório dizendo o
+        # contrário. Quem vai receber a volta é vermelho.
+        player = StandingRow(
+            overall_position=5, laps=11, lap_distance_m=1200.0,
+            laps_behind_leader=1,
+        )
+        slower = StandingRow(
+            overall_position=20, laps=10, lap_distance_m=4000.0,
+            laps_behind_leader=0,
+        )
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                slower, player, "Race", 5000.0
+            ),
+            "behind",
+        )
+
+    def test_relative_tone_classification_proves_lap_relation(self) -> None:
+        # Mesmo com voltas/oficial atrasados, à frente na
+        # classificação e atrás fisicamente no meio da pista é uma
+        # volta de progresso à frente (azul); o inverso é vermelho.
+        player = StandingRow(
+            overall_position=14, laps=10, lap_distance_m=4000.0
+        )
+        leader = StandingRow(
+            overall_position=1, laps=10, lap_distance_m=1200.0
+        )
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                leader, player, "Race", 5000.0
+            ),
+            "ahead",
+        )
+        slower = StandingRow(
+            overall_position=20, laps=10, lap_distance_m=4000.0
+        )
+        player_ahead = StandingRow(
+            overall_position=5, laps=10, lap_distance_m=1200.0
+        )
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                slower, player_ahead, "Race", 5000.0
+            ),
+            "behind",
+        )
+
     def test_relative_matches_lmu_circular_lists_before_start(self) -> None:
         session = SessionData(
             connected=True,
