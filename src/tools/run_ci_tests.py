@@ -107,6 +107,11 @@ def main() -> int:
     if failures:
         print(f"\n{len(failures)} arquivo(s) falhando: "
               + ", ".join(failures))
+        # Anotação do GitHub Actions: o nome de cada arquivo que
+        # falhou aparece na página da execução, sem precisar abrir
+        # o log inteiro para saber onde quebrou.
+        for name in failures:
+            print(f"::error title=Teste falhando::{name}")
         return 1
     print(f"\nTodos os {len(files)} arquivos da suíte pura passaram.")
     return 0
