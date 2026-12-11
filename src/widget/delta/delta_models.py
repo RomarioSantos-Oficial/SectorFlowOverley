@@ -194,9 +194,9 @@ def fastest_position_label_rect(
     height: float,
     gap: float,
 ) -> tuple[float, float, float, float]:
-    """Retangulo da posicao do piloto na volta mais rapida.
+    """Retangulo da posicao/categoria na volta mais rapida.
 
-    Pedido da Joana: a posicao de quem deu a volta mais rapida fica a
+    Pedido da Joana: a posicao/categoria de quem deu a volta mais rapida fica a
     frente da bandeira, bem no meio da distancia entre o nome do
     piloto e a bandeira -- nao embaixo do tempo. O rotulo e
     centralizado nesse espaco, sem sobrepor nome nem bandeira; se o

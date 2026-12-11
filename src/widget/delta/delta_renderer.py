@@ -994,12 +994,18 @@ class DeltaRenderer:
                 )
             x = logo_rect.right() + gap
 
-        # --- Tempo (direita, destaque); posicao entre nome e bandeira ---
+        # --- Tempo (direita, destaque); posicao e categoria entre nome e bandeira ---
         lap_text = self._format_lap(fastest.lap_time_s)
         class_position = fastest.class_position or fastest.position
-        # Correcao da Joana: entre o nome e a bandeira vai a POSICAO
-        # do piloto (ex. P1), nao o carro/marca nem a classe.
-        position = f"P{class_position}" if class_position > 0 else ""
+        class_name = str(fastest.vehicle_class or "").upper()
+        # Ordem final da Joana, da esquerda para a direita: marca,
+        # nome do piloto, posicao e categoria (ex. P2 LMGT4),
+        # bandeira e tempo da volta.
+        position = (
+            f"P{class_position} {class_name}".strip()
+            if class_position > 0
+            else class_name
+        )
         lap_font = self._fit_font(
             config,
             QRectF(0, 0, inner.width() * 0.34, inner.height()),
@@ -1027,7 +1033,7 @@ class DeltaRenderer:
             lap_text,
             outline=True,
         )
-        # A posicao do piloto NAO fica mais embaixo do tempo:
+        # A posicao/categoria NAO fica mais embaixo do tempo:
         # ela e desenhada depois do nome e da bandeira, centralizada
         # entre os dois (pedido da Joana).
 
@@ -1102,7 +1108,7 @@ class DeltaRenderer:
             outline=True,
         )
 
-        # --- Posicao do piloto entre o nome e a bandeira ---
+        # --- Posicao e categoria entre o nome e a bandeira ---
         # Pedido da Joana: a frente da bandeira, bem no meio da
         # distancia entre o nome do piloto e a bandeira, nao embaixo
         # do tempo. Sem bandeira, o limite direito e o tempo.

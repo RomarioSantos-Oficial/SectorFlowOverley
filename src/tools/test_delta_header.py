@@ -141,13 +141,20 @@ class FastestPositionLayoutTests(unittest.TestCase):
         self.assertGreaterEqual(x, 440.0)
         self.assertLessEqual(x + w, 490.0)
 
-    def test_position_only_no_car_or_class(self) -> None:
-        # Correcao da Joana: mostrar a POSICAO (P1), nao marca/carro.
+    def test_position_and_category_order(self) -> None:
+        # Ordem final da Joana: marca, nome, posicao e categoria
+        # (P2 LMGT4), bandeira e tempo.
         renderer = (
             ROOT / "src/widget/delta/delta_renderer.py"
         ).read_text(encoding="utf-8")
-        self.assertIn('position = f"P{class_position}"', renderer)
-        self.assertNotIn("f\"P{class_position} {class_name}\"", renderer)
+        self.assertIn("f\"P{class_position} {class_name}\"", renderer)
+        self.assertIn("marca,", renderer)
+        # Posicao/categoria desenhada depois do nome e antes do fim
+        # da faixa, centralizada entre nome e bandeira.
+        self.assertLess(
+            renderer.index("driver_name = fastest.driver_name"),
+            renderer.index("fastest_position_label_rect("),
+        )
 
 
 if __name__ == "__main__":
