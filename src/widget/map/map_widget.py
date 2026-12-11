@@ -32,6 +32,7 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QFontMetricsF,
     QMouseEvent,
     QPaintEvent,
     QPainter,
@@ -61,9 +62,12 @@ from .map_models import MapPoint, TrackMapData
 from .map_motion import (
     RepaintGate,
     config_fingerprint,
+    garage_dnf_state,
+    hide_garage_dnf_cars,
     interpolate_position,
     is_teleport,
     kept_point_indices,
+    leader_badge_rect_top,
     leader_marker_kind,
     PitExitTracker,
     marker_colors,
@@ -71,6 +75,7 @@ from .map_motion import (
     nearest_index_by_distance,
     normalize_map_fps,
     normalized_leader_text,
+    star_polygon_points,
     static_layer_key,
 )
 from src.widget.base.config_defaults import config_bool
@@ -192,6 +197,12 @@ class TrackMapWidget(QWidget):
         ] = {}
         self._class_color_cache: dict[str, QColor] = {}
         self._vehicle_font_cache: dict[tuple[str, int], QFont] = {}
+        # Path do numero (preenchimento + contorno preto) em cache
+        # por texto/fonte: desenhar com contorno sem realocar por
+        # carro/quadro.
+        self._number_path_cache: dict[
+            tuple[str, str, int], QPainterPath
+        ] = {}
         self._track_distance_cache_key: int | None = None
         self._track_distances_cache: list[float] = []
         self._pit_states: dict[tuple[str, str], bool] = {}
@@ -297,6 +308,7 @@ class TrackMapWidget(QWidget):
                 int(getattr(driver, "position_in_class", 0) or 0),
                 bool(getattr(driver, "in_pits", False))
                 or bool(getattr(driver, "in_garage", False)),
+                garage_dnf_state(driver),
                 int(getattr(driver, "flag", 0) or 0),
                 bool(getattr(driver, "under_yellow", False)),
                 str(getattr(driver, "vehicle_class", "") or ""),
@@ -362,6 +374,7 @@ class TrackMapWidget(QWidget):
         self._marker_pixmap_cache.clear()
         self._class_color_cache.clear()
         self._vehicle_font_cache.clear()
+        self._number_path_cache.clear()
         self._leader_font_cache.clear()
         self._brush_cache.clear()
         self._pen_cache.clear()
@@ -577,7 +590,11 @@ class TrackMapWidget(QWidget):
         # Quem está sob amarela/azul precisa ser identificável no mapa
         # escolhido, não escondido atrás do pelotão.
         def _draw_priority(driver: Any) -> tuple[int, bool]:
-            if self._flag_ring_color(driver, {}) is not None:
+            if garage_dnf_state(driver):
+                # Garagem/DNF (cinza) desenha primeiro, por baixo dos
+                # carros em corrida.
+                leader = -1
+            elif self._flag_ring_color(driver, {}) is not None:
                 leader = 3
             elif int(getattr(driver, "position", 999) or 999) == 1:
                 leader = 2
@@ -1734,10 +1751,10 @@ class TrackMapWidget(QWidget):
             is_player,
             float(self.config.get("player_marker_scale", 1.10)),
         )
-        # Regra unica de cor (marker_colors): preenchimento E contorno
-        # sao sempre a cor da categoria, igual para todos os carros da
-        # mesma categoria. Diferenca de volta, bandeira e pit nao
-        # recolorem a bolinha: viram indicadores separados e discretos.
+        # Regra unica de cor (marker_colors): carro em corrida na cor
+        # da categoria, igual para todos da mesma categoria; causador
+        # da amarela amarelo; garagem/DNF cinza neutro, independente
+        # da categoria (regra da Joana).
         marker = marker_colors(
             self._driver_class_name(driver),
             self.config,
@@ -1752,9 +1769,9 @@ class TrackMapWidget(QWidget):
                 self._driver_motion_key(driver),
                 int(getattr(driver, "laps", 0) or 0),
             ),
+            inactive_state=garage_dnf_state(driver),
         )
         fill = QColor(marker.fill)
-        outline_color = marker.outline
         outline_width = max(
             0.0,
             float(
@@ -1800,9 +1817,17 @@ class TrackMapWidget(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(self._brush(QColor(0, 0, 0, 190)))
         painter.drawEllipse(rect.adjusted(-halo, -halo, halo, halo))
-        painter.setPen(
-            self._pen(QColor(outline_color), outline_width)
+        # Linha bem fina ao redor da bolinha, so para demarcar
+        # (regra da Joana): escura e fina mesmo com o contorno
+        # configurado grosso; contorno zerado no editor desliga.
+        edge_width = (
+            max(0.8, min(1.25 * s, outline_width))
             if outline_width > 0
+            else 0.0
+        )
+        painter.setPen(
+            self._pen(QColor(marker.edge), edge_width)
+            if edge_width > 0
             else Qt.PenStyle.NoPen
         )
         if player_image is not None:
@@ -1921,6 +1946,9 @@ class TrackMapWidget(QWidget):
                 )
 
             font_name = str(self.config.get("font_name", "Arial"))
+            # Numero um pouco maior e mais destacado (regra da
+            # Joana): +20% sobre o tamanho configurado, valendo
+            # tambem para a configuracao salva antiga.
             font_size = max(
                 6,
                 round(
@@ -1930,6 +1958,7 @@ class TrackMapWidget(QWidget):
                             10.0,
                         )
                     )
+                    * 1.2
                     * s
                 ),
             )
@@ -1940,34 +1969,49 @@ class TrackMapWidget(QWidget):
                 font.setBold(True)
                 font.setPixelSize(font_size)
                 self._vehicle_font_cache[font_key] = font
-            painter.setFont(font)
-            # Numero em UM desenho, na cor de maior contraste sobre a
-            # cor da classe/estado (antes: contorno em 8 direcoes + o
-            # texto = 9 desenhos por carro/quadro). A cor configurada
-            # entra como candidata e vence quando contrasta.
+            # Numero branco (cor configurada, padrao branco) com
+            # borda/contorno preto ao redor da letra; azul tambem
+            # com borda preta quando a regra de saida do box manda.
             configured = str(
                 colors.get(
                     "vehicle_text_player" if is_player else "vehicle_text",
                     "#FFFFFF",
                 )
             )
-            fill_name = fill.name()
-            number_color = marker.number_color or max(
-                (configured, "#FFFFFF", "#10151D"),
-                key=lambda candidate: contrast_ratio(candidate, fill_name),
-            )
-            painter.setPen(QColor(number_color))
+            number_color = marker.number_color or configured
             if position > 0:
-                painter.drawText(
-                    rect,
-                    Qt.AlignmentFlag.AlignCenter,
-                    str(position),
+                text = str(position)
+                path_key = (text, font_name, font_size)
+                path = self._number_path_cache.get(path_key)
+                if path is None:
+                    metrics = QFontMetricsF(font)
+                    bounds = metrics.boundingRect(text)
+                    path = QPainterPath()
+                    path.addText(
+                        -bounds.center().x(),
+                        -bounds.center().y(),
+                        font,
+                        text,
+                    )
+                    self._number_path_cache[path_key] = path
+                painter.save()
+                painter.translate(point)
+                painter.setBrush(self._brush(QColor(number_color)))
+                painter.setPen(
+                    self._pen(
+                        QColor(marker.number_outline),
+                        max(1.0, font_size * 0.16),
+                        round_caps=True,
+                    )
                 )
+                painter.drawPath(path)
+                painter.restore()
 
         self._draw_leader_markers(
             painter,
             point,
             driver,
+            size,
         )
 
     def _cached_marker_pixmap(
@@ -2065,6 +2109,7 @@ class TrackMapWidget(QWidget):
         painter: QPainter,
         point: QPointF,
         driver: Any,
+        ball_size: float = 18.0,
     ) -> None:
         roles = map_leader_roles(driver, self.config)
         if not roles:
@@ -2084,9 +2129,13 @@ class TrackMapWidget(QWidget):
                 role,
             )
             center_x = point.x() + (index - (count - 1) / 2.0) * gap
+            # Emblema um pouco acima da bolinha, sem encostar nela
+            # (regra da Joana), qualquer que seja o tamanho dela.
             badge = QRectF(
                 center_x - badge_size / 2.0,
-                point.y() - badge_size * 1.45,
+                leader_badge_rect_top(
+                    point.y(), ball_size, badge_size, s
+                ),
                 badge_size,
                 badge_size,
             )
@@ -2144,9 +2193,9 @@ class TrackMapWidget(QWidget):
                 )
             else:
                 # Padrao vetorial desenhado em codigo: coroa para o
-                # lider geral, chevron duplo para o lider de classe;
-                # glifo na cor de contraste sobre o emblema. Sem
-                # depender da fonte de emoji do sistema.
+                # lider geral (como esta), estrelinha para o lider
+                # de categoria; glifo na cor de contraste sobre o
+                # emblema. Sem depender da fonte de emoji do sistema.
                 glyph_color = (
                     QColor("#10151D")
                     if contrast_ratio("#10151D", color.name())
@@ -2180,16 +2229,16 @@ class TrackMapWidget(QWidget):
             crown.closeSubpath()
             painter.drawPath(crown)
         else:
-            for offset in (0.10, 0.46):
-                chevron = QPainterPath()
-                chevron.moveTo(x + w * 0.14, y + h * (offset + 0.26))
-                chevron.lineTo(x + w * 0.50, y + h * offset)
-                chevron.lineTo(x + w * 0.86, y + h * (offset + 0.26))
-                chevron.lineTo(x + w * 0.86, y + h * (offset + 0.42))
-                chevron.lineTo(x + w * 0.50, y + h * (offset + 0.16))
-                chevron.lineTo(x + w * 0.14, y + h * (offset + 0.42))
-                chevron.closeSubpath()
-                painter.drawPath(chevron)
+            # Estrelinha do lider de categoria.
+            star = QPainterPath()
+            points = star_polygon_points(
+                x + w / 2.0, y + h / 2.0, min(w, h) * 0.48
+            )
+            star.moveTo(*points[0])
+            for px, py in points[1:]:
+                star.lineTo(px, py)
+            star.closeSubpath()
+            painter.drawPath(star)
 
     @staticmethod
     def _flag_ring_color(driver: Any, colors: dict) -> QColor | None:
@@ -2267,8 +2316,13 @@ class TrackMapWidget(QWidget):
             ),
         )
         result: list[Any] = []
+        hide_inactive = hide_garage_dnf_cars(self.config)
 
         for driver in drivers:
+            if hide_inactive and garage_dnf_state(driver):
+                # Configurado para ignorar: bolinha de garagem/DNF
+                # nao aparece no mapa.
+                continue
             if same_class_only and player is not None:
                 if self._class_marker_category(
                     self._driver_class_name(driver)
@@ -2464,8 +2518,11 @@ class TrackMapWidget(QWidget):
                     ),
                     laps=8,
                     is_player=index == 3,
-                    in_pits=index == 5,
-                    in_garage=False,
+                    in_pits=False,
+                    # Preview mostra a bolinha cinza de garagem.
+                    in_garage=index == 5,
+                    finish_status=0,
+                    finish_status_name="",
                     under_yellow=index == 1,
                     flag=2 if index == 1 else 0,
                 )

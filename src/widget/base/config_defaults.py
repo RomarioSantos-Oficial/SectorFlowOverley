@@ -557,6 +557,7 @@ MAP_COLOR_DEFAULTS: dict[str, str] = {
     "leader_marker_overall": "#F5C451",
     "vehicle_yellow": "#FFD21F",
     "vehicle_blue": "#1E88E5",
+    "vehicle_garage_dnf": "#A8B0B8",
     "vehicle_same_lap": "#2196F3",
     "vehicle_outline_player": "#FFFFFF",
     "vehicle_text": "#FFFFFF",

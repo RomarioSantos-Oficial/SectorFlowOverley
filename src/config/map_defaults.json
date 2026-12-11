@@ -30,6 +30,7 @@
   "show_class_leader_markers": true,
   "smooth_vehicle_motion": true,
   "show_pit_exit_blue_number": true,
+  "hide_garage_dnf_cars": false,
   "pit_exit_blue_laps": 2,
   "show_only_same_class": false,
   "maximum_visible_lap_difference": 99,
@@ -95,7 +96,8 @@
     "status_ready": "#00FF88",
     "status_recording": "#FFD21F",
     "edit_border": "#FFD21F",
-    "vehicle_blue": "#1E88E5"
+    "vehicle_blue": "#1E88E5",
+    "vehicle_garage_dnf": "#A8B0B8"
   },
   "use_track_distance_positions": true,
   "class_leader_marker_text": "",

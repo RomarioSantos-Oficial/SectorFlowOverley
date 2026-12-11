@@ -305,23 +305,109 @@ def normalized_leader_text(text: object) -> str:
     return "" if symbol in LEGACY_LEADER_TEXTS else symbol
 
 
+# Cinza neutro claro de garagem/DNF: distinguível do cinza escuro da
+# categoria IC (#5A5B5D) e de qualquer cor de categoria em corrida.
+GARAGE_DNF_GRAY = "#A8B0B8"
+# Linha fina de demarcação ao redor de cada bolinha e contorno do
+# número: preto, para destacar sobre qualquer cor de fundo/categoria.
+MARKER_EDGE_COLOR = "#10151D"
+NUMBER_OUTLINE_COLOR = "#000000"
+
+_DNF_FINISH_NAMES = frozenset({
+    "dnf", "didnotfinish", "fstatdnf", "2",
+    "dq", "disqualified", "fstatdq", "3",
+})
+
+
+def garage_dnf_state(driver: Any) -> str:
+    """``"dnf"``, ``"garage"`` ou ``""`` para um carro do mapa.
+
+    Mesma identificação do standings: DNF/DQ pelo estado oficial de
+    chegada (``finish_status`` 2/3 ou nome equivalente) e garagem por
+    ``in_garage``. Carro apenas no box (pit stop) NÃO entra: continua
+    em corrida, na cor da categoria.
+    """
+    try:
+        finish_status = int(getattr(driver, "finish_status", 0) or 0)
+    except (TypeError, ValueError):
+        finish_status = 0
+    finish_name = "".join(
+        ch for ch in str(
+            getattr(driver, "finish_status_name", "")
+            or getattr(driver, "finish_state", "")
+            or ""
+        ).casefold()
+        if ch.isalnum()
+    )
+    if finish_status in (2, 3) or finish_name in _DNF_FINISH_NAMES:
+        return "dnf"
+    if bool(getattr(driver, "in_garage", False)):
+        return "garage"
+    return ""
+
+
+def hide_garage_dnf_cars(config: Mapping[str, Any] | None) -> bool:
+    """Opção do editor: ignorar (não desenhar) garagem/DNF no mapa."""
+    cfg: Mapping[str, Any] = config or {}
+    return config_bool(cfg.get("hide_garage_dnf_cars", False), False)
+
+
+def leader_badge_rect_top(
+    point_y: float,
+    ball_size: float,
+    badge_size: float,
+    scale: float,
+) -> float:
+    """Topo do emblema de líder: acima da bolinha, sem encostar.
+
+    A base do emblema fica ``ball_size/2 + folga`` acima do centro do
+    carro, então nunca sobrepõe a bolinha, qualquer que seja o
+    tamanho configurado dela ou do emblema.
+    """
+    gap = max(1.5, 2.0 * float(scale or 1.0))
+    return point_y - ball_size / 2.0 - gap - badge_size
+
+
+def star_polygon_points(
+    center_x: float,
+    center_y: float,
+    outer_radius: float,
+) -> list[tuple[float, float]]:
+    """Vértices da estrelinha de 5 pontas do líder de categoria."""
+    inner_radius = outer_radius * 0.45
+    points: list[tuple[float, float]] = []
+    for index in range(10):
+        radius = outer_radius if index % 2 == 0 else inner_radius
+        angle = -math.pi / 2.0 + index * math.pi / 5.0
+        points.append((
+            center_x + radius * math.cos(angle),
+            center_y + radius * math.sin(angle),
+        ))
+    return points
+
+
 @dataclass(frozen=True)
 class MarkerColors:
     """Cores de um marcador do mapa, com significados separados.
 
-    Regra única: preenchimento E contorno da bolinha são sempre a cor
-    da categoria do carro (a mesma do standings), igual para todos os
-    carros da mesma categoria. Nenhum estado recolore a bolinha:
-    jogador ganha anel/mira próprios e líder ganha coroa. Sem
-    pontinhos indicadores (removidos a pedido da Joana): diferença
-    de volta, bandeira e pit nao desenham nada ao lado da bolinha,
-    independente de configuração salva antiga.
+    Regra única: carro EM CORRIDA tem preenchimento na cor da
+    categoria (a mesma do standings), igual para todos os carros da
+    mesma categoria; causador da amarela fica amarelo. Única exceção
+    pedida pela Joana: carro na garagem ou DNF fica cinza neutro,
+    independente da categoria. Jogador ganha anel/mira próprios e
+    líder ganha emblema acima da bolinha. Sem pontinhos indicadores
+    (removidos a pedido da Joana): diferença de volta, bandeira e
+    pit nao desenham nada ao lado da bolinha, independente de
+    configuração salva antiga.
     """
 
     fill: str
     outline: str
     number_color: str | None = None
     player_ring: str | None = None
+    edge: str = MARKER_EDGE_COLOR
+    number_outline: str = NUMBER_OUTLINE_COLOR
+    inactive: bool = False
 
 
 def marker_colors(
@@ -331,6 +417,7 @@ def marker_colors(
     is_player: bool = False,
     yellow_causer: bool = False,
     pit_exit_blue: bool = False,
+    inactive_state: str = "",
 ) -> MarkerColors:
     """Resolve as cores do marcador sem misturar significados.
 
@@ -338,27 +425,37 @@ def marker_colors(
     cor única (``vehicle_same_lap``): continua uniforme, só não separa
     categorias. Chaves antigas de indicadores na configuração salva
     (``show_*_indicator``) sao ignoradas: nao ha pontinhos.
+
+    ``inactive_state`` (``"garage"``/``"dnf"``, de
+    :func:`garage_dnf_state`) vence categoria e amarela: a bolinha
+    fica cinza neutro, independente da categoria, e o número não
+    ganha o azul de saída do box.
     """
     cfg: Mapping[str, Any] = config or {}
     raw_colors = cfg.get("colors", {})
     colors: Mapping[str, Any] = (
         raw_colors if isinstance(raw_colors, Mapping) else {}
     )
+    inactive = inactive_state in ("garage", "dnf")
 
-    if config_bool(cfg.get("enable_multi_class_styling", True), True):
+    if inactive:
+        fill = str(colors.get("vehicle_garage_dnf", GARAGE_DNF_GRAY))
+    elif config_bool(cfg.get("enable_multi_class_styling", True), True):
         fill = canonical_class(class_name, dict(cfg))[2]
     else:
         fill = str(colors.get("vehicle_same_lap", "#2196F3"))
 
     # Causador da amarela: a bolinha inteira fica amarela enquanto
     # for o causador (regra central base/yellow.py, a do standings).
-    if yellow_causer:
+    if yellow_causer and not inactive:
         fill = str(colors.get("vehicle_yellow", "#FFD21F"))
 
     # Saindo do box: so o NUMERO fica azul, a bolinha mantem a cor
     # da categoria (ou amarela, se tambem for o causador).
     number_color = (
-        str(colors.get("vehicle_blue", "#1E88E5")) if pit_exit_blue else None
+        str(colors.get("vehicle_blue", "#1E88E5"))
+        if pit_exit_blue and not inactive
+        else None
     )
 
     return MarkerColors(
@@ -370,6 +467,7 @@ def marker_colors(
             if is_player
             else None
         ),
+        inactive=inactive,
     )
 
 

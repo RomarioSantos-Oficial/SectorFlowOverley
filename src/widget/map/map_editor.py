@@ -165,6 +165,11 @@ class MapEditor(QDialog):
                 True,
             ),
             (
+                "hide_garage_dnf_cars",
+                "Ignorar carros na garagem/DNF:",
+                False,
+            ),
+            (
                 "show_overall_leader_marker",
                 "Ícone do líder geral:",
                 True,
@@ -780,6 +785,7 @@ class MapEditor(QDialog):
             "leader_marker_overall": "Cor do emblema do líder geral",
             "vehicle_yellow": "Indicador de bandeira amarela",
             "vehicle_blue": "Indicador de bandeira azul",
+            "vehicle_garage_dnf": "Carros na garagem/DNF",
             "vehicle_same_lap": "Carros (sem cores por categoria)",
             "vehicle_text": "Texto dos carros",
             "vehicle_text_player": "Texto do jogador",
@@ -883,7 +889,7 @@ class MapEditor(QDialog):
             )
         )
         shared_text.setPlaceholderText(
-            "Padrão: chevron vetorial (deixe vazio)"
+            "Padrão: estrelinha vetorial (deixe vazio)"
         )
         shared_text.editingFinished.connect(
             lambda: self._set(
