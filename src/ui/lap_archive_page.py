@@ -77,7 +77,7 @@ class LapArchivePage(QWidget):
         return f"{int(minutes)}:{remainder:06.3f}" if minutes >= 1 else f"{remainder:.3f}"
 
     def refresh_local_records(self) -> None:
-        records = self.store.all_personal_bests(self._owner_key)
+        records = self.store.all_personal_bests(self._owner_key, include_trace=False)
         self.local_table.setRowCount(len(records))
         for row, record in enumerate(records):
             car = record.car_model or record.car_filename

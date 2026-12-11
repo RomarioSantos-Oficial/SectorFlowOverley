@@ -75,6 +75,7 @@ class UrlServerWidget(QWidget):
         self._privacy_route_last_response = "nenhuma"
         self._privacy_image_cache: tuple[bytes, str] | None = None
         self._privacy_frame_cache: tuple[bytes, str] | None = None
+        self._transparent_cache: dict[tuple[int, int], bytes] = {}
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
         self._mdns: Any | None = None
@@ -261,8 +262,32 @@ class UrlServerWidget(QWidget):
         rendered: dict[str, bytes] = {}
         for widget_id, widget in list(self.sources.items()):
             if not self.is_client_active(widget_id):
+                # Sem cliente assistindo: libera o frame retido.
+                with self._lock:
+                    self.frames.pop(widget_id, None)
                 continue
             if widget.width() <= 1 or widget.height() <= 1: continue
+            if not self.output_active:
+                # Saida inativa: PNG transparente pre-codificado por
+                # tamanho, sem renderizar/codificar a cada tick.
+                size_key = (widget.width(), widget.height())
+                cached = self._transparent_cache.get(size_key)
+                if cached is None:
+                    blank = QImage(
+                        widget.size(),
+                        QImage.Format.Format_ARGB32_Premultiplied,
+                    )
+                    blank.fill(QColor(0, 0, 0, 0))
+                    data = QByteArray()
+                    buffer = QBuffer(data)
+                    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+                    blank.save(buffer, "PNG", 1)
+                    cached = bytes(data)
+                    if len(self._transparent_cache) > 32:
+                        self._transparent_cache.clear()
+                    self._transparent_cache[size_key] = cached
+                rendered[widget_id] = cached
+                continue
             image = QImage(widget.size(), QImage.Format.Format_ARGB32_Premultiplied)
             image.fill(QColor(0, 0, 0, 0))
             if self.output_active:
