@@ -964,5 +964,8 @@
   "OBS acessou a tela de proteção há {seconds}s": "OBS 在 {seconds} 秒前加载了保护画面",
   "Servidor: {server} · porta {port} · {access}": "服务器：{server} · 端口 {port} · {access}",
   "respondendo": "正在响应",
-  "parado": "已停止"
+  "parado": "已停止",
+  "Copiar diagnóstico da proteção": "复制保护诊断",
+  "Diagnóstico copiado — cole na conversa": "诊断已复制 — 粘贴到聊天中",
+  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "更新 — 版本 1.3\n• 所有小部件和编辑器采用新外观，并支持主题（默认高对比度）。\n• 主菜单重新整理，页眉和页脚固定，新增更新提示。\n• 排名、Delta、地图、旗帜和雷达更准确、更可配置。\n• 网络/OBS 共享支持直接链接和主播保护画面。\n• 程序更轻量：CPU 和内存占用更低，安装包更精简。\n• 大量错误修复。详情见 CHANGELOG。"
 }

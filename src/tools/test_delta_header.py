@@ -78,15 +78,21 @@ class HeaderTypographyTests(unittest.TestCase):
         )
         self.assertGreaterEqual(value, label * 1.5)
 
-    def test_session_number_is_game_session(self) -> None:
-        # "PRACTICE 1": mSession=1 do LMU (1-4 practice, 5-8 quali,
-        # 10-13 race). O número identifica a sessão do fim de semana,
-        # não é duplicação de formatação.
+    def test_session_type_has_no_title_or_number(self) -> None:
+        # Pedido da Joana: sem titulo SESSION e so o tipo de sessao,
+        # sem numero (PRACTICE, QUALIFYING, RACE).
         widget = (ROOT / "src/widget/delta/delta_widget.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn('1: "Practice 1"', widget)
-        self.assertIn('5: "Qualifying 1"', widget)
+        self.assertIn('1: "Practice"', widget)
+        self.assertIn('5: "Qualifying"', widget)
+        self.assertIn('10: "Race"', widget)
+        self.assertNotIn("Practice 1", widget)
+        renderer = (
+            ROOT / "src/widget/delta/delta_renderer.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"session_type", ""', renderer)
+        self.assertNotIn('label_for("session_type", "SESSION")', renderer)
 
 
 if __name__ == "__main__":

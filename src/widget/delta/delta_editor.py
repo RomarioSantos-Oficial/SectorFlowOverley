@@ -694,7 +694,6 @@ class DeltaEditor(QDialog):
             ("air_temp", "AIR"),
             ("track_temp", "TRACK"),
             ("session_time", "TIME LEFT"),
-            ("session_type", "SESSION"),
             ("day_time", "DAY TIME"),
             ("track_state", "STATE"),
             ("split", "SPLIT"),

@@ -240,3 +240,44 @@ def set_stylesheet_if_changed(widget: Any, stylesheet: str) -> bool:
         return False
     widget.setStyleSheet(stylesheet)
     return True
+
+
+class BoundedCache:
+    """Cache LRU com teto: resize/arraste nao retem tamanhos infinitos.
+
+    Usado para pixmaps escalados (logos, badges, icones): cada tamanho
+    novo entra e o menos recente sai quando passa do teto, liberando a
+    memoria de tamanhos que nao serao mais desenhados.
+    """
+
+    def __init__(self, max_items: int = 128) -> None:
+        self.max_items = max(1, int(max_items))
+        self._items: dict[Any, Any] = {}
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        try:
+            value = self._items.pop(key)
+        except KeyError:
+            return default
+        self._items[key] = value
+        return value
+
+    def __contains__(self, key: Any) -> bool:
+        return key in self._items
+
+    def __getitem__(self, key: Any) -> Any:
+        value = self._items.pop(key)
+        self._items[key] = value
+        return value
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        self._items.pop(key, None)
+        self._items[key] = value
+        while len(self._items) > self.max_items:
+            self._items.pop(next(iter(self._items)))
+
+    def clear(self) -> None:
+        self._items.clear()
+
+    def __len__(self) -> int:
+        return len(self._items)

@@ -16,6 +16,8 @@ from pathlib import Path
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QBitmap, QPixmap, QRegion
 
+from src.ui.performance import BoundedCache
+
 
 class WeatherIconManager:
     FILES = {
@@ -89,6 +91,7 @@ class WeatherIconManager:
             str,
             QPixmap,
         ] = {}
+        self._scaled: BoundedCache = BoundedCache(64)
         self.refresh()
 
     def set_directory(
@@ -109,6 +112,7 @@ class WeatherIconManager:
 
     def refresh(self) -> None:
         self._originals.clear()
+        self._scaled.clear()
 
         if not self.directory.exists():
             return
@@ -165,11 +169,15 @@ class WeatherIconManager:
         pixmap = self._originals.get(state)
         if pixmap is not None and not pixmap.isNull():
             target = max(8, int(size))
-            return pixmap.scaled(
-                QSize(target, target),
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
+            cached = self._scaled.get((state, target))
+            if cached is None:
+                cached = pixmap.scaled(
+                    QSize(target, target),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                self._scaled[(state, target)] = cached
+            return cached
         try:
             from src.ui.icons import icon_name_for_weather_state, icon_pixmap
 

@@ -100,10 +100,21 @@ def _build_reverse_catalog() -> dict[str, str]:
     return reverse
 
 
-_reverse_catalog = _build_reverse_catalog()
-_known_sources = set(_reverse_catalog.values())
-for _language in LANGUAGES:
-    _known_sources.update(_load_catalog(_language))
+# Catalogo reverso (todos os idiomas) so e construido sob demanda:
+# em portugues ele nunca e consultado, e carregar os 9 catalogos na
+# importacao custava tempo de abertura e ~2 MB retidos sem uso.
+_reverse_catalog: dict[str, str] | None = None
+_known_sources: set[str] | None = None
+
+
+def _ensure_reverse_catalog() -> tuple[dict[str, str], set[str]]:
+    global _reverse_catalog, _known_sources
+    if _reverse_catalog is None or _known_sources is None:
+        _reverse_catalog = _build_reverse_catalog()
+        _known_sources = set(_reverse_catalog.values())
+        for language in LANGUAGES:
+            _known_sources.update(_load_catalog(language))
+    return _reverse_catalog, _known_sources
 
 # Combos com muitos itens são seletores de fonte (nomes próprios, sem
 # tradução); traduzir item a item só custaria tempo a cada troca de idioma.
@@ -112,7 +123,18 @@ _FONT_COMBO_MIN_ITEMS = 80
 
 def _source_text(text: str) -> str:
     value = str(text)
-    return _reverse_catalog.get(value, value)
+    if _language == "pt_BR" and _reverse_catalog is None:
+        # Textos-base ja estao em portugues; sem catalogo reverso.
+        return value
+    reverse, _known = _ensure_reverse_catalog()
+    return reverse.get(value, value)
+
+
+def _is_known_source(text: str) -> bool:
+    if _language == "pt_BR" and _known_sources is None:
+        return text in _catalog or text == _source_text(text)
+    _reverse, known = _ensure_reverse_catalog()
+    return text in known
 
 
 def tr(text: str, **values) -> str:
@@ -162,7 +184,7 @@ class RuntimeTranslator(QObject):
         # tradução da fonte guardada, a fonte nova é a que vale.
         if (
             current_source != source
-            and current_source in _known_sources
+            and _is_known_source(current_source)
             and current != tr(source)
         ):
             return current_source

@@ -24,6 +24,10 @@ from src.widget.url.network_share import (
     privacy_url,
     protection_html,
     privacy_screen_html,
+    privacy_diagnostic_text,
+    privacy_session_fields,
+    privacy_state_payload,
+    PRIVACY_STATE_PATH,
     player_driving_evidence,
 )
 
@@ -132,7 +136,6 @@ class PrivacyTriggerTests(unittest.TestCase):
                  application_location=1),
             dict(connected=False),
             dict(is_replay_active=True),
-            dict(race_finished=True),
         ):
             self.assertFalse(privacy_desired(
                 ON, self._session(**kw), overlays_active=False), kw)
@@ -237,10 +240,109 @@ class PrivacyTriggerTests(unittest.TestCase):
     def test_privacy_screen_transparent_outside_garage(self) -> None:
         page = privacy_screen_html(False)
         self.assertIn("background:transparent", page)
-        self.assertNotIn("/privacy-image", page)
-        self.assertIn('content="1"', page)
+        self.assertIn('data-protected="0"', page)
+        self.assertIn("display:none", page)
         protected = privacy_screen_html(True)
         self.assertIn("/privacy-image", protected)
+        self.assertIn('data-protected="1"', protected)
+
+    def test_page_polls_state_instead_of_meta_refresh(self) -> None:
+        # Elo quebrado no OBS: pagina transparente dependia de meta
+        # refresh; a fonte pode segurar a pagina velha. Agora a
+        # pagina consulta /privacy-state sem cache e troca sozinha.
+        for page in (privacy_screen_html(False),
+                     privacy_screen_html(True), protection_html()):
+            self.assertNotIn('http-equiv="refresh"', page)
+            self.assertIn("/privacy-state?ts=", page)
+            self.assertIn("cache:'no-store'", page)
+            self.assertIn("setInterval(poll,400)", page)
+        self.assertEqual(PRIVACY_STATE_PATH, "/privacy-state")
+        self.assertEqual(
+            privacy_state_payload(True, "active_garage", 3),
+            {"protected": True, "reason": "active_garage", "version": 3},
+        )
+
+    def test_garage_not_outside_session_location_zero(self) -> None:
+        # Print/status da Joana: servidor respondendo porta 8776,
+        # OBS acessou ha 12s, opcao ligada, ela na sessao/garagem
+        # standings sumido, motivo "fora da sessao". mOptionsLocation
+        # vale 0 em pausa/garagem e a sessao pode vir 0/9 no monitor.
+        for kw in (
+            dict(application_location=0),
+            dict(application_location=0, session=0),
+            dict(application_location=1, session=9),
+            dict(application_location=0, session=0,
+                 navigation_state=""),
+        ):
+            garage = self._session(
+                in_monitor=True, track_name="Silverstone", **kw)
+            self.assertEqual(
+                privacy_status_reason(ON, garage, overlays_active=False),
+                "active_garage", kw)
+        # Menu principal de verdade nao ativa, mesmo com pilotos
+        # antigos ainda na lista.
+        menu = self._session(
+            navigation_state="NAV_MAIN_MENU", application_location=0,
+            in_monitor=True)
+        self.assertEqual(
+            privacy_status_reason(ON, menu, overlays_active=False),
+            "outside_session")
+        # Sem REST, location 0 e sem garagem explicita: menu.
+        menu_no_rest = self._session(
+            navigation_state="", application_location=0,
+            in_monitor=False,
+            drivers=[types.SimpleNamespace(
+                is_player=True, in_garage=False)])
+        self.assertEqual(
+            privacy_status_reason(
+                ON, menu_no_rest, overlays_active=False),
+            "outside_session")
+
+    def test_full_sequence_driving_standings_gone_garage_image(self):
+        # Sequencia dela: dirigindo (standings visivel) -> standings
+        # some na garagem -> protecao aparece -> rota serve imagem.
+        gate = PrivacyGate()
+        driving = self._session(
+            application_location=3, in_monitor=False,
+            in_control_of_vehicle=True, track_name="Silverstone",
+            drivers=[types.SimpleNamespace(
+                is_player=True, in_garage=False, speed_kmh=120.0)])
+        self.assertFalse(gate.update(
+            privacy_desired(ON, driving, overlays_active=True), 0.0))
+        self.assertIn("transparent", privacy_screen_html(gate.protected))
+        garage = self._session(
+            application_location=0, session=0, in_monitor=True,
+            in_control_of_vehicle=True, track_name="Silverstone")
+        self.assertTrue(gate.update(
+            privacy_desired(ON, garage, overlays_active=False), 1.0))
+        page = privacy_screen_html(gate.protected, version=1)
+        self.assertIn("/privacy-image?v=1", page)
+        self.assertIn('data-protected="1"', page)
+
+    def test_diagnostic_text_copyable_without_personal_data(self):
+        status = {
+            "protected": False, "desired": False,
+            "reason": "outside_session", "state_version": 2,
+            "hide_setup_enabled": True, "sharing_enabled": True,
+            "controller_exists": True, "connected": True,
+            "session_type": 1, "navigation_state": "NAV_EVENT",
+            "application_location": 0, "in_monitor": True,
+            "in_control_of_vehicle": True, "player_in_garage": True,
+            "speed_kmh": 0.0, "overlays_active": False,
+            "server_listening": True, "listening_port": 8776,
+            "configured_port": 8776,
+            "route_last_response": "transparente",
+            "privacy_screen_requests": 5,
+            "privacy_screen_last_age_s": 12,
+        }
+        text = privacy_diagnostic_text(
+            status, "http://192.168.1.87:8776/privacy-screen")
+        for part in ("outside_session", "8776", "transparente",
+                     "ha 12s", "privacy-screen", "garagem"):
+            self.assertIn(part, text)
+        fields = privacy_session_fields(self._session(in_monitor=True))
+        self.assertTrue(fields["player_in_garage"])
+        self.assertTrue(fields["in_monitor"])
 
     def test_gate_enters_immediately_exits_after_short_debounce(self) -> None:
         gate = PrivacyGate()
@@ -316,9 +418,12 @@ class ProtectionPageTests(unittest.TestCase):
                   encoding="utf-8") as handle:
             source = handle.read()
         self.assertIn("path == PRIVACY_SCREEN_PATH", source)
-        route = source.split("path == PRIVACY_SCREEN_PATH", 1)[1][:500]
+        route = source.split("path == PRIVACY_SCREEN_PATH", 1)[1][:900]
         # Fonte fixa no OBS: imagem so protegido; fora, transparente.
-        self.assertIn("privacy_screen_html(owner.privacy_protected", route)
+        self.assertIn("privacy_screen_html(protected", route)
+        self.assertIn("PRIVACY_STATE_PATH", source)
+        self.assertIn("must-revalidate", source)
+        self.assertIn("route_last_response", source)
         self.assertIn("privacy_display_mode(owner.config)", route)
 
     def test_display_mode_default_centered_60(self) -> None:
@@ -355,6 +460,8 @@ class ProtectionPageTests(unittest.TestCase):
         self.assertIn("Link da tela de proteção:", source)
         self.assertIn("privacy_url(self.config, [host])", source)
         self.assertIn("_copy_privacy_url", source)
+        self.assertIn("Copiar diagnóstico da proteção", source)
+        self.assertIn("_copy_privacy_diagnostic", source)
 
 
 if __name__ == "__main__":

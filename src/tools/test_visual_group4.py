@@ -209,7 +209,7 @@ class DefaultsTests(unittest.TestCase):
         self.assertEqual(labels["air_temp"], "AIR")
         self.assertEqual(labels["track_temp"], "TRACK")
         self.assertEqual(labels["session_time"], "TIME LEFT")
-        self.assertEqual(labels["session_type"], "SESSION")
+        self.assertEqual(labels["session_type"], "")
         self.assertEqual(labels["day_time"], "DAY TIME")
         self.assertEqual(labels["track_state"], "STATE")
         self.assertEqual(labels["penalties"], "PEN")

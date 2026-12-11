@@ -966,5 +966,8 @@
   "OBS acessou a tela de proteção há {seconds}s": "OBS a chargé l'écran de protection il y a {seconds}s",
   "Servidor: {server} · porta {port} · {access}": "Serveur : {server} · port {port} · {access}",
   "respondendo": "répond",
-  "parado": "arrêté"
+  "parado": "arrêté",
+  "Copiar diagnóstico da proteção": "Copier le diagnostic de protection",
+  "Diagnóstico copiado — cole na conversa": "Diagnostic copié — collez-le dans la conversation",
+  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "MISE À JOUR — VERSION 1.3\n• Nouvel aspect pour tous les widgets et éditeurs, avec thèmes (Contraste élevé par défaut).\n• Menu principal réorganisé, en-tête et pied fixes, avis de mise à jour.\n• Standings, Delta, carte, drapeaux et radar plus précis et configurables.\n• Partage réseau/OBS avec liens directs et écran de protection pour streamer.\n• Programme plus léger : moins de CPU et de RAM, installateur allégé.\n• Nombreuses corrections. Détails dans le CHANGELOG."
 }

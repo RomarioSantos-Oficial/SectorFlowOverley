@@ -42,6 +42,11 @@ from .flags_models import (
     FlagsSnapshot,
 )
 from src.widget.base.config_defaults import config_bool
+from src.ui.performance import (
+    StructuralGate,
+    set_stylesheet_if_changed,
+    structural_signature,
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -474,6 +479,7 @@ class FlagsWidget(QWidget):
 
         self._responsive_scale = 1.0
         self._metrics_pending = False
+        self._metrics_gate = StructuralGate()
         self._fitting = False
 
         self.setWindowTitle(
@@ -900,6 +906,23 @@ class FlagsWidget(QWidget):
         self,
     ) -> None:
         self._metrics_pending = False
+        # Metricas/estilo so reaplicam quando estrutura muda (tamanho,
+        # config ou estado azul/amarela/verde), nao a cada update de
+        # telemetria com a pista limpa ou o mesmo alerta ativo.
+        if not self._metrics_gate.should_apply(
+            structural_signature(
+                float(self.width()),
+                self.config,
+                extra=(
+                    self.height(),
+                    self.blue_ativa,
+                    self.yellow_ativa,
+                    self.green_ativa,
+                    self.edit_mode,
+                ),
+            )
+        ):
+            return
 
         configured_minimum_scale = float(
             self.config.get("responsive_min_scale", 0.21)
@@ -1378,7 +1401,7 @@ class FlagsWidget(QWidget):
                         * self._responsive_scale
                     ),
                 )
-                self.yellow_card.setStyleSheet(
+                set_stylesheet_if_changed(self.yellow_card,
                     f"""
                     QFrame#YellowCard {{
                         background-color: {yellow_bg};
@@ -1391,7 +1414,7 @@ class FlagsWidget(QWidget):
                 )
                 self.blue_ativa = True
             else:
-                self.yellow_card.setStyleSheet(
+                set_stylesheet_if_changed(self.yellow_card,
                     f"""
                     QFrame#YellowCard {{
                         background-color: {yellow_bg};

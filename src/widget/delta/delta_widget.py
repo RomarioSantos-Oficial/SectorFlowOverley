@@ -131,6 +131,7 @@ class DeltaWidget(QWidget):
         self._resize_start_size = None
         self._fitting_content = False
         self._last_tick = time.monotonic()
+        self._last_painted_state: tuple | None = None
 
         # 420 px era exatamente a largura salva em telas 1920 px. Por isso o
         # usuário conseguia aumentar, mas nunca diminuir o Delta.
@@ -1001,7 +1002,18 @@ class DeltaWidget(QWidget):
             self._last_fastest_count = visible_count
             self._fit_content_if_enabled()
 
-        self.update()
+        # Repaint so quando algo visivel mudou: parado no pit/sem
+        # variacao, o timer de 30 fps nao redesenha o painel inteiro.
+        painted_state = (
+            round(float(self.view_data.delta_s or 0.0), 3),
+            round(float(alpha), 2),
+            self.view_data.sector_visible,
+            visible_count,
+            self.isVisible(),
+        )
+        if painted_state != self._last_painted_state:
+            self._last_painted_state = painted_state
+            self.update()
 
     def _fastest_is_visible(self) -> bool:
         return (
@@ -1256,24 +1268,24 @@ class DeltaWidget(QWidget):
     ) -> str:
         names = {
             0: "Test Day",
-            1: "Practice 1",
-            2: "Practice 2",
-            3: "Practice 3",
-            4: "Practice 4",
-            5: "Qualifying 1",
-            6: "Qualifying 2",
-            7: "Qualifying 3",
-            8: "Qualifying 4",
+            1: "Practice",
+            2: "Practice",
+            3: "Practice",
+            4: "Practice",
+            5: "Qualifying",
+            6: "Qualifying",
+            7: "Qualifying",
+            8: "Qualifying",
             9: "Warmup",
             10: "Race",
-            11: "Race 2",
-            12: "Race 3",
-            13: "Race 4",
+            11: "Race",
+            12: "Race",
+            13: "Race",
         }
 
         return names.get(
             code,
-            f"Session {code}",
+            "--",
         )
 
     @staticmethod

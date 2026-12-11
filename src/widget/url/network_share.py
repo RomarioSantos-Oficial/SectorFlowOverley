@@ -588,12 +588,50 @@ def privacy_display_mode(config: dict[str, Any]) -> str:
     return mode if mode in PRIVACY_DISPLAY_MODES else "centered"
 
 
-def protection_html(title: str = "SectorFlow", mode: str = "centered") -> str:
+PRIVACY_STATE_PATH = "/privacy-state"
+
+
+def _privacy_poll_script(reload_when_unprotected: bool) -> str:
+    """Polling JS do estado: o OBS nao pode segurar a pagina velha.
+
+    A pagina transparente dependia de meta refresh de 1 s para a
+    imagem entrar ao chegar na garagem; fonte de navegador do OBS
+    pode segurar/ignorar esse refresh e a protecao nunca aparecia
+    mesmo com estado ATIVO + garagem (relato repetido da Joana).
+    Agora a propria pagina consulta /privacy-state a cada 400 ms
+    sem cache e mostra/esconde a imagem sem recarregar.
+    """
+    reload_js = (
+        "if(!d.protected&&wasProtected){location.reload();return;}"
+        if reload_when_unprotected else ""
+    )
+    return (
+        "<script>(function(){var wasProtected="
+        "document.body.getAttribute('data-protected')==='1';"
+        "var version=document.body.getAttribute('data-version');"
+        "function apply(d){var img=document.getElementById('privacy-img');"
+        "if(d.protected){document.body.style.background='#000';"
+        "if(String(d.version)!==version){version=String(d.version);"
+        "img.src='/privacy-image?v='+version;}"
+        "img.style.display='block';wasProtected=true;}"
+        "else{" + reload_js +
+        "document.body.style.background='transparent';"
+        "img.style.display='none';}}"
+        "function poll(){fetch('/privacy-state?ts='+Date.now(),"
+        "{cache:'no-store'}).then(function(r){return r.json();})"
+        ".then(apply).catch(function(){});}"
+        "poll();setInterval(poll,400);})();</script>"
+    )
+
+
+def protection_html(
+    title: str = "SectorFlow", mode: str = "centered", version: int = 0
+) -> str:
     """Pagina compartilhada no estado protegido: so a imagem.
 
     Sem lista de widgets, sem link de frame, sem nenhum dado de
-    setup/telemetria. Recarrega sozinha para voltar aos widgets ao
-    sair da garagem sem a pessoa precisar atualizar a pagina/OBS.
+    setup/telemetria. Consulta o estado por JS e recarrega para os
+    widgets ao sair da garagem, sem depender de meta refresh.
     Centralizada: imagem no meio ocupando ~60% da tela, sem deformar
     (object-fit contain). Tela cheia: ocupa a tela toda, sem deformar.
     """
@@ -608,23 +646,32 @@ def protection_html(title: str = "SectorFlow", mode: str = "centered") -> str:
         body_style = "display:flex;align-items:center;justify-content:center"
     return (
         '<!doctype html><html><head><meta charset="utf-8">'
-        '<meta http-equiv="refresh" content="1">'
         f"<title>{safe_title}</title>"
         "<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;"
         f"background:#000}}{body_style and 'body{' + body_style + '}' or ''}"
         f"img{{display:block;{img_style};"
         "object-fit:contain}</style></head>"
-        '<body><img src="/privacy-image" alt=""></body></html>'
+        f'<body data-protected="1" data-version="{int(version)}">'
+        f'<img id="privacy-img" src="/privacy-image?v={int(version)}" alt="">'
+        + _privacy_poll_script(reload_when_unprotected=True)
+        + "</body></html>"
     )
 
 
 def player_in_session(session: Any) -> bool:
     """Jogador dentro de uma sessao (nao menu principal/loading).
 
-    Mesma nocao de "dentro de sessao" dos widgets: conectado, tipo
-    de sessao valido e fora de menu/carregamento/replay. Menus e
-    outras telas fora da sessao nao mostram a protecao, igual aos
-    outros widgets nao aparecem neles.
+    Prova da Joana (status ao vivo): servidor respondendo, OBS
+    acessando, opcao ligada, ela na sessao/garagem com standings
+    sumido -- e o motivo era "fora da sessao". A identificacao
+    antiga vetava por application_location 0/1 e por tipo de
+    sessao fora de 1-8/10-13; mas mOptionsLocation tambem vale 0
+    em pausa/garagem dentro da sessao (documentado no standings)
+    e a sessao pode vir 0/9 (warmup) no monitor. Quem manda e a
+    navegacao oficial: menu principal/opcoes/loading/replay e
+    fora; conectado com evidencia de sessao (pilotos, pista,
+    monitor, garagem, veiculo carregado, fase de jogo ou tipo
+    valido) e dentro, mesmo com location 0.
     """
     if session is None:
         return False
@@ -637,20 +684,35 @@ def player_in_session(session: Any) -> bool:
         return False
     if bool(getattr(session, "is_replay_active", False)):
         return False
-    if hasattr(session, "application_location"):
-        try:
-            location = int(getattr(session, "application_location", 0) or 0)
-        except (TypeError, ValueError):
-            location = 0
-        # 0=menu, 1=carregando: fora da sessao. 2=monitor/garagem,
-        # 3=pista: dentro da sessao.
-        if location in {0, 1}:
-            return False
     try:
         session_type = int(getattr(session, "session", 0) or 0)
     except (TypeError, ValueError):
+        session_type = 0
+    try:
+        game_phase = int(getattr(session, "game_phase", 0) or 0)
+    except (TypeError, ValueError):
+        game_phase = 0
+    try:
+        location = int(getattr(session, "application_location", 0) or 0)
+    except (TypeError, ValueError):
+        location = 0
+    if not navigation and location == 0 and not (
+        getattr(session, "in_monitor", None) is True
+        or player_in_garage(session)
+    ):
+        # Sem REST e location 0 sem garagem/monitor explicito:
+        # menu principal de verdade, nao ativa.
         return False
-    return 1 <= session_type <= 8 or 10 <= session_type <= 13
+    evidence = (
+        1 <= session_type <= 13
+        or bool(list(getattr(session, "drivers", []) or []))
+        or bool(str(getattr(session, "track_name", "") or "").strip())
+        or getattr(session, "in_monitor", None) is True
+        or player_in_garage(session)
+        or getattr(session, "player_vehicle_loaded", None) is True
+        or 1 <= game_phase <= 7
+    )
+    return bool(evidence)
 
 
 def _player_driver(session: Any) -> Any:
@@ -718,24 +780,139 @@ def garage_identified(
     )
 
 
-def privacy_screen_html(protected: bool, mode: str = "centered") -> str:
+def privacy_screen_html(
+    protected: bool, mode: str = "centered", version: int = 0
+) -> str:
     """Fonte dedicada /privacy-screen para deixar fixa no OBS.
 
-    Protegido: so a imagem. Fora da garagem/no controle: pagina
-    transparente (a fonte some da cena), recarregando a cada segundo
-    para a imagem entrar/sair sozinha. Antes esta rota mostrava a
-    imagem sempre, entao a fonte ficava ativada na pista.
+    Uma pagina so, sempre: protegido mostra a imagem, fora da
+    garagem/no controle fica transparente (a fonte some da cena).
+    A troca e por polling JS de /privacy-state a cada 400 ms sem
+    cache -- nunca por meta refresh, que o OBS pode segurar,
+    deixando a pagina transparente antiga na cena mesmo com a
+    protecao ATIVA na garagem.
     """
-    if protected:
-        return protection_html(mode=mode)
+    if mode == "fullscreen":
+        img_style = "width:100%;height:100%"
+        body_style = ""
+    else:
+        img_style = "width:60%;height:60%"
+        body_style = "display:flex;align-items:center;justify-content:center"
+    background = "#000" if protected else "transparent"
+    display = "block" if protected else "none"
+    src = f"/privacy-image?v={int(version)}" if protected else ""
     return (
         '<!doctype html><html><head><meta charset="utf-8">'
-        '<meta http-equiv="refresh" content="1">'
         "<title>SectorFlow</title>"
         "<style>html,body{margin:0;width:100%;height:100%;"
-        "overflow:hidden;background:transparent}</style></head>"
-        "<body></body></html>"
+        f"overflow:hidden;background:{background}}}"
+        f"{body_style and 'body{' + body_style + '}' or ''}"
+        f"img{{display:{display};{img_style};"
+        "object-fit:contain}</style></head>"
+        f'<body data-protected="{1 if protected else 0}" '
+        f'data-version="{int(version)}">'
+        f'<img id="privacy-img" src="{src}" alt="">'
+        + _privacy_poll_script(reload_when_unprotected=False)
+        + "</body></html>"
     )
+
+
+def privacy_state_payload(
+    protected: bool, reason: str = "", version: int = 0
+) -> dict[str, Any]:
+    """Estado que a pagina do OBS consulta (sem dado de setup)."""
+    return {
+        "protected": bool(protected),
+        "reason": str(reason or ""),
+        "version": int(version),
+    }
+
+
+def privacy_session_fields(session: Any) -> dict[str, Any]:
+    """Campos da sessao que decidem a protecao, para diagnostico."""
+    driver = _player_driver(session) if session is not None else None
+    speeds = [
+        _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
+        _number(
+            getattr(getattr(session, "player", None), "speed_kmh", 0.0)
+        ) if session is not None else 0.0,
+    ]
+    return {
+        "connected": bool(getattr(session, "connected", False)),
+        "session_type": getattr(session, "session", None),
+        "navigation_state": str(
+            getattr(session, "navigation_state", "") or ""
+        ),
+        "application_location": getattr(
+            session, "application_location", None
+        ),
+        "in_monitor": getattr(session, "in_monitor", None),
+        "in_control_of_vehicle": getattr(
+            session, "in_control_of_vehicle", None
+        ),
+        "player_in_garage": player_in_garage(session),
+        "speed_kmh": round(max(speeds), 1),
+        "race_finished": getattr(session, "race_finished", None),
+        "telemetry_paused": bool(
+            getattr(session, "telemetry_paused", False)
+        ),
+        "player_synced": bool(getattr(session, "player_synced", False)),
+        "game_phase": getattr(session, "game_phase", None),
+    }
+
+
+def privacy_diagnostic_text(status: dict[str, Any], link: str = "") -> str:
+    """Diagnostico curto e copiavel da protecao, sem dado pessoal.
+
+    So estado/motivo/sessao/garagem/controle/overlays/servidor/
+    porta/ultimo acesso do OBS/resposta da rota e o link local ja
+    exibido no editor. E o que ela cola na conversa se falhar.
+    """
+    def fmt(value: Any) -> str:
+        if value is None:
+            return "?"
+        if isinstance(value, bool):
+            return "sim" if value else "nao"
+        return str(value)
+
+    age = status.get("privacy_screen_last_age_s")
+    access = (
+        "nunca" if age is None else f"ha {max(0, round(float(age)))}s"
+    )
+    lines = [
+        "Diagnostico da protecao SectorFlow",
+        f"estado: {'ATIVA' if status.get('protected') else 'inativa'}"
+        f" | desejado: {fmt(status.get('desired'))}"
+        f" | motivo: {fmt(status.get('reason'))}"
+        f" | versao do estado: {fmt(status.get('state_version'))}",
+        f"opcao ligada: {fmt(status.get('hide_setup_enabled'))}"
+        f" | compartilhamento ligado: {fmt(status.get('sharing_enabled'))}"
+        f" | controlador existe: {fmt(status.get('controller_exists'))}",
+        f"sessao: conectado={fmt(status.get('connected'))}"
+        f" tipo={fmt(status.get('session_type'))}"
+        f" navegacao={fmt(status.get('navigation_state'))}"
+        f" local={fmt(status.get('application_location'))}"
+        f" fase={fmt(status.get('game_phase'))}",
+        f"garagem: piloto={fmt(status.get('player_in_garage'))}"
+        f" monitor={fmt(status.get('in_monitor'))}"
+        f" controle={fmt(status.get('in_control_of_vehicle'))}"
+        f" velocidade={fmt(status.get('speed_kmh'))} km/h",
+        f"overlays ativos (standings visivel): "
+        f"{fmt(status.get('overlays_active'))}"
+        f" | telemetria pausada: {fmt(status.get('telemetry_paused'))}"
+        f" | piloto sincronizado: {fmt(status.get('player_synced'))}",
+        f"servidor: escutando={fmt(status.get('server_listening'))}"
+        f" porta={fmt(status.get('listening_port'))}"
+        f" configurada={fmt(status.get('configured_port'))}"
+        f" erro={fmt(status.get('last_error') or '-')}",
+        f"rota /privacy-screen: ultima resposta="
+        f"{fmt(status.get('route_last_response'))}"
+        f" acessos={fmt(status.get('privacy_screen_requests'))}"
+        f" ultimo acesso OBS: {access}",
+    ]
+    if link:
+        lines.append(f"link: {link}")
+    return "\n".join(lines)
 
 
 def explicit_garage_identified(session: Any) -> bool:
@@ -772,8 +949,11 @@ def privacy_status_reason(
     """
     if not privacy_enabled(config):
         return "disabled"
-    if not player_in_session(session) or bool(
-        getattr(session, "race_finished", False)
+    if not player_in_session(session):
+        return "outside_session"
+    if bool(getattr(session, "race_finished", False)) and not (
+        explicit_garage_identified(session)
+        or garage_identified(session, overlays_active)
     ):
         return "outside_session"
     driver = _player_driver(session)

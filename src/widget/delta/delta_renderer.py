@@ -348,8 +348,10 @@ class DeltaRenderer:
                 str(data.session_time_text or "--:--"), value_color,
             ))
         if self._enabled(elements, "session_type"):
+            # Sem titulo: so o tipo de sessao, sem numero (pedido da
+            # Joana). O rotulo antigo salvo na config e ignorado aqui.
             items.append((
-                "session_type", label_for("session_type", "SESSION"),
+                "session_type", "",
                 str(data.session_name or "--").upper(), value_color,
             ))
         if self._enabled(elements, "day_time"):
@@ -486,6 +488,29 @@ class DeltaRenderer:
                     QPointF(cell.left(), rect.top() + inset),
                     QPointF(cell.left(), rect.bottom() - inset),
                 )
+
+            if not label:
+                # Sem titulo: valor centralizado na celula inteira.
+                value_rect = QRectF(
+                    cell.left() + 3.0 * scale,
+                    cell.top() + vertical_padding,
+                    max(1.0, cell.width() - 6.0 * scale),
+                    max(1.0, cell.height() - 2.0 * vertical_padding),
+                )
+                painter.setFont(self._fit_font(
+                    header_font_config, value_rect, value,
+                    value_size, 7, True,
+                ))
+                painter.setPen(highlight_text if highlighted else status_color)
+                draw_text_legible(
+                    painter,
+                    value_rect,
+                    Qt.AlignmentFlag.AlignHCenter
+                    | Qt.AlignmentFlag.AlignVCenter,
+                    value,
+                    outline=not highlighted,
+                )
+                continue
 
             label_rect = QRectF(
                 cell.left() + 3.0 * scale,

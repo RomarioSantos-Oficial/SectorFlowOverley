@@ -33,6 +33,7 @@ from src.widget.base.style import apply_editor_style
 from src.widget.base.config_defaults import config_bool
 from src.widget.url.network_share import (
     DIAGNOSTIC_STEPS,
+    privacy_diagnostic_text,
     privacy_display_mode,
     privacy_enabled,
     privacy_url,
@@ -295,6 +296,16 @@ class UrlEditor(QDialog):
         self.privacy_status_label = QLabel()
         self.privacy_status_label.setWordWrap(True)
         privacy_form.addRow(self.privacy_status_label)
+        # Diagnostico copiavel: se a imagem nao aparecer no OBS,
+        # ela cola este texto na conversa e o elo quebrado aparece
+        # sem adivinhacao (estado/motivo/sessao/garagem/servidor/rota).
+        self.privacy_diagnostic_button = QPushButton(
+            tr("Copiar diagnóstico da proteção")
+        )
+        self.privacy_diagnostic_button.clicked.connect(
+            self._copy_privacy_diagnostic
+        )
+        privacy_form.addRow(self.privacy_diagnostic_button)
         self._privacy_status_timer = QTimer(self)
         self._privacy_status_timer.timeout.connect(
             self._refresh_privacy_status
@@ -629,6 +640,24 @@ class UrlEditor(QDialog):
         clipboard = QApplication.clipboard()
         if clipboard is not None:
             clipboard.setText(self.dashboard_line.text())
+
+    def _copy_privacy_diagnostic(self) -> None:
+        status: dict[str, Any] = {}
+        if self._status_provider is not None:
+            try:
+                status = dict(self._status_provider() or {})
+            except Exception:
+                status = {}
+        link = (
+            self.privacy_link_line.text()
+            if self.privacy_link_line is not None else ""
+        )
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(privacy_diagnostic_text(status, link))
+        self.privacy_diagnostic_button.setText(
+            tr("Diagnóstico copiado — cole na conversa")
+        )
 
     def _copy_privacy_url(self) -> None:
         if self.privacy_link_line is None:

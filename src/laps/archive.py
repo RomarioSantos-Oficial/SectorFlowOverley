@@ -379,8 +379,13 @@ class LapArchiveStore:
             )
         return True
 
-    def _from_row(self, row: sqlite3.Row) -> LapRecord:
-        trace = json.loads(gzip.decompress(row["trace_gzip"]).decode("utf-8"))
+    def _from_row(self, row: sqlite3.Row, *, include_trace: bool = True) -> LapRecord:
+        # Listagem nao usa o traco: nao descompactar/parsear todos.
+        trace = (
+            json.loads(gzip.decompress(row["trace_gzip"]).decode("utf-8"))
+            if include_trace and row["trace_gzip"]
+            else []
+        )
         return LapRecord(
             record_id=str(row["record_id"]), scope=str(row["scope"]),
             track=str(row["track"]), category=str(row["category"]),
@@ -487,17 +492,26 @@ class LapArchiveStore:
                 return record
         return None
 
-    def all_personal_bests(self, owner_key: str | None = None) -> list[LapRecord]:
+    def all_personal_bests(self, owner_key: str | None = None, *, include_trace: bool = True) -> list[LapRecord]:
         with self._connection() as db:
+            columns = "*" if include_trace else (
+                "record_id, scope, track, track_key, category, category_key,"
+                " car_model, car_filename, car_key, car_number, slot_id,"
+                " lap_seconds, sector1, sector2, sector3, NULL AS trace_gzip,"
+                " saved_at, session_key, owner_key, driver_name,"
+                " pending_upload, upload_after, track_length_m"
+            )
             rows = db.execute(
-                """SELECT * FROM personal_bests WHERE owner_key=?
+                f"""SELECT {columns} FROM personal_bests WHERE owner_key=?
                    ORDER BY track_key, category_key,
                    CASE WHEN scope='category' THEN 0 ELSE 1 END,
                    CASE WHEN scope='model' THEN lap_seconds ELSE 0 END,
                    car_model COLLATE NOCASE""",
                 (owner_key or local_owner_key(),),
             ).fetchall()
-        return [self._from_row(row) for row in rows]
+        return [
+            self._from_row(row, include_trace=include_trace) for row in rows
+        ]
 
     def delete_personal_best(self, record_id: str, owner_key: str | None = None) -> bool:
         """Delete the selected PB and its matching category/model copy, if any."""

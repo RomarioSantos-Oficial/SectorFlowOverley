@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import socket
 import sys
 import threading
@@ -19,8 +20,10 @@ from .network_share import (
     PrivacyGate,
     privacy_active,
     PRIVACY_SCREEN_PATH,
+    PRIVACY_STATE_PATH,
     privacy_display_mode,
     privacy_screen_html,
+    privacy_state_payload,
 )
 from .url_page import index_html
 from src.widget.base.config_defaults import config_bool
@@ -68,7 +71,11 @@ class UrlServerWidget(QWidget):
         self._privacy_reason = "waiting_garage"
         self._privacy_screen_requests = 0
         self._privacy_screen_last_at = 0.0
+        self._privacy_state_version = 0
+        self._privacy_route_last_response = "nenhuma"
         self._privacy_image_cache: tuple[bytes, str] | None = None
+        self._privacy_frame_cache: tuple[bytes, str] | None = None
+        self._transparent_cache: dict[tuple[int, int], bytes] = {}
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
         self._mdns: Any | None = None
@@ -93,6 +100,7 @@ class UrlServerWidget(QWidget):
         old = (self.config.get("bind_host"), self.config.get("port")) if self.config else None
         self.config = config
         self._privacy_image_cache = None
+        self._privacy_frame_cache = None
         if self.privacy_protected:
             with self._lock:
                 self.frames.clear()
@@ -163,6 +171,11 @@ class UrlServerWidget(QWidget):
             self._privacy_desired = desired
             if reason:
                 self._privacy_reason = str(reason)
+        if now_protected != was:
+            # Versao muda a cada troca: a pagina do OBS detecta pelo
+            # polling e troca a imagem sem cache da pagina antiga.
+            with self._lock:
+                self._privacy_state_version += 1
         if now_protected and not was:
             # Entrando na protecao: nenhum frame anterior pode vazar.
             with self._lock:
@@ -186,6 +199,9 @@ class UrlServerWidget(QWidget):
                 "privacy_screen_last_age_s": (
                     max(0.0, now - last_at) if last_at else None
                 ),
+                "state_version": self._privacy_state_version,
+                "route_last_response": self._privacy_route_last_response,
+                "output_active": self.output_active,
                 "last_error": self.last_error,
             }
 
@@ -204,10 +220,15 @@ class UrlServerWidget(QWidget):
     def _privacy_frame(self) -> tuple[bytes, str]:
         # Frame do OBS no modo escolhido: tela cheia ou centralizada
         # ocupando ~60%, sempre sem deformar (contain), fundo preto.
+        # Composto uma vez e cacheado: o OBS pede o frame varias vezes
+        # por segundo e a imagem nao muda entre pedidos.
+        if self._privacy_frame_cache is not None:
+            return self._privacy_frame_cache
         data, mime = self._privacy_image()
         mode = privacy_display_mode(self.config)
         image = QImage.fromData(data)
         if image.isNull():
+            self._privacy_frame_cache = (data, mime)
             return data, mime
         canvas = QImage(1280, 720, QImage.Format.Format_RGB32)
         canvas.fill(QColor(0, 0, 0))
@@ -227,8 +248,9 @@ class UrlServerWidget(QWidget):
         painter.end()
         out = QByteArray(); buffer = QBuffer(out)
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        canvas.save(buffer, "PNG")
-        return bytes(out), "image/png"
+        canvas.save(buffer, "PNG", 1)
+        self._privacy_frame_cache = (bytes(out), "image/png")
+        return self._privacy_frame_cache
 
     def capture_frames(self) -> None:
         if self._server is None: return
@@ -240,8 +262,32 @@ class UrlServerWidget(QWidget):
         rendered: dict[str, bytes] = {}
         for widget_id, widget in list(self.sources.items()):
             if not self.is_client_active(widget_id):
+                # Sem cliente assistindo: libera o frame retido.
+                with self._lock:
+                    self.frames.pop(widget_id, None)
                 continue
             if widget.width() <= 1 or widget.height() <= 1: continue
+            if not self.output_active:
+                # Saida inativa: PNG transparente pre-codificado por
+                # tamanho, sem renderizar/codificar a cada tick.
+                size_key = (widget.width(), widget.height())
+                cached = self._transparent_cache.get(size_key)
+                if cached is None:
+                    blank = QImage(
+                        widget.size(),
+                        QImage.Format.Format_ARGB32_Premultiplied,
+                    )
+                    blank.fill(QColor(0, 0, 0, 0))
+                    data = QByteArray()
+                    buffer = QBuffer(data)
+                    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+                    blank.save(buffer, "PNG", 1)
+                    cached = bytes(data)
+                    if len(self._transparent_cache) > 32:
+                        self._transparent_cache.clear()
+                    self._transparent_cache[size_key] = cached
+                rendered[widget_id] = cached
+                continue
             image = QImage(widget.size(), QImage.Format.Format_ARGB32_Premultiplied)
             image.fill(QColor(0, 0, 0, 0))
             if self.output_active:
@@ -254,7 +300,7 @@ class UrlServerWidget(QWidget):
                     layout.activate()
                 painter = QPainter(image)
                 widget.render(painter, QPoint()); painter.end()
-            data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG")
+            data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG", 1)
             rendered[widget_id] = bytes(data)
         with self._lock: self.frames.update(rendered)
 
@@ -272,20 +318,32 @@ class UrlServerWidget(QWidget):
                     # (ativar no menu/editor) sem depender de widget.
                     payload = b"ok"; self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 elif path == PRIVACY_SCREEN_PATH:
+                    protected = owner.privacy_protected
                     with owner._lock:
                         owner._privacy_screen_requests += 1
                         owner._privacy_screen_last_at = time.monotonic()
-                    # Fonte dedicada para deixar fixa no OBS: imagem
-                    # so no estado protegido; fora da garagem/no
-                    # controle, pagina transparente (fonte some).
-                    self._send_html(privacy_screen_html(owner.privacy_protected, mode=privacy_display_mode(owner.config)))
+                        owner._privacy_route_last_response = (
+                            "imagem" if protected else "transparente"
+                        )
+                        version = owner._privacy_state_version
+                    # Fonte dedicada fixa no OBS: pagina unica com
+                    # polling JS de /privacy-state (sem meta refresh,
+                    # que o OBS pode segurar com a transparente velha).
+                    self._send_html(privacy_screen_html(protected, mode=privacy_display_mode(owner.config), version=version))
+                elif path == PRIVACY_STATE_PATH:
+                    protected = owner.privacy_protected
+                    with owner._lock:
+                        owner._privacy_screen_last_at = time.monotonic()
+                        version = owner._privacy_state_version
+                        reason = owner._privacy_reason
+                    self._send_json(privacy_state_payload(protected, reason, version))
                 elif path == "/privacy-image":
                     payload, mime = owner._privacy_image()
                     self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 elif owner.privacy_protected and (path == "/" or path == "/index.html" or path.startswith("/widget/")):
                     # Painel e widgets individuais: so a imagem de
                     # protecao, sem lista nem dado de setup/telemetria.
-                    self._send_html(privacy_screen_html(True, mode=privacy_display_mode(owner.config)))
+                    self._send_html(privacy_screen_html(True, mode=privacy_display_mode(owner.config), version=owner._privacy_state_version))
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]
@@ -324,8 +382,20 @@ class UrlServerWidget(QWidget):
                         + html.escape(tr("Widgets compartilhados"))
                         + "</a></body>")
                 payload = text.encode("utf-8"); self.send_response(404); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+            def _send_no_cache(self, payload: bytes, content_type: str):
+                # Anti-cache forte: fonte do OBS/navegador nunca pode
+                # segurar a pagina transparente antiga na garagem.
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Expires", "0")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers(); self.wfile.write(payload)
             def _send_html(self, text: str):
-                payload=text.encode("utf-8"); self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                self._send_no_cache(text.encode("utf-8"), "text/html; charset=utf-8")
+            def _send_json(self, data: dict):
+                self._send_no_cache(json.dumps(data).encode("utf-8"), "application/json")
             def log_message(self, *_args): pass
         last_exc: OSError | None = None
         for candidate in dict.fromkeys((host, "0.0.0.0")):

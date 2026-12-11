@@ -5,6 +5,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 try:
@@ -55,8 +56,10 @@ class LMULiveStandingsClient:
         with self._lock:
             if time.monotonic() - self._updated_at > self.FRESH_SECONDS:
                 return
-            by_name = dict(self._by_name)
-            by_position = dict(self._by_position)
+            # Dicts sao substituidos inteiros a cada mensagem, nunca
+            # mutados: ler a referencia direto, sem copiar a 20 Hz.
+            by_name = self._by_name
+            by_position = self._by_position
         for driver in list(getattr(session, "drivers", []) or []):
             key = self._normalize_name(getattr(driver, "driver_name", ""))
             position = int(getattr(driver, "position", 0) or 0)
@@ -159,7 +162,8 @@ class LMULiveStandingsClient:
         return True
 
     @staticmethod
-    def _normalize_name(value: Any) -> str:
+    @lru_cache(maxsize=512)
+    def _normalize_name(value: str) -> str:
         text = re.sub(r"#\d+$", "", str(value or "").strip())
         return " ".join(text.casefold().split())
 

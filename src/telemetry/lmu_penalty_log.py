@@ -276,6 +276,8 @@ class LMUPenaltyLogReader:
             size = path.stat().st_size
             if size < offset:
                 offset = 0
+            if size == offset:
+                return "", offset
             with path.open("rb") as stream:
                 stream.seek(offset)
                 raw = stream.read()
