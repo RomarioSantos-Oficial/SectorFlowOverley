@@ -2,20 +2,28 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 
 from src.widget.map.map_motion import (
+    GARAGE_DNF_GRAY,
     RepaintGate,
     config_fingerprint,
+    garage_dnf_state,
+    hide_garage_dnf_cars,
     interpolate_position,
     is_teleport,
     kept_point_indices,
+    leader_badge_rect_top,
     leader_marker_kind,
     PitExitTracker,
     marker_colors,
     pit_exit_blue_number,
     nearest_index_by_distance,
+    effective_map_fps,
     normalize_map_fps,
+    predict_position,
     normalized_leader_text,
+    star_polygon_points,
     static_layer_key,
 )
 
@@ -65,8 +73,36 @@ class RepaintGateTests(unittest.TestCase):
     def test_normalize_map_fps(self) -> None:
         self.assertEqual(normalize_map_fps(30), 30)
         self.assertEqual(normalize_map_fps("60"), 60)
-        self.assertEqual(normalize_map_fps(999), 30)
-        self.assertEqual(normalize_map_fps(None), 30)
+        self.assertEqual(normalize_map_fps(999), 60)
+        self.assertEqual(normalize_map_fps(None), 60)
+
+    def test_effective_map_fps_migrates_old_factory_default(self) -> None:
+        # Config antiga com o padrao de fabrica 30 migra para 60;
+        # 30 escolhido no editor (map_fps_user_set) e respeitado.
+        self.assertEqual(effective_map_fps({"map_fps": 30}), 60)
+        self.assertEqual(
+            effective_map_fps({"map_fps": 30, "map_fps_user_set": True}), 30
+        )
+        self.assertEqual(effective_map_fps({"map_fps": 20}), 20)
+        self.assertEqual(effective_map_fps({}), 60)
+
+    def test_predict_position_continues_smoothly_past_sample(self) -> None:
+        start, target = (0.0, 0.0, 100.0), (10.0, 0.0, 110.0)
+        # Dentro do trecho, igual a interpolacao.
+        self.assertEqual(predict_position(start, target, 0.5), (5.0, 0.0, 105.0))
+        self.assertEqual(predict_position(start, target, 1.0), target)
+        # Alem da amostra continua avancando, amortecido: nunca passa
+        # de meia amostra extra, sem parar de repente.
+        past = predict_position(start, target, 1.5)
+        self.assertGreater(past[0], 10.0)
+        self.assertLess(past[0], 15.0)
+        far = predict_position(start, target, 10.0)
+        self.assertLessEqual(far[0], 15.0)
+        # Velocidade continua na juncao: passos iguais ao redor de 1.
+        before = predict_position(start, target, 0.99)[0]
+        at = predict_position(start, target, 1.0)[0]
+        after = predict_position(start, target, 1.01)[0]
+        self.assertAlmostEqual(at - before, after - at, places=2)
 
     def test_same_signature_skips(self) -> None:
         gate = RepaintGate(30)
@@ -305,6 +341,118 @@ class PitExitBlueNumberTests(unittest.TestCase):
         self.assertEqual(both.number_color, "#1E88E5")
         normal = marker_colors("IC", {})
         self.assertIsNone(normal.number_color)
+
+
+class GarageDnfTests(unittest.TestCase):
+    """Garagem/DNF cinza neutro, ignorável, número com contorno."""
+
+    def test_state_identification_matches_standings(self) -> None:
+        self.assertEqual(
+            garage_dnf_state(SimpleNamespace(in_garage=True)), "garage"
+        )
+        self.assertEqual(
+            garage_dnf_state(SimpleNamespace(finish_status=2)), "dnf"
+        )
+        self.assertEqual(
+            garage_dnf_state(
+                SimpleNamespace(finish_status_name="DNF")
+            ),
+            "dnf",
+        )
+        self.assertEqual(
+            garage_dnf_state(SimpleNamespace(finish_status=3)), "dnf"
+        )
+        # Box (pit stop) continua em corrida; chegada normal tambem.
+        self.assertEqual(
+            garage_dnf_state(
+                SimpleNamespace(in_pits=True, in_garage=False)
+            ),
+            "",
+        )
+        self.assertEqual(
+            garage_dnf_state(SimpleNamespace(finish_status=1)), ""
+        )
+        self.assertEqual(garage_dnf_state(SimpleNamespace()), "")
+
+    def test_gray_independent_of_category_and_yellow(self) -> None:
+        for class_name in ("HYPERCAR", "LMGT3", "IC"):
+            for state in ("garage", "dnf"):
+                marker = marker_colors(
+                    class_name,
+                    {},
+                    yellow_causer=True,
+                    pit_exit_blue=True,
+                    inactive_state=state,
+                )
+                self.assertEqual(marker.fill, GARAGE_DNF_GRAY)
+                self.assertTrue(marker.inactive)
+                self.assertIsNone(marker.number_color)
+        # Cinza neutro distinguivel do cinza da categoria IC.
+        self.assertNotEqual(GARAGE_DNF_GRAY, "#5A5B5D")
+        # Em corrida a cor da categoria nao muda.
+        racing = marker_colors("IC", {})
+        self.assertEqual(racing.fill, "#5A5B5D")
+        self.assertFalse(racing.inactive)
+
+    def test_gray_color_editable_in_editor_config(self) -> None:
+        config = {"colors": {"vehicle_garage_dnf": "#334455"}}
+        marker = marker_colors(
+            "HYPERCAR", config, inactive_state="garage"
+        )
+        self.assertEqual(marker.fill, "#334455")
+
+    def test_hide_option_default_off(self) -> None:
+        self.assertFalse(hide_garage_dnf_cars({}))
+        self.assertFalse(hide_garage_dnf_cars(None))
+        self.assertTrue(
+            hide_garage_dnf_cars({"hide_garage_dnf_cars": True})
+        )
+        self.assertTrue(
+            hide_garage_dnf_cars({"hide_garage_dnf_cars": "true"})
+        )
+
+    def test_number_black_outline_white_and_blue(self) -> None:
+        normal = marker_colors("LMGT3", {})
+        self.assertEqual(normal.number_outline, "#000000")
+        blue = marker_colors("LMGT3", {}, pit_exit_blue=True)
+        self.assertEqual(blue.number_color, "#1E88E5")
+        self.assertEqual(blue.number_outline, "#000000")
+        self.assertEqual(normal.edge, "#10151D")
+
+    def test_overall_leader_number_white_blue_on_pit_exit(self) -> None:
+        # Print da Joana: coroa ok, mas o "1" do lider geral preto.
+        # O numero dele e branco com contorno preto, como os demais,
+        # e azul com contorno preto nas voltas de saida do box.
+        leader = marker_colors("P2E", {}, is_overall_leader=True)
+        self.assertEqual(leader.number_color, "#FFFFFF")
+        self.assertEqual(leader.number_outline, "#000000")
+        exiting = marker_colors(
+            "P2E", {}, is_overall_leader=True, pit_exit_blue=True
+        )
+        self.assertEqual(exiting.number_color, "#1E88E5")
+        self.assertEqual(exiting.number_outline, "#000000")
+        # Cor de texto configurada escura nao pinta o lider de preto.
+        dark = marker_colors(
+            "P2E",
+            {"colors": {"vehicle_text": "#000000"}},
+            is_overall_leader=True,
+        )
+        self.assertEqual(dark.number_color, "#FFFFFF")
+
+    def test_leader_badge_above_ball_without_touching(self) -> None:
+        for ball in (12.0, 18.0, 30.0):
+            for badge in (10.0, 14.0, 24.0):
+                top = leader_badge_rect_top(100.0, ball, badge, 1.0)
+                badge_bottom = top + badge
+                ball_top = 100.0 - ball / 2.0
+                self.assertLess(badge_bottom, ball_top)
+
+    def test_class_leader_star_geometry(self) -> None:
+        points = star_polygon_points(50.0, 50.0, 10.0)
+        self.assertEqual(len(points), 10)
+        # Ponta de cima centrada e mais alta que o centro.
+        self.assertAlmostEqual(points[0][0], 50.0)
+        self.assertAlmostEqual(points[0][1], 40.0)
 
 
 if __name__ == "__main__":

@@ -116,6 +116,9 @@
   "Coluna de limites de pista:": "Lane Limits Column:",
   "Coluna de punição automática:": "Automatic punishment column:",
   "Coluna de punição:": "Penalty column:",
+  "Coluna de informação:": "Information column:",
+  "Informação:": "Information:",
+  "Informação fora do bloco:": "Information outside the block:",
   "Gap:": "Gap:",
   "Informação": "Information",
   "Punição": "Penalty",
@@ -422,6 +425,10 @@
   "Posição dentro dos carros:": "Position inside cars:",
   "Posição ganha": "Position won",
   "Posição ganha:": "Position won:",
+  "Nome — vai dar volta em você": "Name — about to lap you",
+  "Nome — vai dar volta em você:": "Name — about to lap you:",
+  "Nome — você vai dar volta nele": "Name — you are about to lap them",
+  "Nome — você vai dar volta nele:": "Name — you are about to lap them:",
   "Posição perdida": "Lost position",
   "Posição perdida:": "Lost position:",
   "Posição, piloto e gap relativo são obrigatórios.": "Position, pilot and relative gap are mandatory.",
@@ -976,5 +983,8 @@
   "parado": "stopped",
   "Copiar diagnóstico da proteção": "Copy protection diagnostic",
   "Diagnóstico copiado — cole na conversa": "Diagnostic copied — paste it in the chat",
-  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "UPDATE — VERSION 1.3\n• New look across all widgets and editors, with themes (High contrast by default).\n• Reorganized main menu, fixed header and footer, update notice.\n• More accurate and configurable Standings, Delta, map, flags and radar.\n• Network/OBS sharing with direct links and streamer protection screen.\n• Lighter program: less CPU and RAM, slim installer.\n• Many bug fixes. Details in the CHANGELOG."
+  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "UPDATE — VERSION 1.3\n• New look across all widgets and editors, with themes (High contrast by default).\n• Reorganized main menu, fixed header and footer, update notice.\n• More accurate and configurable Standings, Delta, map, flags and radar.\n• Network/OBS sharing with direct links and streamer protection screen.\n• Lighter program: less CPU and RAM, slim installer.\n• Many bug fixes. Details in the CHANGELOG.",
+  "Ignorar carros na garagem/DNF:": "Ignore garage/DNF cars:",
+  "Carros na garagem/DNF:": "Cars in garage/DNF:",
+  "Padrão: estrelinha vetorial (deixe vazio)": "Default: vector star (leave empty)"
 }

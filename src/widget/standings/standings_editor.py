@@ -71,6 +71,7 @@ class StandingsEditor(QDialog):
         ("energy", "Energia", 105.0),
         ("damage", "Danos", 80.0),
         ("track_limits", "Punição", 88.0),
+        ("penalty", "Informação", 90.0),
     )
 
     def __init__(self, config: dict[str, Any], parent: QWidget | None = None) -> None:
@@ -198,6 +199,8 @@ class StandingsEditor(QDialog):
             ("show_tyre", "Pneu:", True),
             ("show_invalid_lap_status", "Volta inválida:", True),
             ("show_track_limits_column", "Coluna de punição:", True),
+            ("show_penalty_column", "Coluna de informação:", True),
+            ("detach_penalty_column", "Informação fora do bloco:", True),
             ("show_energy", "Bateria/Energia:", True),
             ("show_damage", "Dano:", True),
         )
@@ -633,6 +636,12 @@ class StandingsEditor(QDialog):
                 "personal_best",
             ):
                 labels.pop(dead, None)
+            labels["relative_lapping_name"] = (
+                "Nome — vai dar volta em você"
+            )
+            labels["relative_lapped_name"] = (
+                "Nome — você vai dar volta nele"
+            )
         colors = self.config.setdefault("colors", {})
         for key, label in labels.items():
             value = str(

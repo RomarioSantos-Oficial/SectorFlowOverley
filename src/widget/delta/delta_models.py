@@ -85,6 +85,10 @@ class DeltaViewData:
     fastest_alpha: float = 0.0
     sector_visible: bool = False
     session_key: str = ""
+    # Bandeira ativa para a jogadora (mesma identificacao do Flags):
+    # "yellow", "blue" ou "green" (nenhuma). Pinta o bloco do tipo
+    # de sessao no cabecalho.
+    flag_state: str = "green"
 
 
 # Roxo classico de volta mais rapida: e a cor que o programa ja usava na
@@ -140,6 +144,215 @@ def format_day_time(seconds: float | None) -> str:
         return "--:--"
     total = int(number) % 86400
     return f"{total // 3600:02d}:{(total % 3600) // 60:02d}"
+
+
+_SESSION_TYPE_ABBREVIATIONS = {
+    "PRACTICE": "PRACT",
+    "QUALIFYING": "QUALI",
+    "QUALIFICATION": "QUALI",
+    "RACE": "RACE",
+    "WARMUP": "WARMU",
+    "WARM-UP": "WARMU",
+    "TEST DAY": "TEST",
+    "TEST": "TEST",
+    "WAITING": "WAIT",
+}
+
+
+def session_type_abbreviation(session_name: object) -> str:
+    """Tipo de sessao em no maximo 5 letras, sem numero.
+
+    Pedido da Joana: sozinho no bloco em destaque, o tipo fica curto
+    (PRACT/QUALI/RACE/WARMU) para a fonte poder crescer. Nome com
+    numero ("Practice 1") perde o numero; desconhecido usa as 5
+    primeiras letras.
+    """
+    text = " ".join(str(session_name or "").strip().upper().split())
+    if not text or text == "--":
+        return "--"
+    if text in _SESSION_TYPE_ABBREVIATIONS:
+        return _SESSION_TYPE_ABBREVIATIONS[text]
+    words = [word for word in text.split() if not word.isdigit()]
+    cleaned = " ".join(words)
+    if cleaned in _SESSION_TYPE_ABBREVIATIONS:
+        return _SESSION_TYPE_ABBREVIATIONS[cleaned]
+    letters = "".join(ch for ch in cleaned if ch.isalpha())
+    return letters[:5] or "--"
+
+
+def session_type_font_size(value_size: float) -> float:
+    """Fonte do tipo de sessao: bem maior que os outros valores.
+
+    Ele fica sozinho no bloco em destaque (sem titulo), entao cresce
+    75% sobre o tamanho dos valores do cabecalho, em negrito, como
+    no print de referencia da Joana (RACE verde em destaque); o
+    ajuste ao retangulo da celula continua garantindo que nao corta.
+    """
+    return max(7.0, float(value_size) * 1.75)
+
+
+# Cores semanticas de bandeira, as mesmas do widget Flags
+# (yellow_bg/blue_bg/green_bg de fabrica): nao seguem o tema, como
+# as demais cores com significado do programa.
+SESSION_FLAG_COLORS = {
+    "yellow": "#FFEA00",
+    "blue": "#1E88E5",
+    "green": "#00AA00",
+}
+
+
+def session_flag_state(yellow_active: bool, blue_active: bool) -> str:
+    """Estado de bandeira do bloco de sessao do cabecalho.
+
+    Regra da Joana: bandeira amarela ativa = amarelo; bandeira azul
+    ativa para ela (sinal oficial do jogo, via Flags) = azul;
+    nenhuma bandeira = verde. Amarela e azul juntas: a amarela
+    vence, por ser o perigo na pista.
+    """
+    if yellow_active:
+        return "yellow"
+    if blue_active:
+        return "blue"
+    return "green"
+
+
+def session_flag_color(flag_state: object) -> str:
+    """Cor do bloco de sessao; estado desconhecido cai no verde."""
+    return SESSION_FLAG_COLORS.get(
+        str(flag_state or "").strip().lower(), SESSION_FLAG_COLORS["green"]
+    )
+
+
+def themed_header_section_styles(
+    config: object,
+    colors: object,
+    *,
+    background: str,
+    panel: str,
+    border: str,
+    factory_defaults: object,
+) -> dict:
+    """Estilos de secao do cabecalho seguindo o tema escolhido.
+
+    Os estilos ``header``/``header_cells`` nasciam com fundo/borda
+    fixos de fabrica e venciam o tema (standings/relative seguiam o
+    tema, o cabecalho do Delta nao). Valor ainda igual ao de fabrica
+    nao e personalizacao: troca pela cor do tema (chaves ``header_*``
+    da config, que a troca de tema recolore, ou o token). Valor
+    diferente do de fabrica e escolha do usuario no editor e fica.
+    """
+    cfg = config if isinstance(config, dict) else {}
+    palette = colors if isinstance(colors, dict) else {}
+    factory_all = factory_defaults if isinstance(factory_defaults, dict) else {}
+    styles = cfg.get("section_styles")
+    styles = dict(styles) if isinstance(styles, dict) else {}
+    themed = {
+        "header": (
+            palette.get("header_background", background),
+            palette.get("header_separator", border),
+        ),
+        "header_cells": (
+            palette.get("header_cell_background", panel),
+            palette.get("header_separator", border),
+        ),
+    }
+    for section, (themed_background, themed_border) in themed.items():
+        factory = factory_all.get(section, {})
+        factory = factory if isinstance(factory, dict) else {}
+        current = styles.get(section)
+        current = dict(current) if isinstance(current, dict) else {}
+        for key, themed_value in (
+            ("background", themed_background),
+            ("border", themed_border),
+        ):
+            saved = str(current.get(key, factory.get(key, "")) or "")
+            if saved.strip().upper() == str(
+                factory.get(key, "")
+            ).strip().upper():
+                current[key] = themed_value
+        styles[section] = current
+    return styles
+
+
+def fastest_strip_segments(
+    inner_width: float,
+    gap: float,
+    logo_width: float,
+    name_width: float,
+    position_width: float,
+    flag_width: float,
+    time_width: float,
+) -> dict[str, tuple[float, float]]:
+    """Segmentos (x, largura) da faixa de volta mais rapida.
+
+    Ordem da Joana: marca, nome, posicao/categoria, bandeira, tempo.
+    Nome, posicao/categoria e tempo usam a MESMA fonte; por isso as
+    larguras medidas nessa fonte nao encolhem aqui. Se apertar, o
+    layout cede nesta ordem: espacos, celula da marca, bandeira e
+    por ultimo a largura do nome (que o desenho abrevia com
+    reticencias na mesma fonte) -- nunca a fonte da
+    posicao/categoria. Sobrando espaco, a posicao fica centrada
+    entre o nome e a bandeira.
+    """
+    widths = {
+        "logo": max(0.0, float(logo_width)),
+        "name": max(0.0, float(name_width)),
+        "position": max(0.0, float(position_width)),
+        "flag": max(0.0, float(flag_width)),
+        "time": max(0.0, float(time_width)),
+    }
+    order = ("logo", "name", "position", "flag", "time")
+    present = [key for key in order if widths[key] > 0]
+    gap = max(0.0, float(gap))
+    inner = max(0.0, float(inner_width))
+
+    def total() -> float:
+        return sum(widths.values()) + gap * max(0, len(present) - 1)
+
+    slack_before_position = 0.0
+    slack_after_position = 0.0
+    if total() <= inner:
+        slack = inner - total()
+        if widths["position"] > 0:
+            slack_before_position = slack / 2.0
+            slack_after_position = slack - slack_before_position
+        else:
+            slack_before_position = slack
+    else:
+        # 1) Espacos menores.
+        gap = max(2.0, gap * 0.5) if gap > 2.0 else gap
+        # 2) Marca e bandeira menores (sem sumir).
+        if total() > inner and widths["logo"] > 0:
+            widths["logo"] = max(
+                min(widths["logo"], 24.0), widths["logo"] * 0.55
+            )
+        if total() > inner and widths["flag"] > 0:
+            widths["flag"] = max(
+                min(widths["flag"], 18.0), widths["flag"] * 0.6
+            )
+        # 3) Nome abrevia na mesma fonte; posicao/tempo intactos.
+        if total() > inner:
+            widths["name"] = max(
+                0.0, widths["name"] - (total() - inner)
+            )
+
+    segments: dict[str, tuple[float, float]] = {}
+    x = 0.0
+    for index, key in enumerate(order):
+        if widths[key] <= 0:
+            segments[key] = (x, 0.0)
+            continue
+        if index > 0 and any(widths[prev] > 0 for prev in order[:index]):
+            x += gap
+            if key == "position":
+                x += slack_before_position
+            elif key == "flag" and widths["position"] > 0:
+                x += slack_after_position
+            elif key == "flag":
+                x += slack_before_position
+        segments[key] = (x, widths[key])
+        x += widths[key]
+    return segments
 
 
 def announcement_kind(

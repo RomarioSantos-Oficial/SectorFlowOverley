@@ -237,6 +237,9 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "position_animation_enabled": True,
     "position_animation_seconds": 3,
     "background_enabled": True,
+    "show_penalty_column": True,
+    "detach_penalty_column": True,
+    "penalty_column_gap": 0.0,
     "driver_name_format": "full",
     "auto_fit_height": True,
     "logo_directory": "images/logos",
@@ -328,6 +331,11 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     "column_separator": "#FFFFFF",
     "delta_gain": "#00FF88",
     "delta_loss": "#FF3B45",
+    # Relative: cores do nome por relacao de voltas, invertidas a
+    # pedido da Joana (quem vai dar volta = vermelho; quem vai
+    # receber a volta = azul) e editaveis no editor do Relative.
+    "relative_lapping_name": "#F04452",
+    "relative_lapped_name": "#268CFF",
 }
 
 
@@ -554,6 +562,7 @@ MAP_COLOR_DEFAULTS: dict[str, str] = {
     "leader_marker_overall": "#F5C451",
     "vehicle_yellow": "#FFD21F",
     "vehicle_blue": "#1E88E5",
+    "vehicle_garage_dnf": "#A8B0B8",
     "vehicle_same_lap": "#2196F3",
     "vehicle_outline_player": "#FFFFFF",
     "vehicle_text": "#FFFFFF",

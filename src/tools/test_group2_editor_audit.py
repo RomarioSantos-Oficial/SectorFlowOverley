@@ -489,20 +489,21 @@ class BehaviorTests(unittest.TestCase):
             ROOT / "src/widget/standings/standings_editor.py"
         ).read_text(encoding="utf-8")
         self.assertIn('"use_cloud_profiles"', standings_editor)
-        # STS e fonte dos dados removidos a pedido da Joana: nem
-        # editor nem desenho leem essas opcoes (config antiga com
-        # elas ligadas e simplesmente ignorada).
+        # Fonte dos dados removida a pedido da Joana. A coluna STS
+        # continua existindo (so a legenda dela saiu): opcoes dela
+        # presentes nos editores e lidas pelo desenho, com config
+        # antiga valendo.
         widget = (ROOT / "src/widget/standings/standings_widget.py").read_text(
             encoding="utf-8"
         )
-        for removed in (
-            "show_header_source",
-            "show_penalty_column",
-            "detach_penalty_column",
-        ):
+        for removed in ("show_header_source",):
             self.assertNotIn(removed, editor, removed)
             self.assertNotIn(removed, standings_editor, removed)
             self.assertNotIn(removed, widget, removed)
+        for kept in ("show_penalty_column", "detach_penalty_column"):
+            self.assertIn(kept, editor, kept)
+            self.assertIn(kept, standings_editor, kept)
+            self.assertIn(kept, widget, kept)
 
 
 if __name__ == "__main__":

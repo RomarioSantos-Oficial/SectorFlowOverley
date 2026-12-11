@@ -29,6 +29,7 @@ class RelativeWidget(StandingsWidget):
         ("energy", 105.0),
         ("damage", 80.0),
         ("track_limits", 88.0),
+        ("penalty", 90.0),
     )
 
     def __init__(self, widget_id: str, config: dict[str, Any], parent=None, **shared) -> None:
@@ -55,17 +56,52 @@ class RelativeWidget(StandingsWidget):
     ) -> str:
         """Classifica a diferença de voltas somente durante uma corrida.
 
-        Usa o progresso completo (voltas concluídas + fração da volta) para
-        não marcar como uma volta de diferença dois carros que acabaram de
-        cruzar a linha de chegada em momentos diferentes.
+        Regra da Joana: quem vai dar uma volta já aparece na cor de
+        "vai dar volta" (vermelho por padrão) mesmo atrás fisicamente,
+        antes de ultrapassar, e quem vai receber a volta já aparece
+        na cor de "vai receber volta" (azul por padrão) mesmo na
+        frente fisicamente. As cores foram invertidas a pedido dela
+        e são editáveis no editor do Relative. Mesma
+        volta de verdade continua na cor normal.
+
+        A relação oficial de voltas atrás do líder decide quando ela
+        existe: um Hypercar com 11 voltas concluídas atrás de um GT3
+        ainda na volta 11 já está dando a volta, embora o progresso
+        total dele seja 0,9 volta e não 1,0 — esperar o progresso
+        fechar 1,0 só pintava depois da ultrapassagem. Sem o dado
+        oficial, vale o progresso completo (voltas concluídas +
+        fração da volta): diferença de voltas concluídas com pelo
+        menos meia volta de progresso já é volta sendo dada/recebida,
+        enquanto cruzar a linha logo à frente (progresso quase igual,
+        só a volta concluída virando) continua mesma volta.
+
+        O dado oficial nunca pode inverter a cor contra as voltas
+        concluídas e o progresso: no print da Joana os líderes P1/P2,
+        uma volta de progresso à frente e atrás fisicamente com gap
+        +50.2, pintaram vermelhos porque a relação oficial chegou
+        contraditória com as voltas concluídas deles. Quando oficial
+        e voltas concluídas discordam, valem voltas concluídas +
+        progresso (com limiar menor, pois a classificação confirma:
+        quem está à frente na classificação e atrás fisicamente no
+        meio da pista está uma volta de progresso à frente).
         """
         if session_type != "Race" or row.is_player:
             return "normal"
 
         try:
+            row_behind_leader = int(row.laps_behind_leader)
+            player_behind_leader = int(player.laps_behind_leader)
+        except (TypeError, ValueError, OverflowError):
+            row_behind_leader = player_behind_leader = 0
+        official_relation = 0
+        if row_behind_leader >= 0 and player_behind_leader >= 0:
+            official_relation = player_behind_leader - row_behind_leader
+
+        try:
             track_length = float(track_length_m or 0.0)
             row_laps = max(0, int(row.laps))
             player_laps = max(0, int(player.laps))
+            row_fraction = player_fraction = 0.0
             if track_length > 1.0:
                 row_fraction = max(
                     0.0,
@@ -84,10 +120,51 @@ class RelativeWidget(StandingsWidget):
         except (TypeError, ValueError, OverflowError):
             return "normal"
 
-        if progress_delta >= 1.0 - 1e-6:
+        completed_delta = row_laps - player_laps
+
+        # Progresso forte decide sozinho, sem depender do oficial.
+        if completed_delta >= 1 and progress_delta >= 0.5:
             return "ahead"
-        if progress_delta <= -1.0 + 1e-6:
+        if completed_delta <= -1 and progress_delta <= -0.5:
             return "behind"
+
+        # Oficial consistente com as voltas concluídas: inclui o
+        # efeito cascata (líder já deu a volta no jogador, este carro
+        # ainda não, voltas concluídas iguais) pintando antes da
+        # ultrapassagem.
+        if official_relation >= 1 and completed_delta >= 0:
+            return "ahead"
+        if official_relation <= -1 and completed_delta <= 0:
+            return "behind"
+
+        # Oficial contraditório com as voltas concluídas (print dos
+        # líderes vermelhos): ele é descartado e valem voltas
+        # concluídas + progresso, com limiar de um quarto de volta
+        # para não pintar quem só cruzou a linha logo à frente.
+        if completed_delta >= 1 and progress_delta >= 0.25:
+            return "ahead"
+        if completed_delta <= -1 and progress_delta <= -0.25:
+            return "behind"
+
+        # Classificação + posição física no meio da pista também
+        # provam a volta de diferença mesmo com voltas/oficial
+        # atrasados: à frente na classificação e atrás fisicamente
+        # (longe da linha) só acontece uma volta de progresso à
+        # frente; o inverso, uma volta atrás. Perto da linha
+        # (diferença de fração perto de 1) é só cruzamento.
+        try:
+            row_position = int(getattr(row, "overall_position", 0) or 0)
+            player_position = int(
+                getattr(player, "overall_position", 0) or 0
+            )
+        except (TypeError, ValueError, OverflowError):
+            row_position = player_position = 0
+        if row_position > 0 and player_position > 0 and track_length > 1.0:
+            fraction_gap = player_fraction - row_fraction
+            if row_position < player_position and 0.25 <= fraction_gap <= 0.75:
+                return "ahead"
+            if row_position > player_position and -0.75 <= fraction_gap <= -0.25:
+                return "behind"
         return "normal"
 
     def _driver_name_color(self, row, colors: dict[str, Any]) -> QColor:
@@ -114,9 +191,9 @@ class RelativeWidget(StandingsWidget):
             float(getattr(self.session, "track_length_m", 0.0) or 0.0),
         )
         if tone == "ahead":
-            return QColor("#268CFF")
+            return QColor(str(colors.get("relative_lapping_name", "#F04452")))
         if tone == "behind":
-            return QColor("#F04452")
+            return QColor(str(colors.get("relative_lapped_name", "#268CFF")))
         return normal
 
     def _enabled_columns(self) -> dict[str, bool]:

@@ -116,7 +116,9 @@
     "row_separator": "#FFFFFF",
     "column_separator": "#FFFFFF",
     "delta_gain": "#00FF88",
-    "delta_loss": "#FF3B45"
+    "delta_loss": "#FF3B45",
+    "relative_lapping_name": "#F04452",
+    "relative_lapped_name": "#268CFF"
   },
   "global_header_font_size": 20,
   "category_header_font_size": 18,
@@ -135,6 +137,8 @@
   "flag_cache_directory": "data/flags",
   "flag_download_timeout_seconds": 3.0,
   "flag_retry_seconds": 300.0,
+  "detach_penalty_column": true,
+  "penalty_column_gap": 0.0,
   "driver_name_format": "full",
   "show_car_number": true,
   "show_laps": true,
@@ -145,6 +149,7 @@
   "delta_background_opacity": 0.85,
   "planned_pit_loss_seconds": 0.0,
   "show_track_limits_column": true,
+  "show_penalty_column": true,
   "fuel_capacity_defaults_l": {
     "LMP2": 75.0,
     "LMP2_WEC": 63.0,

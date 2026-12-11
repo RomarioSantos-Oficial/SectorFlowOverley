@@ -36,11 +36,12 @@ from typing import Any, Mapping, Sequence
 from src.widget.base.classes import canonical_class
 from src.widget.base.config_defaults import config_bool
 
-# Opções do editor; 30 FPS é o padrão seguro: a telemetria do mapa chega
-# a ~20 Hz, então 30 quadros interpolados já são suaves e custam metade
-# da rasterização dos 60 FPS fixos anteriores.
+# Opções do editor; 60 FPS é o padrão para as bolinhas deslizarem tão
+# fluidas quanto no TinyPedal. A camada estática é um blit e só os
+# marcadores redesenham, então o custo extra é pequeno; quem preferir
+# economizar pode baixar no editor.
 MAP_FPS_OPTIONS = (15, 20, 30, 60)
-DEFAULT_MAP_FPS = 30
+DEFAULT_MAP_FPS = 60
 
 # Velocidade máxima plausível de um carro (m/s) para decidir se um salto
 # entre amostras é movimento ou teleporte (pit, garagem, reset, troca de
@@ -60,6 +61,20 @@ def normalize_map_fps(value: object) -> int:
     except (TypeError, ValueError):
         return DEFAULT_MAP_FPS
     return fps if fps in MAP_FPS_OPTIONS else DEFAULT_MAP_FPS
+
+
+def effective_map_fps(config: Mapping[str, Any] | None) -> int:
+    """FPS efetivo, migrando o antigo padrão de fábrica (30) para 60.
+
+    Config salva antiga traz ``map_fps: 30`` sem nunca ter sido escolha
+    do usuário; sem migração ela ficaria presa no padrão antigo. Quem
+    escolher 30 no editor grava ``map_fps_user_set`` e a escolha vale.
+    """
+    cfg: Mapping[str, Any] = config or {}
+    fps = normalize_map_fps(cfg.get("map_fps"))
+    if fps == 30 and not config_bool(cfg.get("map_fps_user_set", False), False):
+        return DEFAULT_MAP_FPS
+    return fps
 
 
 def wrapped_distance_delta(
@@ -126,6 +141,40 @@ def interpolate_position(
     return (
         start[0] + (target[0] - start[0]) * ratio,
         start[1] + (target[1] - start[1]) * ratio,
+        distance,
+    )
+
+
+def predict_position(
+    start: tuple[float, float, float],
+    target: tuple[float, float, float],
+    progress: float,
+    track_length_m: float = 0.0,
+) -> tuple[float, float, float]:
+    """Interpolação com previsão suave além da última amostra.
+
+    A telemetria chega em amostras discretas; parar na última amostra
+    até a próxima chegar faz a bolinha andar aos trancos (anda, para,
+    anda). Aqui o movimento continua na mesma velocidade do último
+    trecho, com amortecimento exponencial: a velocidade é contínua em
+    ``progress == 1`` e decai até no máximo meia amostra extra de
+    avanço, então não passa perceptivelmente do carro real nem treme
+    quando a próxima amostra corrige a rota — a correção parte da
+    posição exibida.
+    """
+    ratio = float(progress or 0.0)
+    if ratio <= 1.0:
+        return interpolate_position(start, target, ratio, track_length_m)
+    extra = 0.5 * (1.0 - math.exp(-(ratio - 1.0) / 0.5))
+    effective = 1.0 + extra
+    delta = wrapped_distance_delta(start[2], target[2], track_length_m)
+    distance = start[2] + delta * effective
+    length = max(0.0, float(track_length_m or 0.0))
+    if length > 0.0:
+        distance %= length
+    return (
+        start[0] + (target[0] - start[0]) * effective,
+        start[1] + (target[1] - start[1]) * effective,
         distance,
     )
 
@@ -305,23 +354,109 @@ def normalized_leader_text(text: object) -> str:
     return "" if symbol in LEGACY_LEADER_TEXTS else symbol
 
 
+# Cinza neutro claro de garagem/DNF: distinguível do cinza escuro da
+# categoria IC (#5A5B5D) e de qualquer cor de categoria em corrida.
+GARAGE_DNF_GRAY = "#A8B0B8"
+# Linha fina de demarcação ao redor de cada bolinha e contorno do
+# número: preto, para destacar sobre qualquer cor de fundo/categoria.
+MARKER_EDGE_COLOR = "#10151D"
+NUMBER_OUTLINE_COLOR = "#000000"
+
+_DNF_FINISH_NAMES = frozenset({
+    "dnf", "didnotfinish", "fstatdnf", "2",
+    "dq", "disqualified", "fstatdq", "3",
+})
+
+
+def garage_dnf_state(driver: Any) -> str:
+    """``"dnf"``, ``"garage"`` ou ``""`` para um carro do mapa.
+
+    Mesma identificação do standings: DNF/DQ pelo estado oficial de
+    chegada (``finish_status`` 2/3 ou nome equivalente) e garagem por
+    ``in_garage``. Carro apenas no box (pit stop) NÃO entra: continua
+    em corrida, na cor da categoria.
+    """
+    try:
+        finish_status = int(getattr(driver, "finish_status", 0) or 0)
+    except (TypeError, ValueError):
+        finish_status = 0
+    finish_name = "".join(
+        ch for ch in str(
+            getattr(driver, "finish_status_name", "")
+            or getattr(driver, "finish_state", "")
+            or ""
+        ).casefold()
+        if ch.isalnum()
+    )
+    if finish_status in (2, 3) or finish_name in _DNF_FINISH_NAMES:
+        return "dnf"
+    if bool(getattr(driver, "in_garage", False)):
+        return "garage"
+    return ""
+
+
+def hide_garage_dnf_cars(config: Mapping[str, Any] | None) -> bool:
+    """Opção do editor: ignorar (não desenhar) garagem/DNF no mapa."""
+    cfg: Mapping[str, Any] = config or {}
+    return config_bool(cfg.get("hide_garage_dnf_cars", False), False)
+
+
+def leader_badge_rect_top(
+    point_y: float,
+    ball_size: float,
+    badge_size: float,
+    scale: float,
+) -> float:
+    """Topo do emblema de líder: acima da bolinha, sem encostar.
+
+    A base do emblema fica ``ball_size/2 + folga`` acima do centro do
+    carro, então nunca sobrepõe a bolinha, qualquer que seja o
+    tamanho configurado dela ou do emblema.
+    """
+    gap = max(1.5, 2.0 * float(scale or 1.0))
+    return point_y - ball_size / 2.0 - gap - badge_size
+
+
+def star_polygon_points(
+    center_x: float,
+    center_y: float,
+    outer_radius: float,
+) -> list[tuple[float, float]]:
+    """Vértices da estrelinha de 5 pontas do líder de categoria."""
+    inner_radius = outer_radius * 0.45
+    points: list[tuple[float, float]] = []
+    for index in range(10):
+        radius = outer_radius if index % 2 == 0 else inner_radius
+        angle = -math.pi / 2.0 + index * math.pi / 5.0
+        points.append((
+            center_x + radius * math.cos(angle),
+            center_y + radius * math.sin(angle),
+        ))
+    return points
+
+
 @dataclass(frozen=True)
 class MarkerColors:
     """Cores de um marcador do mapa, com significados separados.
 
-    Regra única: preenchimento E contorno da bolinha são sempre a cor
-    da categoria do carro (a mesma do standings), igual para todos os
-    carros da mesma categoria. Nenhum estado recolore a bolinha:
-    jogador ganha anel/mira próprios e líder ganha coroa. Sem
-    pontinhos indicadores (removidos a pedido da Joana): diferença
-    de volta, bandeira e pit nao desenham nada ao lado da bolinha,
-    independente de configuração salva antiga.
+    Regra única: carro EM CORRIDA tem preenchimento na cor da
+    categoria (a mesma do standings), igual para todos os carros da
+    mesma categoria; causador da amarela fica amarelo. Única exceção
+    pedida pela Joana: carro na garagem ou DNF fica cinza neutro,
+    independente da categoria. Jogador ganha anel/mira próprios e
+    líder ganha emblema acima da bolinha. Sem pontinhos indicadores
+    (removidos a pedido da Joana): diferença de volta, bandeira e
+    pit nao desenham nada ao lado da bolinha, independente de
+    configuração salva antiga.
     """
 
     fill: str
     outline: str
     number_color: str | None = None
     player_ring: str | None = None
+    edge: str = MARKER_EDGE_COLOR
+    number_outline: str = NUMBER_OUTLINE_COLOR
+    inactive: bool = False
 
 
 def marker_colors(
@@ -331,6 +466,8 @@ def marker_colors(
     is_player: bool = False,
     yellow_causer: bool = False,
     pit_exit_blue: bool = False,
+    inactive_state: str = "",
+    is_overall_leader: bool = False,
 ) -> MarkerColors:
     """Resolve as cores do marcador sem misturar significados.
 
@@ -338,28 +475,42 @@ def marker_colors(
     cor única (``vehicle_same_lap``): continua uniforme, só não separa
     categorias. Chaves antigas de indicadores na configuração salva
     (``show_*_indicator``) sao ignoradas: nao ha pontinhos.
+
+    ``inactive_state`` (``"garage"``/``"dnf"``, de
+    :func:`garage_dnf_state`) vence categoria e amarela: a bolinha
+    fica cinza neutro, independente da categoria, e o número não
+    ganha o azul de saída do box.
     """
     cfg: Mapping[str, Any] = config or {}
     raw_colors = cfg.get("colors", {})
     colors: Mapping[str, Any] = (
         raw_colors if isinstance(raw_colors, Mapping) else {}
     )
+    inactive = inactive_state in ("garage", "dnf")
 
-    if config_bool(cfg.get("enable_multi_class_styling", True), True):
+    if inactive:
+        fill = str(colors.get("vehicle_garage_dnf", GARAGE_DNF_GRAY))
+    elif config_bool(cfg.get("enable_multi_class_styling", True), True):
         fill = canonical_class(class_name, dict(cfg))[2]
     else:
         fill = str(colors.get("vehicle_same_lap", "#2196F3"))
 
     # Causador da amarela: a bolinha inteira fica amarela enquanto
     # for o causador (regra central base/yellow.py, a do standings).
-    if yellow_causer:
+    if yellow_causer and not inactive:
         fill = str(colors.get("vehicle_yellow", "#FFD21F"))
 
     # Saindo do box: so o NUMERO fica azul, a bolinha mantem a cor
-    # da categoria (ou amarela, se tambem for o causador).
-    number_color = (
-        str(colors.get("vehicle_blue", "#1E88E5")) if pit_exit_blue else None
-    )
+    # da categoria (ou amarela, se tambem for o causador). Fora
+    # dessa regra, o numero do lider geral e branco como os demais
+    # (regra da Joana), nunca preto solido: a coroa nao muda a cor
+    # do numero, so o contorno preto ao redor da letra permanece.
+    if pit_exit_blue and not inactive:
+        number_color = str(colors.get("vehicle_blue", "#1E88E5"))
+    elif is_overall_leader:
+        number_color = "#FFFFFF"
+    else:
+        number_color = None
 
     return MarkerColors(
         fill=fill,
@@ -370,6 +521,7 @@ def marker_colors(
             if is_player
             else None
         ),
+        inactive=inactive,
     )
 
 

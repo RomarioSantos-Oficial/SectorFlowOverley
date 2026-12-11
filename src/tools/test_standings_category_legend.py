@@ -8,14 +8,15 @@
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
 
-"""Legenda na linha da categoria, sem STS e sem fonte dos dados.
+"""Legenda na linha da categoria, sem legenda STS e sem fonte.
 
 Pedido da Joana: na linha de cada categoria ficam nome (fundo na cor
 da categoria), quantidade de carros, voltas previstas e as legendas
 de BEST ate o fim, cada uma na sua coluna. De P ate VLT nao ha
-legenda nessa linha, a coluna STS foi removida e a opcao de mostrar
-a fonte dos dados saiu do editor e da exibicao, sem quebrar config
-antiga salva com essas opcoes ligadas.
+legenda nessa linha. A coluna STS (penalty/info) continua existindo
+e desenhada como antes, com opcoes no editor e config antiga
+valendo; so a legenda dela foi removida. A opcao de mostrar a fonte
+dos dados saiu do editor e da exibicao.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ BASE_COLUMNS = (
     ("best", 140.0), ("last", 140.0), ("interval", 100.0),
     ("delta", 90.0), ("gap", 100.0), ("tyre", 76.0),
     ("energy", 105.0), ("damage", 80.0), ("track_limits", 88.0),
+    ("penalty", 90.0),
 )
 
 
@@ -137,24 +139,48 @@ class BadgeColumnAutoDisableTests(unittest.TestCase):
         self.assertNotIn('"badge":', relative)
 
 
-class RemovedStsAndSourceTests(unittest.TestCase):
-    def test_sts_column_and_legend_removed(self) -> None:
+class StsColumnRestoredWithoutLegendTests(unittest.TestCase):
+    def test_sts_column_present_but_never_in_legend(self) -> None:
         widget = _source("src/widget/standings/standings_widget.py")
         relative = _source("src/widget/relative/relative_widget.py")
+        # Coluna presente nos dois widgets, como antes.
+        self.assertIn('("penalty", 90.0)', widget)
+        self.assertIn('("penalty", 90.0)', relative)
+        # Sem legenda STS/INFO em nenhum desenho de legenda.
         self.assertNotIn('"STS"', widget)
-        self.assertNotIn('("penalty", 90.0)', widget)
-        self.assertNotIn('("penalty", 90.0)', relative)
-        # Config antiga ligada e ignorada: coluna nunca habilita e
-        # nenhuma reserva externa e calculada.
-        self.assertIn('"penalty": False', widget)
-        self.assertIn('exclude = ("penalty",)', widget)
+        self.assertNotIn('"penalty": "INFO"', widget)
+        self.assertNotIn("penalty", _layout.COLUMN_LEGEND_LABELS)
+        visible = [key for key, _w in BASE_COLUMNS]
+        self.assertNotIn(
+            "penalty", _layout.legend_column_keys(visible, BASE_COLUMNS)
+        )
+        self.assertNotIn(
+            "penalty",
+            _layout.legend_column_keys(
+                visible, BASE_COLUMNS, category_line=False
+            ),
+        )
+        # Config antiga volta a valer: padrao ligado/fora do bloco e
+        # desligar no editor respeitado pela leitura das opcoes.
+        self.assertIn(
+            '"penalty": self._bool("show_penalty_column", True)', widget
+        )
+        self.assertIn('self._bool("detach_penalty_column")', widget)
         for editor in (
             "src/widget/standings/standings_editor.py",
             "src/widget/relative/relative_editor.py",
         ):
             source = _source(editor)
-            self.assertNotIn("show_penalty_column", source, editor)
-            self.assertNotIn("detach_penalty_column", source, editor)
+            self.assertIn("show_penalty_column", source, editor)
+            self.assertIn("detach_penalty_column", source, editor)
+            self.assertIn('("penalty", "Informação", 90.0)', source, editor)
+        for defaults in (
+            "src/config/standings_defaults.json",
+            "src/config/relative_defaults.json",
+        ):
+            source = _source(defaults)
+            self.assertIn('"show_penalty_column": true', source, defaults)
+            self.assertIn('"detach_penalty_column": true', source, defaults)
 
     def test_data_source_option_removed_everywhere(self) -> None:
         for relative in (

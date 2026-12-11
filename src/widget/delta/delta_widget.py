@@ -11,15 +11,17 @@ from PySide6.QtGui import QMouseEvent, QPaintEvent, QPainter
 from PySide6.QtWidgets import QWidget
 
 from .delta_animation import (
+    FastestAnnouncementQueue,
     SmoothValue,
     TimedFade,
     config_bool,
     fastest_lap_enabled,
     sector_visible_until,
 )
-from src.widget.base.config_defaults import DELTA_DEFAULTS
+from src.widget.base.config_defaults import DELTA_DEFAULTS, delta_element_enabled
+from src.widget.flags.flags_logic import FlagsLogic
 from .delta_logo_manager import DeltaLogoManager
-from .delta_models import DeltaViewData, FastestLapData
+from .delta_models import DeltaViewData, FastestLapData, session_flag_state
 from .delta_renderer import DeltaRenderer
 from .delta_sector_tracker import DeltaSectorTracker
 from .delta_session_tracker import DeltaSessionTracker
@@ -80,6 +82,11 @@ class DeltaWidget(QWidget):
         self.renderer = DeltaRenderer(
             self.logo_manager
         )
+        # Mesma identificacao de bandeiras do Flags/standings para a
+        # cor do bloco de sessao do cabecalho (amarela/azul/verde).
+        # Config vazia: os interruptores do editor do Flags nao
+        # desligam a cor aqui; valem as regras de identificacao.
+        self._flags_logic = FlagsLogic({})
         self.lap_archive: LapArchiveStore | None = None
         self._personal_best_cache_key: tuple[str, ...] | None = None
         self._personal_best_trace: list[dict[str, float]] = []
@@ -104,6 +111,7 @@ class DeltaWidget(QWidget):
             )
         )
         self._fastest_fade = TimedFade()
+        self._fastest_queue = FastestAnnouncementQueue()
         self._fastest_data: list[FastestLapData] = []
         self._last_fastest_count = 0
         self._sector_visible_until = 0.0
@@ -356,13 +364,14 @@ class DeltaWidget(QWidget):
             scope=str(
                 self.config.get(
                     "fastest_lap_scope",
-                    "player_class",
+                    "all_classes",
                 )
             ),
         )
 
         if result.session_changed:
             self._fastest_fade.reset()
+            self._fastest_queue.reset()
             self._fastest_data = []
             self._delta_history.clear()
             self._smooth_delta.reset(
@@ -399,14 +408,12 @@ class DeltaWidget(QWidget):
             # anúncio atrasado da volta que já existia.
             self._clear_fastest_announcement()
 
-        elif result.new_announcement is not None:
-            # Mesmo no escopo "todas as classes", o disparo representa uma
-            # nova volta de apenas uma classe. Não repete junto os recordes
-            # antigos das demais categorias.
-            self._fastest_data = [
-                result.new_announcement
-            ]
-            self._fastest_fade.start(
+        elif result.new_announcements:
+            # Uma volta mais rapida por categoria: todas disparam e
+            # entram na fila, sem uma sobrescrever a outra quando duas
+            # categorias baixam a volta quase juntas.
+            self._fastest_queue.enqueue(
+                result.new_announcements,
                 visible_seconds=float(
                     self.config.get(
                         "fastest_lap_show_seconds",
@@ -421,21 +428,16 @@ class DeltaWidget(QWidget):
                 ),
                 always_visible=always_visible,
             )
+            current = self._fastest_queue.current
+            self._fastest_data = [current] if current is not None else []
 
         elif (
             always_visible
             and result.current_fastest is not None
         ):
-            if not self._fastest_data:
-                self._fastest_data = [
-                    result.current_fastest
-                ]
-
-            if (
-                not self._fastest_fade.active
-                or not self._fastest_fade.always_visible
-            ):
-                self._fastest_fade.start(
+            if self._fastest_queue.current is None:
+                self._fastest_queue.enqueue(
+                    [result.current_fastest],
                     visible_seconds=float(
                         self.config.get(
                             "fastest_lap_show_seconds",
@@ -450,6 +452,8 @@ class DeltaWidget(QWidget):
                     ),
                     always_visible=True,
                 )
+            current = self._fastest_queue.current
+            self._fastest_data = [current] if current is not None else []
 
         self.view_data.session_key = (
             result.session_key
@@ -481,6 +485,7 @@ class DeltaWidget(QWidget):
         self.view_data.track_state = (
             self._track_state(session)
         )
+        self.view_data.flag_state = self._session_flag_state(session)
         # Mesma fonte/sessao, sem fonte nova: temperaturas e hora do dia
         # ja vem no objeto de sessao (shared memory/REST do LMU).
         self.view_data.air_temp_c = self._read_number(session, "ambient_temp_c")
@@ -687,6 +692,7 @@ class DeltaWidget(QWidget):
 
     def _clear_fastest_announcement(self) -> None:
         self._fastest_fade.stop()
+        self._fastest_queue.clear()
         self._fastest_data = []
         self.view_data.fastest_lap = None
         self.view_data.fastest_laps = []
@@ -733,8 +739,8 @@ class DeltaWidget(QWidget):
         # ficava direto, ignorando o editor).
         if not fastest_lap_enabled(config):
             self._clear_fastest_announcement()
-        elif self._fastest_fade.active:
-            self._fastest_fade.reconfigure(
+        elif self._fastest_queue.active:
+            self._fastest_queue.reconfigure(
                 visible_seconds=float(
                     config.get("fastest_lap_show_seconds", 5.0)
                 ),
@@ -779,11 +785,13 @@ class DeltaWidget(QWidget):
     def reset_session_state(self) -> None:
         self.session_tracker.reset()
         self.sector_tracker.reset()
+        self._flags_logic.reset()
         self._personal_best_lap_count = None
         self._completed_lap_delta = None
         self._completed_lap_delta_until = 0.0
         self._delta_position_sync.reset()
         self._fastest_fade.reset()
+        self._fastest_queue.reset()
         self._fastest_data = []
         self._delta_history.clear()
         self._smooth_delta.reset(0.0)
@@ -951,34 +959,26 @@ class DeltaWidget(QWidget):
             self._clear_fastest_announcement()
             alpha = 0.0
         else:
-            # Se a config mudou por fora do editor, o temporizador
-            # acompanha: "sempre visível" desligado expira no tempo
-            # configurado em vez de ficar direto.
-            if self._fastest_fade.active:
-                self._fastest_fade.reconfigure(
-                    visible_seconds=float(
-                        self.config.get("fastest_lap_show_seconds", 5.0)
-                    ),
-                    fade_seconds=float(
-                        self.config.get("fastest_lap_fade_seconds", 0.30)
-                    ),
-                    always_visible=config_bool(
-                        self.config.get(
-                            "fastest_lap_always_visible",
-                            False,
-                        )
-                    ),
-                    now=now,
-                )
-            alpha = self._fastest_fade.alpha(now)
-
-            if alpha <= 0 and not config_bool(
-                self.config.get(
-                    "fastest_lap_always_visible",
-                    False,
-                )
-            ):
-                self._fastest_data = []
+            # Fila por categoria: o anuncio atual fica o tempo
+            # configurado (com fade) e o proximo entra em seguida,
+            # sem perder nem sobrepor. "Sempre visivel" mantem o
+            # ultimo na tela depois de mostrar a fila.
+            current, alpha = self._fastest_queue.tick(
+                visible_seconds=float(
+                    self.config.get("fastest_lap_show_seconds", 5.0)
+                ),
+                fade_seconds=float(
+                    self.config.get("fastest_lap_fade_seconds", 0.30)
+                ),
+                always_visible=config_bool(
+                    self.config.get(
+                        "fastest_lap_always_visible",
+                        False,
+                    )
+                ),
+                now=now,
+            )
+            self._fastest_data = [current] if current is not None else []
 
         self.view_data.fastest_lap = (
             self._fastest_data[0]
@@ -1009,6 +1009,15 @@ class DeltaWidget(QWidget):
             round(float(alpha), 2),
             self.view_data.sector_visible,
             visible_count,
+            (
+                self._fastest_data[0].driver_name,
+                self._fastest_data[0].vehicle_class,
+                round(self._fastest_data[0].lap_time_s, 3),
+            )
+            if self._fastest_data
+            else None,
+            self.view_data.flag_state,
+            self.view_data.session_name,
             self.isVisible(),
         )
         if painted_state != self._last_painted_state:
@@ -1286,6 +1295,30 @@ class DeltaWidget(QWidget):
         return names.get(
             code,
             "--",
+        )
+
+    def _session_flag_state(self, session: Any) -> str:
+        """Bandeira ativa para a cor do bloco de sessao do cabecalho.
+
+        Mesma identificacao do Flags (amarela pela regra central do
+        standings/janela dela, azul so pelo sinal oficial do jogo
+        para ela). So calcula quando o bloco de sessao esta visivel
+        e e o destaque: widget sem cabecalho nao gasta processo.
+        """
+        elements = self.config.get("elements", {})
+        if not (
+            delta_element_enabled(elements, "header")
+            and delta_element_enabled(elements, "session_type")
+            and str(
+                self.config.get("header_highlight_item", "session_type")
+                or "session_type"
+            ) == "session_type"
+        ):
+            return "green"
+        snapshot = self._flags_logic.update(session)
+        return session_flag_state(
+            bool(snapshot.yellow.active),
+            bool(snapshot.blue.active),
         )
 
     @staticmethod

@@ -41,7 +41,7 @@ from copy import deepcopy
 from typing import Any
 
 # Subir quando uma etapa nova de migração versionada for adicionada.
-CURRENT_DEFAULTS_MIGRATION_VERSION = 1
+CURRENT_DEFAULTS_MIGRATION_VERSION = 2
 MIGRATION_MARKER = "defaults_migration_version"
 
 
@@ -149,9 +149,31 @@ def migrate_saved_config(data: Any, factory: Any) -> bool:
     if not isinstance(marker, int) or isinstance(marker, bool):
         marker = 0
     if marker < CURRENT_DEFAULTS_MIGRATION_VERSION:
-        if "theme_baseline" in data:
+        if marker < 1 and "theme_baseline" in data:
             del data["theme_baseline"]
             changed = True
+        if marker < 2:
+            # Volta mais rapida: o padrao de fabrica antigo limitava o
+            # anuncio a categoria do jogador e as demais categorias
+            # nunca apareciam. Uma unica vez, o escopo salvo vira
+            # todas as categorias; depois disso a escolha no editor
+            # (inclusive voltar a so a do jogador) e respeitada.
+            sections = [widgets]
+            if isinstance(profiles, dict):
+                sections.extend(
+                    profile["widgets"]
+                    for profile in profiles.values()
+                    if isinstance(profile, dict)
+                    and isinstance(profile.get("widgets"), dict)
+                )
+            for section in sections:
+                delta = section.get("delta")
+                if (
+                    isinstance(delta, dict)
+                    and delta.get("fastest_lap_scope") == "player_class"
+                ):
+                    delta["fastest_lap_scope"] = "all_classes"
+                    changed = True
         data[MIGRATION_MARKER] = CURRENT_DEFAULTS_MIGRATION_VERSION
         changed = True
 

@@ -116,6 +116,9 @@
   "Coluna de limites de pista:": "Colonna Limiti di corsia:",
   "Coluna de punição automática:": "Colonna Punizione automatica:",
   "Coluna de punição:": "Colonna penalità:",
+  "Coluna de informação:": "Colonna informazioni:",
+  "Informação:": "Informazioni:",
+  "Informação fora do bloco:": "Informazioni fuori dal blocco:",
   "Gap:": "Distacco:",
   "Informação": "Informazioni",
   "Punição": "Penalità",
@@ -413,6 +416,10 @@
   "Posição dentro dos carros:": "Posizione all'interno delle auto:",
   "Posição ganha": "Posizione conquistata",
   "Posição ganha:": "Posizione vinta:",
+  "Nome — vai dar volta em você": "Nome — sta per doppiarti",
+  "Nome — vai dar volta em você:": "Nome — sta per doppiarti:",
+  "Nome — você vai dar volta nele": "Nome — stai per doppiarlo",
+  "Nome — você vai dar volta nele:": "Nome — stai per doppiarlo:",
   "Posição perdida": "Posizione persa",
   "Posição perdida:": "Posizione persa:",
   "Posição, piloto e gap relativo são obrigatórios.": "Posizione, pilota e relativo distacco sono obbligatori.",
@@ -967,5 +974,8 @@
   "parado": "fermo",
   "Copiar diagnóstico da proteção": "Copia diagnostica della protezione",
   "Diagnóstico copiado — cole na conversa": "Diagnostica copiata — incollala nella chat",
-  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "AGGIORNAMENTO — VERSIONE 1.3\n• Nuovo aspetto in tutti i widget e editor, con temi (Contrasto elevato predefinito).\n• Menu principale riorganizzato, intestazione e piè di pagina fissi, avviso di aggiornamento.\n• Standings, Delta, mappa, bandiere e radar più precisi e configurabili.\n• Condivisione rete/OBS con link diretti e schermata di protezione per streamer.\n• Programma più leggero: meno CPU e RAM, installer snello.\n• Molte correzioni. Dettagli nel CHANGELOG."
+  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "AGGIORNAMENTO — VERSIONE 1.3\n• Nuovo aspetto in tutti i widget e editor, con temi (Contrasto elevato predefinito).\n• Menu principale riorganizzato, intestazione e piè di pagina fissi, avviso di aggiornamento.\n• Standings, Delta, mappa, bandiere e radar più precisi e configurabili.\n• Condivisione rete/OBS con link diretti e schermata di protezione per streamer.\n• Programma più leggero: meno CPU e RAM, installer snello.\n• Molte correzioni. Dettagli nel CHANGELOG.",
+  "Ignorar carros na garagem/DNF:": "Ignora auto in garage/DNF:",
+  "Carros na garagem/DNF:": "Auto in garage/DNF:",
+  "Padrão: estrelinha vetorial (deixe vazio)": "Predefinito: stella vettoriale (lascia vuoto)"
 }

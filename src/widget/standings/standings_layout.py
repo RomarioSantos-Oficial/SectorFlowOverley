@@ -61,7 +61,9 @@ def column_alignment(key: str) -> str:
 
 
 LEGEND_START_COLUMN = "best"
-REMOVED_COLUMNS = frozenset({"penalty"})
+# Coluna STS (penalty/info) existe e e desenhada, mas nunca recebe
+# legenda: Joana pediu remover so a legenda dela, nao a coluna.
+NO_LEGEND_COLUMNS = frozenset({"penalty"})
 
 COLUMN_LEGEND_LABELS: dict[str, str] = {
     "position": "P",
@@ -97,11 +99,11 @@ def legend_column_keys(
     segue ate o fim: posicao, +/-, piloto, pit, marca, numero e
     voltas ficam sem legenda nessa linha, ocupadas pelo nome da
     categoria, pela quantidade de carros e pelas voltas previstas.
-    A coluna STS/penalty foi removida e nunca recebe legenda.
-    Fora da linha da categoria (Relative), a legenda avulsa mantem
-    todas as colunas visiveis, tambem sem STS.
+    A coluna STS/penalty continua existindo e desenhada, mas nunca
+    recebe legenda (nem STS nem INFO), na linha da categoria ou na
+    legenda avulsa do Relative.
     """
-    visible = [str(key) for key in visible_keys if str(key) not in REMOVED_COLUMNS]
+    visible = [str(key) for key in visible_keys if str(key) not in NO_LEGEND_COLUMNS]
     if not category_line:
         return tuple(visible)
     order = [str(key) for key, _width in base_columns]
@@ -109,7 +111,7 @@ def legend_column_keys(
         start = order.index(LEGEND_START_COLUMN)
     except ValueError:
         return ()
-    allowed = set(order[start:]) - REMOVED_COLUMNS
+    allowed = set(order[start:]) - NO_LEGEND_COLUMNS
     return tuple(key for key in visible if key in allowed)
 
 

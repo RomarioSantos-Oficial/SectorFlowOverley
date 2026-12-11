@@ -113,6 +113,9 @@
   "Coluna de limites de pista:": "车道限制栏：",
   "Coluna de punição automática:": "自动惩罚栏：",
   "Coluna de punição:": "处罚栏：",
+  "Coluna de informação:": "信息栏：",
+  "Informação:": "信息：",
+  "Informação fora do bloco:": "区块外信息：",
   "Gap:": "差距：",
   "Informação": "信息",
   "Punição": "处罚",
@@ -398,6 +401,10 @@
   "Posição da categoria:": "类别位置：",
   "Posição dentro dos carros:": "车内位置：",
   "Posição ganha:": "赢得的位置：",
+  "Nome — vai dar volta em você": "姓名 — 即将套圈你",
+  "Nome — vai dar volta em você:": "姓名 — 即将套圈你:",
+  "Nome — você vai dar volta nele": "姓名 — 你即将套圈对方",
+  "Nome — você vai dar volta nele:": "姓名 — 你即将套圈对方:",
   "Posição perdida:": "失去位置：",
   "Posição, piloto e gap relativo são obrigatórios.": "职位、飞行员和相对差距是强制性的。",
   "Potência do motor elétrico:": "电动机功率：",
@@ -967,5 +974,8 @@
   "parado": "已停止",
   "Copiar diagnóstico da proteção": "复制保护诊断",
   "Diagnóstico copiado — cole na conversa": "诊断已复制 — 粘贴到聊天中",
-  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "更新 — 版本 1.3\n• 所有小部件和编辑器采用新外观，并支持主题（默认高对比度）。\n• 主菜单重新整理，页眉和页脚固定，新增更新提示。\n• 排名、Delta、地图、旗帜和雷达更准确、更可配置。\n• 网络/OBS 共享支持直接链接和主播保护画面。\n• 程序更轻量：CPU 和内存占用更低，安装包更精简。\n• 大量错误修复。详情见 CHANGELOG。"
+  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "更新 — 版本 1.3\n• 所有小部件和编辑器采用新外观，并支持主题（默认高对比度）。\n• 主菜单重新整理，页眉和页脚固定，新增更新提示。\n• 排名、Delta、地图、旗帜和雷达更准确、更可配置。\n• 网络/OBS 共享支持直接链接和主播保护画面。\n• 程序更轻量：CPU 和内存占用更低，安装包更精简。\n• 大量错误修复。详情见 CHANGELOG。",
+  "Ignorar carros na garagem/DNF:": "忽略车库/DNF 车辆：",
+  "Carros na garagem/DNF:": "车库/DNF 车辆：",
+  "Padrão: estrelinha vetorial (deixe vazio)": "默认：矢量星形（留空）"
 }

@@ -106,6 +106,9 @@
   "Coluna de limites de pista:": "Kolumna Ograniczenia pasów:",
   "Coluna de punição automática:": "Kolumna automatycznej kary:",
   "Coluna de punição:": "Kolumna kar:",
+  "Coluna de informação:": "Kolumna informacji:",
+  "Informação:": "Informacja:",
+  "Informação fora do bloco:": "Informacja poza blokiem:",
   "Gap:": "Odstęp:",
   "Informação": "Informacja",
   "Punição": "Kara",
@@ -394,6 +397,10 @@
   "Posição dentro dos carros:": "Pozycja wewnątrz samochodów:",
   "Posição ganha": "Pozycja zdobyta",
   "Posição ganha:": "Zdobyta pozycja:",
+  "Nome — vai dar volta em você": "Nazwa — zaraz cię zdubluje",
+  "Nome — vai dar volta em você:": "Nazwa — zaraz cię zdubluje:",
+  "Nome — você vai dar volta nele": "Nazwa — zaraz go zdublujesz",
+  "Nome — você vai dar volta nele:": "Nazwa — zaraz go zdublujesz:",
   "Posição perdida": "Utracona pozycja",
   "Posição perdida:": "Utracona pozycja:",
   "Posição, piloto e gap relativo são obrigatórios.": "Pozycja, pilot i względna przerwa są obowiązkowe.",
@@ -967,5 +974,8 @@
   "parado": "zatrzymany",
   "Copiar diagnóstico da proteção": "Kopiuj diagnostykę ochrony",
   "Diagnóstico copiado — cole na conversa": "Diagnostyka skopiowana — wklej ją na czacie",
-  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "AKTUALIZACJA — WERSJA 1.3\n• Nowy wygląd wszystkich widżetów i edytorów, z motywami (Wysoki kontrast domyślnie).\n• Zreorganizowane menu główne, stały nagłówek i stopka, powiadomienie o aktualizacji.\n• Dokładniejsze i konfigurowalne Standings, Delta, mapa, flagi i radar.\n• Udostępnianie sieci/OBS z bezpośrednimi linkami i ekranem ochrony dla streamera.\n• Lżejszy program: mniej CPU i RAM, lekki instalator.\n• Wiele poprawek błędów. Szczegóły w CHANGELOG."
+  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "AKTUALIZACJA — WERSJA 1.3\n• Nowy wygląd wszystkich widżetów i edytorów, z motywami (Wysoki kontrast domyślnie).\n• Zreorganizowane menu główne, stały nagłówek i stopka, powiadomienie o aktualizacji.\n• Dokładniejsze i konfigurowalne Standings, Delta, mapa, flagi i radar.\n• Udostępnianie sieci/OBS z bezpośrednimi linkami i ekranem ochrony dla streamera.\n• Lżejszy program: mniej CPU i RAM, lekki instalator.\n• Wiele poprawek błędów. Szczegóły w CHANGELOG.",
+  "Ignorar carros na garagem/DNF:": "Ignoruj auta w garażu/DNF:",
+  "Carros na garagem/DNF:": "Auta w garażu/DNF:",
+  "Padrão: estrelinha vetorial (deixe vazio)": "Domyślnie: gwiazdka wektorowa (zostaw puste)"
 }

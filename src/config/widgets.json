@@ -30,7 +30,7 @@
       "fastest_lap_show_seconds": 5,
       "fastest_lap_fade_seconds": 0.3,
       "fastest_lap_always_visible": false,
-      "fastest_lap_scope": "player_class",
+      "fastest_lap_scope": "all_classes",
       "announce_initial_fastest": false,
       "show_manufacturer_logo": true,
       "logo_directory": "images/logos",
@@ -521,6 +521,7 @@
       "show_class_leader_markers": true,
       "smooth_vehicle_motion": true,
       "show_pit_exit_blue_number": true,
+      "hide_garage_dnf_cars": false,
       "pit_exit_blue_laps": 2,
       "show_only_same_class": false,
       "maximum_visible_lap_difference": 99,
@@ -586,7 +587,8 @@
         "status_ready": "#00FF88",
         "status_recording": "#FFD21F",
         "edit_border": "#FFD21F",
-        "vehicle_blue": "#1E88E5"
+        "vehicle_blue": "#1E88E5",
+        "vehicle_garage_dnf": "#A8B0B8"
       },
       "use_track_distance_positions": true,
       "class_leader_marker_text": "",
@@ -612,7 +614,7 @@
         "IC": "",
         "P2E": ""
       },
-      "map_fps": 30
+      "map_fps": 60
     },
     "standings": {
       "enabled": false,
@@ -736,7 +738,9 @@
         "row_separator": "#FFFFFF",
         "column_separator": "#FFFFFF",
         "delta_gain": "#00FF88",
-        "delta_loss": "#FF3B45"
+        "delta_loss": "#FF3B45",
+        "relative_lapping_name": "#F04452",
+        "relative_lapped_name": "#268CFF"
       },
       "global_header_font_size": 20,
       "category_header_font_size": 18,
@@ -755,6 +759,8 @@
       "flag_cache_directory": "data/flags",
       "flag_download_timeout_seconds": 3.0,
       "flag_retry_seconds": 300.0,
+      "detach_penalty_column": true,
+      "penalty_column_gap": 0.0,
       "driver_name_format": "full",
       "show_car_number": true,
       "show_laps": true,
@@ -765,6 +771,7 @@
       "delta_background_opacity": 0.85,
       "planned_pit_loss_seconds": 0.0,
       "show_track_limits_column": true,
+      "show_penalty_column": true,
       "fuel_capacity_defaults_l": {
         "LMP2": 75.0,
         "LMP2_WEC": 63.0,
@@ -940,6 +947,7 @@
       "show_invalid_lap_status": true,
       "show_pit_status": true,
       "show_track_limits_column": true,
+      "show_penalty_column": true,
       "show_energy": true,
       "show_damage": true,
       "enable_local_api": true,
@@ -1007,7 +1015,9 @@
         "row_separator": "#FFFFFF",
         "column_separator": "#FFFFFF",
         "delta_gain": "#00FF88",
-        "delta_loss": "#FF3B45"
+        "delta_loss": "#FF3B45",
+        "relative_lapping_name": "#F04452",
+        "relative_lapped_name": "#268CFF"
       },
       "relative_mode": true,
       "relative_cars_ahead": 5,
@@ -1020,6 +1030,8 @@
       "player_opacity": 1,
       "show_header_split": true,
       "background_enabled": true,
+      "detach_penalty_column": true,
+      "penalty_column_gap": 0.0,
       "driver_name_format": "full",
       "position_animation_enabled": true,
       "position_animation_seconds": 3
@@ -1288,7 +1300,7 @@
       "fastest_lap_show_seconds": 5,
       "fastest_lap_fade_seconds": 0.3,
       "fastest_lap_always_visible": false,
-      "fastest_lap_scope": "player_class",
+      "fastest_lap_scope": "all_classes",
       "announce_initial_fastest": false,
       "show_manufacturer_logo": true,
       "logo_directory": "images/logos",
@@ -1779,6 +1791,7 @@
       "show_class_leader_markers": true,
       "smooth_vehicle_motion": true,
       "show_pit_exit_blue_number": true,
+      "hide_garage_dnf_cars": false,
       "pit_exit_blue_laps": 2,
       "show_only_same_class": false,
       "maximum_visible_lap_difference": 99,
@@ -1844,7 +1857,8 @@
         "status_ready": "#00FF88",
         "status_recording": "#FFD21F",
         "edit_border": "#FFD21F",
-        "vehicle_blue": "#1E88E5"
+        "vehicle_blue": "#1E88E5",
+        "vehicle_garage_dnf": "#A8B0B8"
       },
       "use_track_distance_positions": true,
       "class_leader_marker_text": "",
@@ -1870,7 +1884,7 @@
         "IC": "",
         "P2E": ""
       },
-      "map_fps": 30
+      "map_fps": 60
     },
     "standings": {
       "enabled": false,
@@ -1994,7 +2008,9 @@
         "row_separator": "#FFFFFF",
         "column_separator": "#FFFFFF",
         "delta_gain": "#00FF88",
-        "delta_loss": "#FF3B45"
+        "delta_loss": "#FF3B45",
+        "relative_lapping_name": "#F04452",
+        "relative_lapped_name": "#268CFF"
       },
       "global_header_font_size": 20,
       "category_header_font_size": 18,
@@ -2013,6 +2029,8 @@
       "flag_cache_directory": "data/flags",
       "flag_download_timeout_seconds": 3.0,
       "flag_retry_seconds": 300.0,
+      "detach_penalty_column": true,
+      "penalty_column_gap": 0.0,
       "driver_name_format": "full",
       "show_car_number": true,
       "show_laps": true,
@@ -2023,6 +2041,7 @@
       "delta_background_opacity": 0.85,
       "planned_pit_loss_seconds": 0.0,
       "show_track_limits_column": true,
+      "show_penalty_column": true,
       "fuel_capacity_defaults_l": {
         "LMP2": 75.0,
         "LMP2_WEC": 63.0,
@@ -2198,6 +2217,7 @@
       "show_invalid_lap_status": true,
       "show_pit_status": true,
       "show_track_limits_column": true,
+      "show_penalty_column": true,
       "show_energy": true,
       "show_damage": true,
       "enable_local_api": true,
@@ -2265,7 +2285,9 @@
         "row_separator": "#FFFFFF",
         "column_separator": "#FFFFFF",
         "delta_gain": "#00FF88",
-        "delta_loss": "#FF3B45"
+        "delta_loss": "#FF3B45",
+        "relative_lapping_name": "#F04452",
+        "relative_lapped_name": "#268CFF"
       },
       "relative_mode": true,
       "relative_cars_ahead": 5,
@@ -2278,6 +2300,8 @@
       "player_opacity": 1,
       "show_header_split": true,
       "background_enabled": true,
+      "detach_penalty_column": true,
+      "penalty_column_gap": 0.0,
       "driver_name_format": "full",
       "position_animation_enabled": true,
       "position_animation_seconds": 3
@@ -2550,7 +2574,7 @@
           "fastest_lap_show_seconds": 5,
           "fastest_lap_fade_seconds": 0.3,
           "fastest_lap_always_visible": false,
-          "fastest_lap_scope": "player_class",
+          "fastest_lap_scope": "all_classes",
           "announce_initial_fastest": false,
           "show_manufacturer_logo": true,
           "logo_directory": "images/logos",
@@ -3041,6 +3065,7 @@
           "show_class_leader_markers": true,
           "smooth_vehicle_motion": true,
           "show_pit_exit_blue_number": true,
+          "hide_garage_dnf_cars": false,
           "pit_exit_blue_laps": 2,
           "show_only_same_class": false,
           "maximum_visible_lap_difference": 99,
@@ -3106,7 +3131,8 @@
             "status_ready": "#00FF88",
             "status_recording": "#FFD21F",
             "edit_border": "#FFD21F",
-            "vehicle_blue": "#1E88E5"
+            "vehicle_blue": "#1E88E5",
+            "vehicle_garage_dnf": "#A8B0B8"
           },
           "use_track_distance_positions": true,
           "class_leader_marker_text": "🏆",
@@ -3255,7 +3281,9 @@
             "row_separator": "#FFFFFF",
             "column_separator": "#FFFFFF",
             "delta_gain": "#00FF88",
-            "delta_loss": "#FF3B45"
+            "delta_loss": "#FF3B45",
+            "relative_lapping_name": "#F04452",
+            "relative_lapped_name": "#268CFF"
           },
           "global_header_font_size": 20,
           "category_header_font_size": 18,
@@ -3274,6 +3302,8 @@
           "flag_cache_directory": "data/flags",
           "flag_download_timeout_seconds": 3.0,
           "flag_retry_seconds": 300.0,
+          "detach_penalty_column": true,
+          "penalty_column_gap": 0.0,
           "driver_name_format": "full",
           "show_car_number": true,
           "show_laps": true,
@@ -3284,6 +3314,7 @@
           "delta_background_opacity": 0.85,
           "planned_pit_loss_seconds": 0.0,
           "show_track_limits_column": true,
+          "show_penalty_column": true,
           "fuel_capacity_defaults_l": {
             "LMP2": 75.0,
             "LMP2_WEC": 63.0,
@@ -3458,6 +3489,7 @@
           "show_invalid_lap_status": true,
           "show_pit_status": true,
           "show_track_limits_column": true,
+          "show_penalty_column": true,
           "show_energy": true,
           "show_damage": true,
           "enable_local_api": true,
@@ -3525,7 +3557,9 @@
             "row_separator": "#FFFFFF",
             "column_separator": "#FFFFFF",
             "delta_gain": "#00FF88",
-            "delta_loss": "#FF3B45"
+            "delta_loss": "#FF3B45",
+            "relative_lapping_name": "#F04452",
+            "relative_lapped_name": "#268CFF"
           },
           "relative_mode": true,
           "relative_cars_ahead": 5,
@@ -3538,6 +3572,8 @@
           "player_opacity": 1,
           "show_header_split": true,
           "background_enabled": true,
+          "detach_penalty_column": true,
+          "penalty_column_gap": 0.0,
           "driver_name_format": "full",
           "position_animation_enabled": true,
           "position_animation_seconds": 3
@@ -3810,7 +3846,7 @@
           "fastest_lap_show_seconds": 5,
           "fastest_lap_fade_seconds": 0.3,
           "fastest_lap_always_visible": false,
-          "fastest_lap_scope": "player_class",
+          "fastest_lap_scope": "all_classes",
           "announce_initial_fastest": false,
           "show_manufacturer_logo": true,
           "logo_directory": "images/logos",
@@ -4301,6 +4337,7 @@
           "show_class_leader_markers": true,
           "smooth_vehicle_motion": true,
           "show_pit_exit_blue_number": true,
+          "hide_garage_dnf_cars": false,
           "pit_exit_blue_laps": 2,
           "show_only_same_class": false,
           "maximum_visible_lap_difference": 99,
@@ -4366,7 +4403,8 @@
             "status_ready": "#00FF88",
             "status_recording": "#FFD21F",
             "edit_border": "#FFD21F",
-            "vehicle_blue": "#1E88E5"
+            "vehicle_blue": "#1E88E5",
+            "vehicle_garage_dnf": "#A8B0B8"
           },
           "use_track_distance_positions": true,
           "class_leader_marker_text": "🏆",
@@ -4515,7 +4553,9 @@
             "row_separator": "#FFFFFF",
             "column_separator": "#FFFFFF",
             "delta_gain": "#00FF88",
-            "delta_loss": "#FF3B45"
+            "delta_loss": "#FF3B45",
+            "relative_lapping_name": "#F04452",
+            "relative_lapped_name": "#268CFF"
           },
           "global_header_font_size": 20,
           "category_header_font_size": 18,
@@ -4534,6 +4574,8 @@
           "flag_cache_directory": "data/flags",
           "flag_download_timeout_seconds": 3.0,
           "flag_retry_seconds": 300.0,
+          "detach_penalty_column": true,
+          "penalty_column_gap": 0.0,
           "driver_name_format": "full",
           "show_car_number": true,
           "show_laps": true,
@@ -4544,6 +4586,7 @@
           "delta_background_opacity": 0.85,
           "planned_pit_loss_seconds": 0.0,
           "show_track_limits_column": true,
+          "show_penalty_column": true,
           "fuel_capacity_defaults_l": {
             "LMP2": 75.0,
             "LMP2_WEC": 63.0,
@@ -4718,6 +4761,7 @@
           "show_invalid_lap_status": true,
           "show_pit_status": true,
           "show_track_limits_column": true,
+          "show_penalty_column": true,
           "show_energy": true,
           "show_damage": true,
           "enable_local_api": true,
@@ -4785,7 +4829,9 @@
             "row_separator": "#FFFFFF",
             "column_separator": "#FFFFFF",
             "delta_gain": "#00FF88",
-            "delta_loss": "#FF3B45"
+            "delta_loss": "#FF3B45",
+            "relative_lapping_name": "#F04452",
+            "relative_lapped_name": "#268CFF"
           },
           "relative_mode": true,
           "relative_cars_ahead": 5,
@@ -4798,6 +4844,8 @@
           "player_opacity": 1,
           "show_header_split": true,
           "background_enabled": true,
+          "detach_penalty_column": true,
+          "penalty_column_gap": 0.0,
           "driver_name_format": "full",
           "position_animation_enabled": true,
           "position_animation_seconds": 3

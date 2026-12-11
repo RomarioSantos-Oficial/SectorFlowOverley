@@ -26,6 +26,7 @@ except ImportError:  # carregado direto do arquivo pelos testes puros
     delta_bar_enabled = _defaults.delta_bar_enabled
 
 __all__ = [
+    "FastestAnnouncementQueue",
     "SmoothValue",
     "TimedFade",
     "config_bool",
@@ -204,3 +205,133 @@ class TimedFade:
 
         self._active = False
         return 0.0
+
+
+class FastestAnnouncementQueue:
+    """Fila de anuncios de volta mais rapida, um por categoria.
+
+    Duas categorias podem baixar a volta quase juntas: sem fila, a
+    segunda sobrescrevia a primeira (ou nem disparava, quando as duas
+    caiam na mesma atualizacao e so a primeira era anunciada). Aqui
+    cada anuncio espera a vez e fica o tempo configurado na tela.
+
+    Com "sempre visivel", cada anuncio da fila tambem fica o tempo
+    configurado e o ultimo permanece na tela; sem fila, nada expira.
+    """
+
+    def __init__(self) -> None:
+        self._fade = TimedFade()
+        self._current: Any = None
+        self._pending: list[Any] = []
+        self._started_at = 0.0
+
+    @property
+    def current(self) -> Any:
+        return self._current
+
+    @property
+    def pending_count(self) -> int:
+        return len(self._pending)
+
+    @property
+    def active(self) -> bool:
+        return self._current is not None
+
+    def enqueue(
+        self,
+        items: Any,
+        visible_seconds: float,
+        fade_seconds: float,
+        always_visible: bool,
+        now: float | None = None,
+    ) -> None:
+        current = time.monotonic() if now is None else float(now)
+        for item in items or []:
+            if item is not None:
+                self._pending.append(item)
+        if self._current is None and self._pending:
+            self._advance(visible_seconds, fade_seconds, always_visible, current)
+
+    def _advance(
+        self,
+        visible_seconds: float,
+        fade_seconds: float,
+        always_visible: bool,
+        now: float,
+    ) -> None:
+        self._current = self._pending.pop(0) if self._pending else None
+        self._started_at = now
+        if self._current is None:
+            self._fade.stop()
+        else:
+            self._fade.start(
+                visible_seconds=visible_seconds,
+                fade_seconds=fade_seconds,
+                always_visible=always_visible,
+                now=now,
+            )
+
+    def reconfigure(
+        self,
+        visible_seconds: float,
+        fade_seconds: float,
+        always_visible: bool,
+        now: float | None = None,
+    ) -> None:
+        self._fade.reconfigure(
+            visible_seconds=visible_seconds,
+            fade_seconds=fade_seconds,
+            always_visible=always_visible,
+            now=now,
+        )
+
+    def tick(
+        self,
+        visible_seconds: float,
+        fade_seconds: float,
+        always_visible: bool,
+        now: float | None = None,
+    ) -> tuple[Any, float]:
+        """Avanca a fila quando o anuncio atual termina; retorna (item, alpha)."""
+        current = time.monotonic() if now is None else float(now)
+        if self._current is None:
+            if self._pending:
+                self._advance(
+                    visible_seconds, fade_seconds, always_visible, current
+                )
+            else:
+                return None, 0.0
+        # Ajustes do editor valem para o anuncio em exibicao.
+        self._fade.reconfigure(
+            visible_seconds=visible_seconds,
+            fade_seconds=fade_seconds,
+            always_visible=always_visible,
+            now=current,
+        )
+        if always_visible:
+            if self._pending and current - self._started_at >= max(
+                0.1, float(visible_seconds)
+            ):
+                self._advance(
+                    visible_seconds, fade_seconds, always_visible, current
+                )
+            return self._current, 1.0
+        alpha = self._fade.alpha(current)
+        if alpha <= 0.0:
+            self._advance(
+                visible_seconds, fade_seconds, always_visible, current
+            )
+            if self._current is None:
+                return None, 0.0
+            alpha = self._fade.alpha(current)
+        return self._current, alpha
+
+    def clear(self) -> None:
+        self._current = None
+        self._pending.clear()
+        self._fade.stop()
+
+    def reset(self) -> None:
+        self._current = None
+        self._pending.clear()
+        self._fade.reset()

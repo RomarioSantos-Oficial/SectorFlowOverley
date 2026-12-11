@@ -61,6 +61,7 @@
   "show_invalid_lap_status": true,
   "show_pit_status": true,
   "show_track_limits_column": true,
+  "show_penalty_column": true,
   "show_energy": true,
   "show_damage": true,
   "enable_local_api": true,
@@ -128,7 +129,9 @@
     "row_separator": "#FFFFFF",
     "column_separator": "#FFFFFF",
     "delta_gain": "#00FF88",
-    "delta_loss": "#FF3B45"
+    "delta_loss": "#FF3B45",
+    "relative_lapping_name": "#F04452",
+    "relative_lapped_name": "#268CFF"
   },
   "relative_mode": true,
   "relative_cars_ahead": 5,
@@ -141,6 +144,8 @@
   "player_opacity": 1,
   "show_header_split": true,
   "background_enabled": true,
+  "detach_penalty_column": true,
+  "penalty_column_gap": 0.0,
   "driver_name_format": "full",
   "position_animation_enabled": true,
   "position_animation_seconds": 3,
