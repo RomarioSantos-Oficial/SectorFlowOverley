@@ -18,9 +18,10 @@ from .delta_animation import (
     fastest_lap_enabled,
     sector_visible_until,
 )
-from src.widget.base.config_defaults import DELTA_DEFAULTS
+from src.widget.base.config_defaults import DELTA_DEFAULTS, delta_element_enabled
+from src.widget.flags.flags_logic import FlagsLogic
 from .delta_logo_manager import DeltaLogoManager
-from .delta_models import DeltaViewData, FastestLapData
+from .delta_models import DeltaViewData, FastestLapData, session_flag_state
 from .delta_renderer import DeltaRenderer
 from .delta_sector_tracker import DeltaSectorTracker
 from .delta_session_tracker import DeltaSessionTracker
@@ -81,6 +82,11 @@ class DeltaWidget(QWidget):
         self.renderer = DeltaRenderer(
             self.logo_manager
         )
+        # Mesma identificacao de bandeiras do Flags/standings para a
+        # cor do bloco de sessao do cabecalho (amarela/azul/verde).
+        # Config vazia: os interruptores do editor do Flags nao
+        # desligam a cor aqui; valem as regras de identificacao.
+        self._flags_logic = FlagsLogic({})
         self.lap_archive: LapArchiveStore | None = None
         self._personal_best_cache_key: tuple[str, ...] | None = None
         self._personal_best_trace: list[dict[str, float]] = []
@@ -479,6 +485,7 @@ class DeltaWidget(QWidget):
         self.view_data.track_state = (
             self._track_state(session)
         )
+        self.view_data.flag_state = self._session_flag_state(session)
         # Mesma fonte/sessao, sem fonte nova: temperaturas e hora do dia
         # ja vem no objeto de sessao (shared memory/REST do LMU).
         self.view_data.air_temp_c = self._read_number(session, "ambient_temp_c")
@@ -778,6 +785,7 @@ class DeltaWidget(QWidget):
     def reset_session_state(self) -> None:
         self.session_tracker.reset()
         self.sector_tracker.reset()
+        self._flags_logic.reset()
         self._personal_best_lap_count = None
         self._completed_lap_delta = None
         self._completed_lap_delta_until = 0.0
@@ -1008,6 +1016,8 @@ class DeltaWidget(QWidget):
             )
             if self._fastest_data
             else None,
+            self.view_data.flag_state,
+            self.view_data.session_name,
             self.isVisible(),
         )
         if painted_state != self._last_painted_state:
@@ -1285,6 +1295,30 @@ class DeltaWidget(QWidget):
         return names.get(
             code,
             "--",
+        )
+
+    def _session_flag_state(self, session: Any) -> str:
+        """Bandeira ativa para a cor do bloco de sessao do cabecalho.
+
+        Mesma identificacao do Flags (amarela pela regra central do
+        standings/janela dela, azul so pelo sinal oficial do jogo
+        para ela). So calcula quando o bloco de sessao esta visivel
+        e e o destaque: widget sem cabecalho nao gasta processo.
+        """
+        elements = self.config.get("elements", {})
+        if not (
+            delta_element_enabled(elements, "header")
+            and delta_element_enabled(elements, "session_type")
+            and str(
+                self.config.get("header_highlight_item", "session_type")
+                or "session_type"
+            ) == "session_type"
+        ):
+            return "green"
+        snapshot = self._flags_logic.update(session)
+        return session_flag_state(
+            bool(snapshot.yellow.active),
+            bool(snapshot.blue.active),
         )
 
     @staticmethod

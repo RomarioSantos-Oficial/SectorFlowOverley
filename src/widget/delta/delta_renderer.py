@@ -18,6 +18,7 @@ from .delta_animation import fastest_lap_enabled
 from src.widget.base.config_defaults import (
     DELTA_COLOR_DEFAULTS,
     DELTA_DEFAULTS,
+    DELTA_SECTION_STYLE_DEFAULTS,
     config_bool,
     delta_background_mode,
     delta_element_enabled,
@@ -34,6 +35,8 @@ from .delta_models import (
     announcement_kind,
     fastest_position_label_rect,
     fastest_text_color,
+    session_flag_color,
+    themed_header_section_styles,
     session_type_abbreviation,
     session_type_font_size,
     gain_loss_enabled,
@@ -281,6 +284,29 @@ class DeltaRenderer:
         radius = max(0.0, float(style.get("radius", fallback_radius)) * scale)
         painter.drawRoundedRect(rect, radius, radius)
 
+    @staticmethod
+    def _themed_header_config(
+        config: dict[str, Any],
+        colors: dict[str, Any],
+        tokens: Any,
+    ) -> dict[str, Any]:
+        """Config do cabecalho seguindo o tema, como standings/relative.
+
+        Fundo/borda de fabrica das secoes do cabecalho nao vencem mais
+        o tema escolhido; personalizacao do editor e preservada
+        (regra pura em delta_models.themed_header_section_styles).
+        """
+        result = dict(config)
+        result["section_styles"] = themed_header_section_styles(
+            config,
+            colors,
+            background=tokens.background,
+            panel=tokens.panel,
+            border=tokens.border,
+            factory_defaults=DELTA_SECTION_STYLE_DEFAULTS,
+        )
+        return result
+
     def _draw_header(
         self,
         painter: QPainter,
@@ -291,16 +317,19 @@ class DeltaRenderer:
     ) -> None:
         """Cabecalho em faixa de blocos (referencia da Joana).
 
-        Faixa escura unica com blocos lado a lado, rotulo pequeno em cima,
-        valor grande embaixo e divisorias sutis; o bloco em destaque
-        (sessao, por padrao) usa a cor de destaque atual do tema
-        (``header_accent``/token accent). Ordem: AIR, TRACK (temperatura),
+        Faixa unica com blocos lado a lado nas cores do tema escolhido
+        (como standings/relative), rotulo pequeno em cima, valor
+        grande embaixo e divisorias sutis; o bloco do tipo de sessao
+        em destaque reflete a bandeira ativa (amarela/azul/verde,
+        mesma identificacao do Flags). Ordem: AIR, TRACK (temperatura),
         TIME LEFT, sessao destacada, DAY TIME, estado da pista, split e
         PEN/incidentes por ultimo. Liga/desliga e rotulos continuam nas
         chaves existentes (``elements``/``header_labels``); AIR, TRACK e
         DAY TIME sao chaves novas ligadas por padrao.
         """
         colors = config.get("colors", {})
+        if not isinstance(colors, dict):
+            colors = {}
         elements = config.get("elements", {})
         if not isinstance(elements, dict):
             elements = {}
@@ -308,17 +337,27 @@ class DeltaRenderer:
         if not isinstance(labels, dict):
             labels = {}
         tokens = resolve_tokens(config)
+        # Fundo/borda das secoes do cabecalho seguem o tema (valor de
+        # fabrica nao vence mais o tema; personalizacao e preservada).
+        config = self._themed_header_config(config, colors, tokens)
 
         label_color = QColor(colors.get("header_label", tokens.muted))
         value_color = QColor(colors.get("header_value", tokens.text))
         separator = QColor(colors.get("header_separator", tokens.border))
         accent = QColor(colors.get("header_accent", tokens.accent))
-        # Texto sobre o bloco destacado: o mais legivel sobre o accent
-        # (preto no amarelo/ciano/branco, branco no roxo). Sem controle
+        # Bloco do tipo de sessao: cor da bandeira ativa (amarela,
+        # azul oficial para ela, ou verde sem bandeira), semantica
+        # como no Flags -- nao e o accent do tema.
+        flag_accent = QColor(session_flag_color(data.flag_state))
+        # Texto sobre o bloco destacado: o mais legivel sobre a cor
+        # dele (preto no amarelo, branco no azul/verde). Sem controle
         # próprio no editor: cor fixa quebraria a legibilidade ao
-        # trocar de tema/accent.
+        # trocar de tema/bandeira.
         highlight_text = QColor(
             readable_text_color(accent.name(), tokens)
+        )
+        flag_text = QColor(
+            readable_text_color(flag_accent.name(), tokens)
         )
         warning = QColor(colors.get("warning", tokens.warning))
         danger = QColor(colors.get("header_limit_danger", tokens.danger))
@@ -458,6 +497,14 @@ class DeltaRenderer:
                 and highlight_item != "none"
                 and highlight_enabled
             )
+            # Tipo de sessao destacado pinta na cor da bandeira ativa;
+            # outro bloco destacado continua no accent do tema.
+            cell_accent = (
+                flag_accent if key == "session_type" else accent
+            )
+            cell_text = (
+                flag_text if key == "session_type" else highlight_text
+            )
 
             if highlighted:
                 # Bloco destacado de ponta a ponta da faixa, recortado no
@@ -468,7 +515,7 @@ class DeltaRenderer:
                     clip.addRoundedRect(rect, radius, radius)
                     painter.setClipPath(clip)
                     painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(accent)
+                    painter.setBrush(cell_accent)
                     painter.drawRect(cell)
                 finally:
                     painter.restore()
@@ -478,7 +525,7 @@ class DeltaRenderer:
                     painter,
                     cell.adjusted(inset, inset, -inset, -inset),
                     config, "header_cells", scale,
-                    DELTA_COLOR_DEFAULTS["header_cell_background"],
+                    colors.get("header_cell_background", tokens.panel),
                     colors.get("header_separator", tokens.border),
                     4.0,
                 )
@@ -513,7 +560,7 @@ class DeltaRenderer:
                     header_font_config, value_rect, value,
                     item_value_size, 7, True,
                 ))
-                painter.setPen(highlight_text if highlighted else status_color)
+                painter.setPen(cell_text if highlighted else status_color)
                 draw_text_legible(
                     painter,
                     value_rect,
@@ -541,7 +588,7 @@ class DeltaRenderer:
                 header_font_config, label_rect, label.upper(),
                 label_size, 7, True,
             ))
-            painter.setPen(highlight_text if highlighted else label_color)
+            painter.setPen(cell_text if highlighted else label_color)
             draw_text_legible(
                 painter,
                 label_rect,
@@ -554,7 +601,7 @@ class DeltaRenderer:
                 header_font_config, value_rect, value,
                 value_size, 7, True,
             ))
-            painter.setPen(highlight_text if highlighted else status_color)
+            painter.setPen(cell_text if highlighted else status_color)
             draw_text_legible(
                 painter,
                 value_rect,
@@ -563,7 +610,13 @@ class DeltaRenderer:
                 outline=not highlighted,
             )
 
-        # Filete de destaque na base da faixa, na cor do tema/config.
+        # Filete na base da faixa: cor da bandeira quando o tipo de
+        # sessao e o bloco destacado, senao o accent do tema/config.
+        filete = (
+            flag_accent
+            if highlight_item == "session_type" and highlight_enabled
+            else accent
+        )
         accent_height = max(1.0, float(config.get("header_accent_height", 2.0)) * scale)
         accent_rect = QRectF(
             rect.left() + radius,
@@ -572,7 +625,7 @@ class DeltaRenderer:
             accent_height,
         )
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(accent)
+        painter.setBrush(filete)
         painter.drawRoundedRect(
             accent_rect, accent_height / 2.0, accent_height / 2.0,
         )

@@ -85,6 +85,10 @@ class DeltaViewData:
     fastest_alpha: float = 0.0
     sector_visible: bool = False
     session_key: str = ""
+    # Bandeira ativa para a jogadora (mesma identificacao do Flags):
+    # "yellow", "blue" ou "green" (nenhuma). Pinta o bloco do tipo
+    # de sessao no cabecalho.
+    flag_state: str = "green"
 
 
 # Roxo classico de volta mais rapida: e a cor que o programa ja usava na
@@ -177,13 +181,97 @@ def session_type_abbreviation(session_name: object) -> str:
 
 
 def session_type_font_size(value_size: float) -> float:
-    """Fonte do tipo de sessao: maior que os outros valores.
+    """Fonte do tipo de sessao: bem maior que os outros valores.
 
-    Ele fica sozinho no bloco (sem titulo), entao cresce 35% sobre o
-    tamanho dos valores do cabecalho; o ajuste ao retangulo da celula
-    continua garantindo que nao corta.
+    Ele fica sozinho no bloco em destaque (sem titulo), entao cresce
+    75% sobre o tamanho dos valores do cabecalho, em negrito, como
+    no print de referencia da Joana (RACE verde em destaque); o
+    ajuste ao retangulo da celula continua garantindo que nao corta.
     """
-    return max(7.0, float(value_size) * 1.35)
+    return max(7.0, float(value_size) * 1.75)
+
+
+# Cores semanticas de bandeira, as mesmas do widget Flags
+# (yellow_bg/blue_bg/green_bg de fabrica): nao seguem o tema, como
+# as demais cores com significado do programa.
+SESSION_FLAG_COLORS = {
+    "yellow": "#FFEA00",
+    "blue": "#1E88E5",
+    "green": "#00AA00",
+}
+
+
+def session_flag_state(yellow_active: bool, blue_active: bool) -> str:
+    """Estado de bandeira do bloco de sessao do cabecalho.
+
+    Regra da Joana: bandeira amarela ativa = amarelo; bandeira azul
+    ativa para ela (sinal oficial do jogo, via Flags) = azul;
+    nenhuma bandeira = verde. Amarela e azul juntas: a amarela
+    vence, por ser o perigo na pista.
+    """
+    if yellow_active:
+        return "yellow"
+    if blue_active:
+        return "blue"
+    return "green"
+
+
+def session_flag_color(flag_state: object) -> str:
+    """Cor do bloco de sessao; estado desconhecido cai no verde."""
+    return SESSION_FLAG_COLORS.get(
+        str(flag_state or "").strip().lower(), SESSION_FLAG_COLORS["green"]
+    )
+
+
+def themed_header_section_styles(
+    config: object,
+    colors: object,
+    *,
+    background: str,
+    panel: str,
+    border: str,
+    factory_defaults: object,
+) -> dict:
+    """Estilos de secao do cabecalho seguindo o tema escolhido.
+
+    Os estilos ``header``/``header_cells`` nasciam com fundo/borda
+    fixos de fabrica e venciam o tema (standings/relative seguiam o
+    tema, o cabecalho do Delta nao). Valor ainda igual ao de fabrica
+    nao e personalizacao: troca pela cor do tema (chaves ``header_*``
+    da config, que a troca de tema recolore, ou o token). Valor
+    diferente do de fabrica e escolha do usuario no editor e fica.
+    """
+    cfg = config if isinstance(config, dict) else {}
+    palette = colors if isinstance(colors, dict) else {}
+    factory_all = factory_defaults if isinstance(factory_defaults, dict) else {}
+    styles = cfg.get("section_styles")
+    styles = dict(styles) if isinstance(styles, dict) else {}
+    themed = {
+        "header": (
+            palette.get("header_background", background),
+            palette.get("header_separator", border),
+        ),
+        "header_cells": (
+            palette.get("header_cell_background", panel),
+            palette.get("header_separator", border),
+        ),
+    }
+    for section, (themed_background, themed_border) in themed.items():
+        factory = factory_all.get(section, {})
+        factory = factory if isinstance(factory, dict) else {}
+        current = styles.get(section)
+        current = dict(current) if isinstance(current, dict) else {}
+        for key, themed_value in (
+            ("background", themed_background),
+            ("border", themed_border),
+        ):
+            saved = str(current.get(key, factory.get(key, "")) or "")
+            if saved.strip().upper() == str(
+                factory.get(key, "")
+            ).strip().upper():
+                current[key] = themed_value
+        styles[section] = current
+    return styles
 
 
 def fastest_position_label_rect(
