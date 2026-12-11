@@ -245,3 +245,29 @@ Impacto estimado para quem usa o overlay em corrida.
 Ordem sugerida de execução, se aprovadas: 4 (rápido e visível) → 1 → 2 →
 3 → 5, porque reaproveitam dados que o programa já recebe sem tocar nas
 fontes de telemetria. Itens 15 e 16 só depois de estudo de viabilidade.
+
+## Cálculo de voltas por categoria — fórmula e precisão
+
+Forma mais precisa defensável com os dados atuais (implementada em
+`src/widget/lap_projection.py`):
+
+1. **Instante da bandeirada pelo líder geral**: tempo restante +
+   posição dele na pista (distância da volta e tempo dentro da volta)
+   + ritmo recente dele sem pit contaminando (amarela não diminui o ritmo e não há safety car; só o pit contamina) (estimada/última
+   fora de ±15% da melhor volta são descartadas). A bandeirada é o
+   primeiro cruzamento dele estritamente depois de o relógio zerar;
+   cruzar antes de zerar, mesmo por milésimos, ganha mais uma volta.
+2. **Cruzamentos por categoria**: para cada categoria, contam-se os
+   cruzamentos do líder dela até esse instante, no ritmo típico dele.
+   As outras categorias completam a volta em que estão quando o líder
+   geral encerra, mesmo cruzando com o cronômetro já zerado.
+3. **Numeração exibida**: a volta atual é concluídas + 1, então o
+   total previsto usa a mesma numeração (volta em andamento na
+   bandeirada + fração dela), nunca uma volta atrás da volta atual.
+
+Limites de precisão: não há histórico de ritmo por setor nem previsão
+de tráfego ou pit futuro (além da perda configurada).
+O ritmo é tratado como constante, então o decimal é uma estimativa;
+o total inteiro só muda quando um cruzamento projetado atravessa o
+instante da bandeirada. Depois da bandeirada do líder geral, o
+horizonte trava e nenhuma categoria ganha volta fantasma.

@@ -15,6 +15,11 @@ class RaceLapProjection:
     finish_remaining_laps: float
     confirmed_laps_down: int = 0
     reference: str = ""
+    # Total na numeração da volta EXIBIDA (volta em andamento =
+    # concluídas + 1), para o cabeçalho "atual/total" não mostrar o
+    # total uma volta atrás da volta atual. Ver _display_total.
+    display_final_laps: float = 0.0
+    display_class_final_laps: float = 0.0
 
 
 def _number(source: Any, name: str) -> float:
@@ -51,8 +56,9 @@ def _lap_fraction(row: Any, track_length_m: float) -> float:
 def _lap_time(row: Any) -> float:
     """Ritmo típico do carro, sem deixar volta atípica virar referência.
 
-    Uma volta muito lenta (bandeira amarela geral, incidente, trânsito
-    pesado) não representa o ritmo com que as voltas restantes serão
+    Uma volta muito lenta de pit (no LMU bandeira amarela não
+    diminui o ritmo e não há safety car; só o pit contamina de
+    verdade) não representa o ritmo com que as voltas restantes serão
     feitas: usá-la subestima as voltas possíveis. Quando a melhor volta
     conhecida existe e o candidato está mais de 15% acima dela, ele é
     descartado e o próximo candidato é tentado; sem candidato são, a
@@ -65,7 +71,12 @@ def _lap_time(row: Any) -> float:
         value = _number(row, name)
         if not 3.0 <= value <= 1800.0:
             continue
-        if best and name != "best_lap_s" and value > best * 1.15:
+        if best and name != "best_lap_s" and not (
+            best * 0.85 <= value <= best * 1.15
+        ):
+            # Estimada/última muito acima da melhor = volta de pit
+            # contaminando (amarela não diminui o ritmo no LMU); muito abaixo = corte/erro de
+            # leitura. Nenhuma das duas é o ritmo da chegada.
             continue
         return value
     return best
@@ -74,7 +85,13 @@ def _lap_time(row: Any) -> float:
 def _time_to_line(row: Any, pace_s: float, track_length_m: float) -> float:
     estimated = _number(row, "estimated_lap_s")
     time_into = _number(row, "time_into_lap_s")
-    if estimated >= 3.0 and 0.0 <= time_into < estimated:
+    if (
+        estimated >= 3.0
+        and pace_s * 0.85 <= estimated <= pace_s * 1.15
+        and 0.0 <= time_into < estimated
+    ):
+        # Estimada do jogo coerente com o ritmo típico: ela já leva
+        # em conta o trecho da pista onde o carro está.
         return max(0.001, estimated - time_into)
     fraction = _lap_fraction(row, track_length_m)
     return max(0.001, pace_s * (1.0 - fraction))
@@ -219,6 +236,26 @@ def _confirmed_class_laps_down(
     return progress_down
 
 
+def _display_total(progress_at_finish: float) -> float:
+    """Converte progresso fracionário para a numeração exibida.
+
+    O progresso conta voltas CONCLUÍDAS + fração da volta atual
+    (16.2 = 16 concluídas, 20% da volta 17). A volta atual exibida
+    no cabeçalho é concluídas + 1 (17), então mostrar o progresso
+    puro como total deixa o total uma volta atrás da volta atual
+    (17/16.2, print da Joana). Na numeração exibida, o total é a
+    volta em andamento na bandeirada + a fração dela já percorrida:
+    16.2 -> 17.2, 18.6 -> 19.6. Progresso inteiro exato é cruzamento
+    na linha: 19.0 continua 19.0, sem inventar a volta 20.
+    """
+    value = max(0.0, float(progress_at_finish))
+    whole = math.floor(value + 1e-9)
+    fraction = value - whole
+    if fraction <= 1e-9:
+        return float(whole)
+    return whole + 1.0 + fraction
+
+
 def project_race_laps(
     session: Any,
     target: Any | None,
@@ -264,8 +301,20 @@ def project_race_laps(
        para a volta anterior. Corrida por voltas (``max_laps``) ignora
        o pit: o total é o limite oficial menos as voltas perdidas.
 
-    Ritmo típico (``_lap_time``) descarta volta muito lenta de amarela
-    geral/incidente como referência, para ela não contaminar a conta.
+    Ritmo típico (``_lap_time``) descarta volta muito lenta de pit
+    como referência (amarela não diminui o ritmo; sem safety car), para ela não contaminar a conta.
+
+    Precisão e limites: é a projeção mais precisa defensável com os
+    dados atuais — instante da bandeirada pelo líder geral (tempo
+    restante, posição dele na pista e ritmo recente sem pit contaminando)
+    e cruzamentos do líder de cada categoria até esse instante, com
+    a volta atual contando como volta em andamento
+    (``display_final_laps``, via ``_display_total``). Não há histórico
+    de ritmo por setor nem previsão de tráfego, pit futuro (além da
+    perda configurada): o ritmo é tratado como
+    constante, então o decimal é uma estimativa, não uma garantia;
+    o total inteiro (``finish_laps``) só muda quando um cruzamento
+    projetado atravessa o instante da bandeirada.
     """
     if target is None:
         return None
@@ -304,6 +353,10 @@ def project_race_laps(
             finish_laps=final,
             finish_remaining_laps=0.0,
             reference="finished",
+            display_final_laps=final,
+            display_class_final_laps=float(
+                max(0, _integer(class_leader, "laps"))
+            ),
         )
 
     laps_down = _confirmed_class_laps_down(
@@ -324,6 +377,8 @@ def project_race_laps(
             finish_remaining_laps=max(0.0, final - target_progress),
             confirmed_laps_down=laps_down,
             reference="fixed_laps",
+            display_final_laps=final,
+            display_class_final_laps=float(maximum),
         )
 
     overall_leader = min(rows, key=_overall_position, default=None)
@@ -401,4 +456,6 @@ def project_race_laps(
         finish_remaining_laps=max(0.0, finish - target_progress),
         confirmed_laps_down=laps_down,
         reference="overall_leader_checkered",
+        display_final_laps=_display_total(final),
+        display_class_final_laps=_display_total(class_final),
     )

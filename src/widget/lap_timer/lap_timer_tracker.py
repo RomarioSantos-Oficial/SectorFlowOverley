@@ -77,7 +77,10 @@ def estimate_laps(
     )
     if projection is None:
         return None, None
-    return projection.final_laps, projection.remaining_laps
+    # Exibição na numeração da volta em andamento (concluídas + 1),
+    # igual à volta atual do cabeçalho: sem isso o total previsto
+    # aparecia uma volta atrás da volta atual (17/16.2).
+    return projection.display_final_laps, projection.remaining_laps
 
 
 class LapTimerTracker:

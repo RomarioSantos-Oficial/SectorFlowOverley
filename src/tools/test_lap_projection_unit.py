@@ -236,6 +236,67 @@ class RaceLapProjectionTests(unittest.TestCase):
         self.assertAlmostEqual(after.final_laps, 16.9)
         self.assertEqual(before.finish_laps, after.finish_laps)
 
+    def test_display_total_is_not_one_lap_behind_current_lap(self) -> None:
+        # Print da Joana: Hypercar na volta 19 com total 18.6, LMP2
+        # na 18 com 17.8, LMGT3 na 17 com 16.2. O progresso conta
+        # concluídas + fração; a volta exibida é concluídas + 1.
+        # O total exibido usa a mesma numeração da volta atual.
+        hyper = self.driver(
+            position=1, class_position=1, vehicle_class="HYPERCAR",
+            laps=18, distance=3000.0, pace=49.0,
+        )
+        lmp2 = self.driver(
+            position=3, class_position=1, vehicle_class="LMP2",
+            laps=17, distance=4000.0, pace=51.0, laps_behind=1,
+        )
+        gt = self.driver(
+            position=5, class_position=1, vehicle_class="LMGT3",
+            laps=16, distance=1000.0, pace=55.0, laps_behind=2,
+        )
+        session = SessionData(
+            session=10,
+            remaining_time_s=0.0,
+            game_phase=8,
+            track_length_m=5000.0,
+            drivers=[hyper, lmp2, gt],
+        )
+
+        for row, current, display, finish in (
+            (hyper, 19, 19.6, 19.0),
+            (lmp2, 18, 18.8, 18.0),
+            (gt, 17, 17.2, 17.0),
+        ):
+            result = project_race_laps(session, row, [row])
+            self.assertIsNotNone(result)
+            self.assertAlmostEqual(result.display_final_laps, display)
+            self.assertGreaterEqual(result.display_final_laps, current)
+            self.assertEqual(result.finish_laps, finish)
+
+    def test_pit_pace_does_not_contaminate_projection(self) -> None:
+        # Estimada/última contaminadas por pit (muito
+        # acima da melhor) não viram ritmo da chegada.
+        leader = self.driver(
+            position=1, class_position=1, vehicle_class="HYPERCAR",
+            laps=10, distance=500.0, pace=180.0,
+        )
+        leader.best_lap_s = 100.0
+        leader.estimated_lap_s = 170.0
+        leader.time_into_lap_s = 80.0
+        session = SessionData(
+            session=10,
+            remaining_time_s=0.0,
+            track_length_m=1000.0,
+            drivers=[leader],
+        )
+
+        result = project_race_laps(session, leader, [leader])
+
+        self.assertIsNotNone(result)
+        # Ritmo típico 100 s, metade da pista: bandeirada em 50 s,
+        # total inteiro 11, sem inflar pelo ritmo contaminado.
+        self.assertAlmostEqual(result.global_finish_horizon_s or 0.0, 50.0)
+        self.assertEqual(result.finish_laps, 11.0)
+
     def test_official_laps_behind_overall_leader_is_not_class_lap_down(self) -> None:
         # Líder geral ultrapassou o jogador antes do líder da classe:
         # o oficial marca +1 contra o jogador, mas dentro da categoria
