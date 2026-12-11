@@ -47,7 +47,9 @@ class LogoCleanTests(unittest.TestCase):
             ROOT / "src/widget/delta/delta_renderer.py"
         ).read_text(encoding="utf-8")
         start = source.index("def _draw_fastest_lap(")
-        end = source.index("def ", start + 10)
+        # Próximo método da classe (mesma indentação), não a função
+        # aninhada segment_rect dentro do próprio método.
+        end = source.index("\n    def ", start + 10)
         section = source[start:end]
         self.assertNotIn("drawRoundedRect", section)
         self.assertIn("drawPixmap", section)

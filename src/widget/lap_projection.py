@@ -233,16 +233,14 @@ def _confirmed_class_laps_down(
         if target_progress is None
         else target_progress
     )
-    # Voltas completadas diferentes confirmam a volta a menos mesmo
-    # com o alvo fisicamente à frente na fração da pista.
-    completed_down = max(
-        0,
-        _integer(class_leader, "laps") - _integer(target, "laps"),
-    )
-    progress_down = max(
-        completed_down,
-        max(0, int(math.floor(progress_gap + 1e-6))),
-    )
+    # Volta a menos é progresso total uma volta atrás, não só o
+    # contador de concluídas diferente: líder com 5 concluídas no
+    # início da pista e alvo com 4 concluídas a 40% da volta estão
+    # na mesma volta de corrida (diferença de progresso 0,6), e o
+    # alvo ainda completa o total oficial. Sem distância na pista,
+    # o progresso cai para as concluídas e a diferença continua
+    # valendo como antes.
+    progress_down = max(0, int(math.floor(progress_gap + 1e-6)))
     target_behind = _integer(target, "laps_behind_leader", -1)
     leader_behind = _integer(class_leader, "laps_behind_leader", -1)
     if target_behind >= 0 and leader_behind >= 0:
@@ -606,22 +604,32 @@ def project_race_laps(
         class_finish,
         max(class_progress, class_progress + horizon / class_pace),
     )
-    final = max(
-        target_progress,
-        class_final - laps_down,
-    )
-    finish = max(
-        float(target_completed),
-        class_finish - laps_down,
-    )
+    # Total do alvo pelo ritmo e cruzamentos DELE até a bandeirada:
+    # usar o progresso do líder da categoria menos as voltas atrás
+    # supõe o ritmo do líder para o alvo e inflava o total do
+    # jogador uma volta atrás (cabeçalho baseado nele, regra da
+    # Joana). Sem ritmo do alvo, vale a conta pela categoria.
+    target_pace = _lap_time(target)
+    if target_pace >= 3.0:
+        target_crossings = _crossings_until_checkered(
+            target, horizon, target_pace, track_length_m
+        )
+        finish = float(target_completed + target_crossings)
+        final = min(
+            finish,
+            max(target_progress, target_progress + horizon / target_pace),
+        )
+    else:
+        target_crossings = class_crossings
+        final = max(target_progress, class_final - laps_down)
+        finish = max(float(target_completed), class_finish - laps_down)
     pit_loss = max(0.0, float(pit_loss_s or 0.0))
     if pit_loss > 0.0:
         # Parada ainda prevista do alvo: o progresso dele no horizonte
         # da bandeirada atrasa pit_loss/ritmo voltas. O total inteiro
         # só diminui se o atraso empurrar o cruzamento final para a
         # volta anterior (teto do total fracionário ajustado).
-        target_pace = _lap_time(target) or class_pace
-        pit_laps = pit_loss / target_pace
+        pit_laps = pit_loss / (target_pace or class_pace)
         final = max(target_progress, final - pit_laps)
         finish = min(
             finish,
@@ -640,6 +648,7 @@ def project_race_laps(
             class_final = max(class_progress, class_final - pit_laps)
     if horizon <= 0.0:
         signed_margin = math.inf
+        signed_class_margin = math.inf
     else:
         # Fronteiras que viram o total inteiro: cruzamento do líder
         # geral perto do zero do cronômetro e cruzamento do líder da
@@ -654,9 +663,14 @@ def project_race_laps(
         flipped_horizon = horizon + (
             overall_pace if signed_overall < 0.0 else -overall_pace
         )
+        decisive_row = target if target_pace >= 3.0 else class_leader
+        decisive_pace = target_pace if target_pace >= 3.0 else class_pace
+        decisive_crossings = (
+            target_crossings if target_pace >= 3.0 else class_crossings
+        )
         if _crossings_until_checkered(
-            class_leader, flipped_horizon, class_pace, track_length_m
-        ) == class_crossings:
+            decisive_row, flipped_horizon, decisive_pace, track_length_m
+        ) == decisive_crossings:
             signed_overall = math.inf
         same_leader = class_leader is overall_leader or (
             _integer(class_leader, "slot_id", -1) > 0
@@ -675,10 +689,25 @@ def project_race_laps(
                 horizon,
             )
         )
+        # Margem decisiva do total do ALVO: cruzamento dele perto
+        # do horizonte, não o do líder da categoria quando o alvo
+        # é o jogador uma volta atrás (cálculo baseado nele).
+        if target_pace >= 3.0 and decisive_row is not class_leader:
+            signed_target = _signed_boundary_margin_s(
+                _time_to_line(target, target_pace, track_length_m),
+                target_pace,
+                horizon,
+            )
+        else:
+            signed_target = signed_class
         signed_margin = min(
+            (signed_overall, signed_target), key=abs
+        )
+        signed_class_margin = min(
             (signed_overall, signed_class), key=abs
         )
     margin = abs(signed_margin)
+    class_margin = abs(signed_class_margin)
     return RaceLapProjection(
         final_laps=final,
         remaining_laps=max(0.0, final - target_progress),
@@ -692,7 +721,7 @@ def project_race_laps(
             _display_total(final), finish, signed_margin
         ),
         display_class_final_laps=_tight_display(
-            _display_total(class_final), class_finish, signed_margin
+            _display_total(class_final), class_finish, signed_class_margin
         ),
         finish_margin_s=margin,
         signed_finish_margin_s=signed_margin,

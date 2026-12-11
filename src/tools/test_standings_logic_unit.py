@@ -374,7 +374,13 @@ class StandingsLogicUnitTests(unittest.TestCase):
         projections = {
             category.class_key: category.total_laps_text for category in categories
         }
-        self.assertEqual(projections["HYPERCAR"], "14.0")
+        # Jogador 1+ volta atrás do líder da categoria: total pelo
+        # ritmo/cruzamentos dele até a bandeirada do líder geral
+        # (progresso 6,2 + 672 s a 92 s/volta = volta 14 a 50%),
+        # na numeração exibida, nunca uma volta atrás. O cruzamento
+        # decisivo do líder geral cai 8 s antes do zero, então o
+        # decimal desliza um pouco para o inteiro garantido: 14.4.
+        self.assertEqual(projections["HYPERCAR"], "14.4")
         self.assertEqual(projections["LMP2"], "17.0")
 
     def test_finished_driver_does_not_gain_nonexistent_next_lap(self) -> None:
