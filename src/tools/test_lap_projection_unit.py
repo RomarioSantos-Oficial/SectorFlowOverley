@@ -329,9 +329,11 @@ class RaceLapProjectionTests(unittest.TestCase):
 
     def test_stabilizer_holds_total_until_evidence_is_sustained(self) -> None:
         # Ritmo oscilando na fronteira: total alterna 19/18 a cada
-        # amostra com margem fraca. O exibido não pisca; só troca
-        # quando o novo total se sustenta.
+        # amostra com margem fraca. O inteiro segurado não pisca e o
+        # decimal desliza suave (18.9 <-> 19.0, pedido da Joana),
+        # sem saltar entre 18.0 e 19.0.
         def projection(finish: float) -> RaceLapProjection:
+            tight = finish == 19.0
             return RaceLapProjection(
                 final_laps=finish,
                 remaining_laps=1.0,
@@ -339,31 +341,67 @@ class RaceLapProjectionTests(unittest.TestCase):
                 global_finish_horizon_s=70.0,
                 finish_laps=finish,
                 finish_remaining_laps=1.0,
-                display_final_laps=finish,
-                display_class_final_laps=finish,
+                display_final_laps=19.0 if tight else 18.9,
+                display_class_final_laps=19.0 if tight else 18.9,
                 finish_margin_s=1.0,
+                signed_finish_margin_s=1.0 if tight else -1.0,
             )
 
         stabilizer = LapTotalStabilizer()
         shown = []
+        integers = []
         now = 1000.0
         for finish in (19.0, 18.0, 19.0, 18.0, 19.0, 18.0, 19.0, 18.0):
-            shown.append(
-                stabilizer.update("HYPERCAR", projection(finish), now)
-                .display_final_laps
+            result = stabilizer.update(
+                "HYPERCAR", projection(finish), now
             )
+            shown.append(result.display_final_laps)
+            integers.append(result.finish_laps)
             now += 0.5
-        self.assertEqual(shown, [19.0] * 8)
-        # Evidência sustentada do novo total por 2 s: troca uma vez.
-        self.assertEqual(
-            stabilizer.update("HYPERCAR", projection(18.0), now)
-            .display_final_laps,
-            19.0,
+        self.assertEqual(shown, [19.0, 18.9] * 4)
+        self.assertEqual(integers, [19.0] * 8)
+        # Evidência sustentada do novo total por 2 s: o inteiro troca
+        # uma vez, com o decimal já perto dele, sem salto.
+        held = stabilizer.update("HYPERCAR", projection(18.0), now)
+        self.assertEqual(held.finish_laps, 19.0)
+        self.assertEqual(held.display_final_laps, 18.9)
+        accepted = stabilizer.update(
+            "HYPERCAR", projection(18.0), now + 2.0
         )
+        self.assertEqual(accepted.finish_laps, 18.0)
+        self.assertEqual(accepted.display_final_laps, 18.9)
+
+    def test_tight_boundary_display_slides_18_9_to_19_0(self) -> None:
+        # Pedido da Joana: em vez de variar entre 19 e 18, apertado
+        # pode ser de 18.9 a 19.0. Líder geral na volta 17, 70 s
+        # restantes: conforme o ritmo aperta, o decimal exibido
+        # desliza suave até 19.0, sem saltar o inteiro de uma vez.
+        shown = []
+        for pace in (54.0, 52.0, 51.0, 50.0, 49.0):
+            hyper = self.driver(
+                position=1, class_position=1, vehicle_class="HYPERCAR",
+                laps=16, distance=2900.0, pace=pace,
+            )
+            session = SessionData(
+                session=10,
+                remaining_time_s=70.0,
+                track_length_m=5000.0,
+                drivers=[hyper],
+            )
+            result = project_race_laps(session, hyper, [hyper])
+            self.assertIsNotNone(result)
+            shown.append(
+                (result.finish_laps, round(result.display_final_laps, 1))
+            )
         self.assertEqual(
-            stabilizer.update("HYPERCAR", projection(18.0), now + 2.0)
-            .display_final_laps,
-            18.0,
+            shown,
+            [
+                (18.0, 18.3),
+                (18.0, 18.6),
+                (18.0, 18.8),
+                (18.0, 18.9),
+                (19.0, 19.0),
+            ],
         )
 
     def test_stabilizer_strong_margin_changes_immediately(self) -> None:

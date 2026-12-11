@@ -28,6 +28,13 @@ class RaceLapProjection:
     # estabilizador usa isto para só trocar o total com evidência
     # sustentada. Infinito = total certo (fixo/finished/bandeirada).
     finish_margin_s: float = math.inf
+    # Mesma margem com sinal: positivo = cruzamento decisivo antes
+    # da fronteira (volta extra garantida), negativo = cruzamento
+    # depois da fronteira (volta extra perdida por pouco). É o que
+    # permite o decimal exibido deslizar suavemente perto da
+    # fronteira (18.9 -> 19.0 quando aperta, pedido da Joana), em
+    # vez de saltar entre 18.0 e 19.0.
+    signed_finish_margin_s: float = math.inf
 
 
 def _number(source: Any, name: str) -> float:
@@ -273,15 +280,57 @@ def _display_total(progress_at_finish: float) -> float:
     return whole + 1.0 + fraction
 
 
-def _boundary_margin_s(
+def _signed_boundary_margin_s(
     next_line_s: float, pace_s: float, boundary_s: float
 ) -> float:
-    """Segundos entre o cruzamento projetado mais próximo e a fronteira."""
+    """Margem com sinal do cruzamento projetado mais próximo.
+
+    Positivo: o cruzamento decisivo cai antes da fronteira (a volta
+    extra está garantida por essa margem). Negativo: cai depois (a
+    volta extra foi perdida por essa margem).
+    """
     if pace_s < 3.0:
         return math.inf
     steps = (boundary_s - next_line_s) / pace_s
     nearest = next_line_s + round(steps) * pace_s
-    return abs(nearest - boundary_s)
+    return boundary_s - nearest
+
+
+def _boundary_margin_s(
+    next_line_s: float, pace_s: float, boundary_s: float
+) -> float:
+    """Segundos entre o cruzamento projetado mais próximo e a fronteira."""
+    return abs(_signed_boundary_margin_s(next_line_s, pace_s, boundary_s))
+
+
+# Janela, em segundos de margem, em que o decimal exibido desliza
+# suavemente até o inteiro da fronteira. Fora dela o decimal é o da
+# projeção pura; dentro, quanto mais apertado, mais perto do inteiro
+# decisivo: margem de 1 s abaixo da fronteira mostra 18.9, e ao
+# garantir a volta mostra 19.0 — sem saltar entre 18.0 e 19.0.
+_TIGHT_WINDOW_S = 10.0
+
+
+def _tight_display(
+    display: float, finish: float, signed_margin_s: float
+) -> float:
+    """Decimal exibido com transição suave perto da fronteira.
+
+    O inteiro da fronteira é ``finish`` quando a volta extra está
+    garantida (margem positiva) e ``finish + 1`` quando ela foi
+    perdida por pouco (margem negativa): dos dois lados o decimal
+    converge para o mesmo inteiro conforme a margem aperta, então
+    a exibição é contínua através da fronteira. O total inteiro
+    (``finish_laps``) não muda; isto é só a exibição.
+    """
+    if not math.isfinite(signed_margin_s):
+        return display
+    margin = abs(signed_margin_s)
+    if margin >= _TIGHT_WINDOW_S:
+        return display
+    boundary = finish if signed_margin_s >= 0.0 else finish + 1.0
+    weight = 1.0 - margin / _TIGHT_WINDOW_S
+    return display + weight * (boundary - display)
 
 
 class LapTotalStabilizer:
@@ -347,14 +396,15 @@ class LapTotalStabilizer:
             self._accepted[key] = projection
             self._candidate.pop(key, None)
             return projection
-        # Segura o total aceito (inteiro e decimal exibidos) até a
-        # evidência sustentar a troca; o restante da projeção nova
-        # (restantes, horizonte) continua valendo.
+        # Segura só o total INTEIRO aceito até a evidência sustentar
+        # a troca. O decimal exibido vem da projeção nova, que perto
+        # da fronteira já desliza suavemente (18.9 -> 19.0 quando
+        # aperta): congelar o decimal faria ele saltar de uma vez
+        # ao aceitar, e passar o decimal puro dos dois lados da
+        # fronteira converge para o mesmo inteiro, sem piscar.
         return replace(
             projection,
             finish_laps=accepted.finish_laps,
-            display_final_laps=accepted.display_final_laps,
-            display_class_final_laps=accepted.display_class_final_laps,
         )
 
 
@@ -550,23 +600,46 @@ def project_race_laps(
             # categoria também atrasa com a parada dele.
             class_final = max(class_progress, class_final - pit_laps)
     if horizon <= 0.0:
-        margin = math.inf
+        signed_margin = math.inf
     else:
         # Fronteiras que viram o total inteiro: cruzamento do líder
         # geral perto do zero do cronômetro e cruzamento do líder da
-        # categoria perto do horizonte da bandeirada.
-        margin = min(
-            _boundary_margin_s(
-                _time_to_line(overall_leader, overall_pace, track_length_m),
-                overall_pace,
-                remaining_s,
-            ),
-            _boundary_margin_s(
+        # categoria perto do horizonte da bandeirada. A decisiva é a
+        # de menor margem; a do líder geral só conta se virar o
+        # horizonte realmente mudar os cruzamentos da categoria.
+        signed_overall = _signed_boundary_margin_s(
+            _time_to_line(overall_leader, overall_pace, track_length_m),
+            overall_pace,
+            remaining_s,
+        )
+        flipped_horizon = horizon + (
+            overall_pace if signed_overall < 0.0 else -overall_pace
+        )
+        if _crossings_until_checkered(
+            class_leader, flipped_horizon, class_pace, track_length_m
+        ) == class_crossings:
+            signed_overall = math.inf
+        same_leader = class_leader is overall_leader or (
+            _integer(class_leader, "slot_id", -1) > 0
+            and _integer(class_leader, "slot_id", -1)
+            == _integer(overall_leader, "slot_id", -2)
+        )
+        # Líder da categoria = líder geral: o horizonte É o
+        # cruzamento dele, margem zero por definição, não fronteira
+        # apertada. A fronteira dele é o zero do cronômetro, acima.
+        signed_class = (
+            math.inf
+            if same_leader
+            else _signed_boundary_margin_s(
                 _time_to_line(class_leader, class_pace, track_length_m),
                 class_pace,
                 horizon,
-            ),
+            )
         )
+        signed_margin = min(
+            (signed_overall, signed_class), key=abs
+        )
+    margin = abs(signed_margin)
     return RaceLapProjection(
         final_laps=final,
         remaining_laps=max(0.0, final - target_progress),
@@ -576,7 +649,12 @@ def project_race_laps(
         finish_remaining_laps=max(0.0, finish - target_progress),
         confirmed_laps_down=laps_down,
         reference="overall_leader_checkered",
-        display_final_laps=_display_total(final),
-        display_class_final_laps=_display_total(class_final),
+        display_final_laps=_tight_display(
+            _display_total(final), finish, signed_margin
+        ),
+        display_class_final_laps=_tight_display(
+            _display_total(class_final), class_finish, signed_margin
+        ),
         finish_margin_s=margin,
+        signed_finish_margin_s=signed_margin,
     )
