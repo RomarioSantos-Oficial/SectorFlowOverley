@@ -30,7 +30,10 @@ from src.widget.fuel_time.fuel_time_widget import FuelTimeWidget
 from src.widget.lap_timer.lap_timer_widget import LapTimerWidget
 from src.widget.url.network_share import (
     privacy_desired as _privacy_desired,
+    privacy_enabled as _privacy_enabled,
+    privacy_session_fields as _privacy_session_fields,
     privacy_status_reason as _privacy_status_reason,
+    sharing_enabled as _sharing_enabled,
 )
 from src.widget.url.url_server_widget import UrlServerWidget
 from src.widget.radar.radar_widget import RadarWidget
@@ -1037,6 +1040,13 @@ class OverlayManager(QObject):
             "reason": reason,
             "desired": desired,
             "overlays_active": bool(overlays_active),
+            "hide_setup_enabled": _privacy_enabled(config),
+            "sharing_enabled": _sharing_enabled(config),
+            "configured_port": config.get("port", 8765),
+            "controller_exists": isinstance(
+                self.widgets.get("url"), UrlServerWidget
+            ),
+            **_privacy_session_fields(session),
         }
         _url = self.widgets.get("url")
         if not isinstance(_url, UrlServerWidget) and config_bool(
@@ -1047,6 +1057,7 @@ class OverlayManager(QObject):
             _url = self.create_url()
         if isinstance(_url, UrlServerWidget):
             _url.set_privacy_desired(desired, reason)
+            self._privacy_status["controller_exists"] = True
             self._privacy_status.update(_url.privacy_status())
             self._privacy_status["overlays_active"] = bool(overlays_active)
 
@@ -1416,6 +1427,13 @@ class OverlayManager(QObject):
         if isinstance(url_widget, UrlServerWidget):
             url_widget.set_output_active(self.session_active or self.edit_mode)
         self.session_active_changed.emit(self.session_active)
+        # Standings sumiu/apareceu e o gatilho da protecao: reavalia
+        # neste exato momento com a ultima sessao conhecida, sem
+        # depender do proximo tick do runner.
+        if self._last_privacy_session is not None:
+            self.update_privacy_state(
+                self._last_privacy_session, self.session_active
+            )
 
     def _update_due(self, widget_id: str, now: float) -> bool:
         interval = effective_interval(

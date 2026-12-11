@@ -966,5 +966,7 @@
   "OBS acessou a tela de proteção há {seconds}s": "OBS cargó la pantalla de protección hace {seconds}s",
   "Servidor: {server} · porta {port} · {access}": "Servidor: {server} · puerto {port} · {access}",
   "respondendo": "respondiendo",
-  "parado": "detenido"
+  "parado": "detenido",
+  "Copiar diagnóstico da proteção": "Copiar diagnóstico de la protección",
+  "Diagnóstico copiado — cole na conversa": "Diagnóstico copiado — pégalo en el chat"
 }

@@ -964,5 +964,7 @@
   "OBS acessou a tela de proteção há {seconds}s": "OBS wczytał ekran ochrony {seconds}s temu",
   "Servidor: {server} · porta {port} · {access}": "Serwer: {server} · port {port} · {access}",
   "respondendo": "odpowiada",
-  "parado": "zatrzymany"
+  "parado": "zatrzymany",
+  "Copiar diagnóstico da proteção": "Kopiuj diagnostykę ochrony",
+  "Diagnóstico copiado — cole na conversa": "Diagnostyka skopiowana — wklej ją na czacie"
 }

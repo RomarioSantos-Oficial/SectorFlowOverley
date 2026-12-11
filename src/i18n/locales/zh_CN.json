@@ -964,5 +964,7 @@
   "OBS acessou a tela de proteção há {seconds}s": "OBS 在 {seconds} 秒前加载了保护画面",
   "Servidor: {server} · porta {port} · {access}": "服务器：{server} · 端口 {port} · {access}",
   "respondendo": "正在响应",
-  "parado": "已停止"
+  "parado": "已停止",
+  "Copiar diagnóstico da proteção": "复制保护诊断",
+  "Diagnóstico copiado — cole na conversa": "诊断已复制 — 粘贴到聊天中"
 }

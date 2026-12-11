@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import socket
 import sys
 import threading
@@ -19,8 +20,10 @@ from .network_share import (
     PrivacyGate,
     privacy_active,
     PRIVACY_SCREEN_PATH,
+    PRIVACY_STATE_PATH,
     privacy_display_mode,
     privacy_screen_html,
+    privacy_state_payload,
 )
 from .url_page import index_html
 from src.widget.base.config_defaults import config_bool
@@ -68,6 +71,8 @@ class UrlServerWidget(QWidget):
         self._privacy_reason = "waiting_garage"
         self._privacy_screen_requests = 0
         self._privacy_screen_last_at = 0.0
+        self._privacy_state_version = 0
+        self._privacy_route_last_response = "nenhuma"
         self._privacy_image_cache: tuple[bytes, str] | None = None
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
@@ -163,6 +168,11 @@ class UrlServerWidget(QWidget):
             self._privacy_desired = desired
             if reason:
                 self._privacy_reason = str(reason)
+        if now_protected != was:
+            # Versao muda a cada troca: a pagina do OBS detecta pelo
+            # polling e troca a imagem sem cache da pagina antiga.
+            with self._lock:
+                self._privacy_state_version += 1
         if now_protected and not was:
             # Entrando na protecao: nenhum frame anterior pode vazar.
             with self._lock:
@@ -186,6 +196,9 @@ class UrlServerWidget(QWidget):
                 "privacy_screen_last_age_s": (
                     max(0.0, now - last_at) if last_at else None
                 ),
+                "state_version": self._privacy_state_version,
+                "route_last_response": self._privacy_route_last_response,
+                "output_active": self.output_active,
                 "last_error": self.last_error,
             }
 
@@ -272,20 +285,32 @@ class UrlServerWidget(QWidget):
                     # (ativar no menu/editor) sem depender de widget.
                     payload = b"ok"; self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 elif path == PRIVACY_SCREEN_PATH:
+                    protected = owner.privacy_protected
                     with owner._lock:
                         owner._privacy_screen_requests += 1
                         owner._privacy_screen_last_at = time.monotonic()
-                    # Fonte dedicada para deixar fixa no OBS: imagem
-                    # so no estado protegido; fora da garagem/no
-                    # controle, pagina transparente (fonte some).
-                    self._send_html(privacy_screen_html(owner.privacy_protected, mode=privacy_display_mode(owner.config)))
+                        owner._privacy_route_last_response = (
+                            "imagem" if protected else "transparente"
+                        )
+                        version = owner._privacy_state_version
+                    # Fonte dedicada fixa no OBS: pagina unica com
+                    # polling JS de /privacy-state (sem meta refresh,
+                    # que o OBS pode segurar com a transparente velha).
+                    self._send_html(privacy_screen_html(protected, mode=privacy_display_mode(owner.config), version=version))
+                elif path == PRIVACY_STATE_PATH:
+                    protected = owner.privacy_protected
+                    with owner._lock:
+                        owner._privacy_screen_last_at = time.monotonic()
+                        version = owner._privacy_state_version
+                        reason = owner._privacy_reason
+                    self._send_json(privacy_state_payload(protected, reason, version))
                 elif path == "/privacy-image":
                     payload, mime = owner._privacy_image()
                     self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 elif owner.privacy_protected and (path == "/" or path == "/index.html" or path.startswith("/widget/")):
                     # Painel e widgets individuais: so a imagem de
                     # protecao, sem lista nem dado de setup/telemetria.
-                    self._send_html(privacy_screen_html(True, mode=privacy_display_mode(owner.config)))
+                    self._send_html(privacy_screen_html(True, mode=privacy_display_mode(owner.config), version=owner._privacy_state_version))
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]
@@ -324,8 +349,20 @@ class UrlServerWidget(QWidget):
                         + html.escape(tr("Widgets compartilhados"))
                         + "</a></body>")
                 payload = text.encode("utf-8"); self.send_response(404); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+            def _send_no_cache(self, payload: bytes, content_type: str):
+                # Anti-cache forte: fonte do OBS/navegador nunca pode
+                # segurar a pagina transparente antiga na garagem.
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Expires", "0")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers(); self.wfile.write(payload)
             def _send_html(self, text: str):
-                payload=text.encode("utf-8"); self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                self._send_no_cache(text.encode("utf-8"), "text/html; charset=utf-8")
+            def _send_json(self, data: dict):
+                self._send_no_cache(json.dumps(data).encode("utf-8"), "application/json")
             def log_message(self, *_args): pass
         last_exc: OSError | None = None
         for candidate in dict.fromkeys((host, "0.0.0.0")):

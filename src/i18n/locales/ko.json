@@ -964,5 +964,7 @@
   "OBS acessou a tela de proteção há {seconds}s": "OBS가 {seconds}초 전에 보호 화면을 불러옴",
   "Servidor: {server} · porta {port} · {access}": "서버: {server} · 포트 {port} · {access}",
   "respondendo": "응답 중",
-  "parado": "중지됨"
+  "parado": "중지됨",
+  "Copiar diagnóstico da proteção": "보호 진단 복사",
+  "Diagnóstico copiado — cole na conversa": "진단이 복사되었습니다 — 채팅에 붙여넣으세요"
 }
