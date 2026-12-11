@@ -20,7 +20,7 @@ from .network_share import (
     privacy_active,
     PRIVACY_SCREEN_PATH,
     privacy_display_mode,
-    protection_html,
+    privacy_screen_html,
 )
 from .url_page import index_html
 from src.widget.base.config_defaults import config_bool
@@ -246,18 +246,17 @@ class UrlServerWidget(QWidget):
                     # (ativar no menu/editor) sem depender de widget.
                     payload = b"ok"; self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 elif path == PRIVACY_SCREEN_PATH:
-                    # Link direto da tela de protecao (fonte separada
-                    # no navegador/OBS): sempre so a imagem no modo
-                    # escolhido, dentro ou fora da garagem. Nunca
-                    # setup/telemetria, mesmo com a protecao inativa.
-                    self._send_html(protection_html(mode=privacy_display_mode(owner.config)))
+                    # Fonte dedicada para deixar fixa no OBS: imagem
+                    # so no estado protegido; fora da garagem/no
+                    # controle, pagina transparente (fonte some).
+                    self._send_html(privacy_screen_html(owner.privacy_protected, mode=privacy_display_mode(owner.config)))
                 elif path == "/privacy-image":
                     payload, mime = owner._privacy_image()
                     self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 elif owner.privacy_protected and (path == "/" or path == "/index.html" or path.startswith("/widget/")):
                     # Painel e widgets individuais: so a imagem de
                     # protecao, sem lista nem dado de setup/telemetria.
-                    self._send_html(protection_html(mode=privacy_display_mode(owner.config)))
+                    self._send_html(privacy_screen_html(True, mode=privacy_display_mode(owner.config)))
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]

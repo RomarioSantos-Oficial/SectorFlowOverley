@@ -608,7 +608,7 @@ def protection_html(title: str = "SectorFlow", mode: str = "centered") -> str:
         body_style = "display:flex;align-items:center;justify-content:center"
     return (
         '<!doctype html><html><head><meta charset="utf-8">'
-        '<meta http-equiv="refresh" content="3">'
+        '<meta http-equiv="refresh" content="1">'
         f"<title>{safe_title}</title>"
         "<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;"
         f"background:#000}}{body_style and 'body{' + body_style + '}' or ''}"
@@ -642,6 +642,74 @@ def player_in_session(session: Any) -> bool:
         return False
 
 
+def _player_driver(session: Any) -> Any:
+    for driver in list(getattr(session, "drivers", []) or []):
+        if bool(getattr(driver, "is_player", False)):
+            return driver
+    return None
+
+
+def _number(value: Any) -> float:
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def player_driving_evidence(session: Any) -> bool:
+    """Sinais redundantes de que ela pegou o carro/saiu da garagem.
+
+    O print da Joana mostrou a imagem presa na pista: confiar so em
+    in_garage/in_control e fragil se um sinal ficar preso ou nunca
+    virar verdadeiro na fonte dela. Carro em movimento, ou na pista
+    fora dos boxes com sessao sincronizada, libera a protecao mesmo
+    com in_garage preso. Parado na garagem (boxes, sem movimento)
+    continua protegido.
+    """
+    if session is None:
+        return False
+    if getattr(session, "in_control_of_vehicle", None) is True:
+        return True
+    driver = _player_driver(session)
+    speeds = [
+        _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
+        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
+    ]
+    if max(speeds) > 5.0:
+        return True
+    try:
+        location = int(getattr(session, "application_location", 0) or 0)
+    except (TypeError, ValueError):
+        location = 0
+    return bool(
+        location == 3
+        and driver is not None
+        and not bool(getattr(driver, "in_pits", False))
+        and bool(getattr(session, "player_synced", False))
+        and getattr(session, "in_monitor", None) is not True
+    )
+
+
+def privacy_screen_html(protected: bool, mode: str = "centered") -> str:
+    """Fonte dedicada /privacy-screen para deixar fixa no OBS.
+
+    Protegido: so a imagem. Fora da garagem/no controle: pagina
+    transparente (a fonte some da cena), recarregando a cada segundo
+    para a imagem entrar/sair sozinha. Antes esta rota mostrava a
+    imagem sempre, entao a fonte ficava ativada na pista.
+    """
+    if protected:
+        return protection_html(mode=mode)
+    return (
+        '<!doctype html><html><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="1">'
+        "<title>SectorFlow</title>"
+        "<style>html,body{margin:0;width:100%;height:100%;"
+        "overflow:hidden;background:transparent}</style></head>"
+        "<body></body></html>"
+    )
+
+
 def privacy_desired(config: dict[str, Any], session: Any) -> bool:
     """Gatilho continuo da protecao, regra final da Joana.
 
@@ -654,9 +722,11 @@ def privacy_desired(config: dict[str, Any], session: Any) -> bool:
         return False
     if not player_in_session(session):
         return False
+    if player_driving_evidence(session):
+        return False
     if not player_in_garage(session):
         return False
-    return getattr(session, "in_control_of_vehicle", None) is not True
+    return True
 
 
 class PrivacyGate:

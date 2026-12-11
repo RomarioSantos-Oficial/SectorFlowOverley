@@ -22,6 +22,8 @@ from src.widget.url.network_share import (
     privacy_enabled,
     privacy_url,
     protection_html,
+    privacy_screen_html,
+    player_driving_evidence,
 )
 
 ON = {"hide_setup_in_garage": True}
@@ -79,6 +81,31 @@ class PrivacyTriggerTests(unittest.TestCase):
         # Controle desconhecido na garagem: protege.
         self.assertTrue(privacy_desired(ON, self._session(
             in_control_of_vehicle=None)))
+
+    def test_stuck_garage_signal_releases_when_driving(self) -> None:
+        # Print da Joana: imagem presa na pista dirigindo.
+        moving = self._session(drivers=[types.SimpleNamespace(
+            is_player=True, in_garage=True, in_pits=True, speed_kmh=87.0)])
+        self.assertTrue(player_driving_evidence(moving))
+        self.assertFalse(privacy_desired(ON, moving))
+        # Parado na pista fora dos boxes, sinal de garagem preso.
+        on_track = self._session(player_synced=True, in_monitor=False,
+            drivers=[types.SimpleNamespace(
+                is_player=True, in_garage=True, in_pits=False, speed_kmh=0.0)])
+        self.assertFalse(privacy_desired(ON, on_track))
+        # Parado na garagem (boxes, sem movimento): mantem.
+        parked = self._session(player_synced=True, in_monitor=False,
+            drivers=[types.SimpleNamespace(
+                is_player=True, in_garage=True, in_pits=True, speed_kmh=0.0)])
+        self.assertTrue(privacy_desired(ON, parked))
+
+    def test_privacy_screen_transparent_outside_garage(self) -> None:
+        page = privacy_screen_html(False)
+        self.assertIn("background:transparent", page)
+        self.assertNotIn("/privacy-image", page)
+        self.assertIn('content="1"', page)
+        protected = privacy_screen_html(True)
+        self.assertIn("/privacy-image", protected)
 
     def test_gate_enters_immediately_exits_after_short_debounce(self) -> None:
         gate = PrivacyGate()
@@ -154,10 +181,10 @@ class ProtectionPageTests(unittest.TestCase):
                   encoding="utf-8") as handle:
             source = handle.read()
         self.assertIn("path == PRIVACY_SCREEN_PATH", source)
-        route = source.split("path == PRIVACY_SCREEN_PATH", 1)[1][:400]
-        self.assertIn("protection_html", route)
+        route = source.split("path == PRIVACY_SCREEN_PATH", 1)[1][:500]
+        # Fonte fixa no OBS: imagem so protegido; fora, transparente.
+        self.assertIn("privacy_screen_html(owner.privacy_protected", route)
         self.assertIn("privacy_display_mode(owner.config)", route)
-        self.assertNotIn("privacy_protected", route.split("elif")[0])
 
     def test_display_mode_default_centered_60(self) -> None:
         self.assertEqual(privacy_display_mode({}), "centered")
