@@ -16,6 +16,7 @@ Criterios (com a fonte de dados atual, sem fonte nova):
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Any
 
 # (chave/sigla, nome exibido, palavras-chave, cor padrao)
@@ -54,11 +55,14 @@ CLASS_DEFINITIONS: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
 _LEGACY_COLOR_KEYS = {"IC": ("INV",), "P2E": ("LMP2",)}
 
 
-def canonical_class(
-    value: str,
-    config: dict[str, Any] | None = None,
-) -> tuple[str, str, str]:
-    """(sigla, nome exibido, cor) para qualquer grafia conhecida."""
+@lru_cache(maxsize=512)
+def _canonical_base(value: str) -> tuple[str, str, str]:
+    """Classificacao sem cor personalizada, cacheada por texto.
+
+    O mesmo texto de classe/equipe/carro se repete para todos os
+    carros a cada quadro em standings/mapa/relative/delta; a cor
+    personalizada (config) e aplicada depois, fora do cache.
+    """
     lower = str(value or "UNKNOWN").casefold()
     # Sigla como token no texto concatenado (classe + equipe + carro):
     # "IC Hendrick Motorsport" e "INV Chevrolet" sao Innovative, nao
@@ -67,25 +71,37 @@ def canonical_class(
     tokens = set(re.findall(r"[a-z0-9_]+", lower))
     if "inv" in tokens:
         tokens.add("ic")
+    for key, display_name, keywords, default_color in CLASS_DEFINITIONS:
+        if any(keyword in lower for keyword in keywords) or key.casefold() in tokens:
+            return key, display_name, default_color
+    cleaned = (
+        re.sub(r"[^A-Za-z0-9]", "", str(value or "UNKNOWN")).upper()[:12]
+        or "UNKNOWN"
+    )
+    return cleaned, cleaned, "#1D5C91"
+
+
+def canonical_class(
+    value: str,
+    config: dict[str, Any] | None = None,
+) -> tuple[str, str, str]:
+    """(sigla, nome exibido, cor) para qualquer grafia conhecida."""
+    key, display_name, default_color = _canonical_base(str(value or "UNKNOWN"))
     custom = {}
     if isinstance(config, dict):
         raw = config.get("class_colors", {})
         if isinstance(raw, dict):
             custom = raw
-    for key, display_name, keywords, default_color in CLASS_DEFINITIONS:
-        if any(keyword in lower for keyword in keywords) or key.casefold() in tokens:
-            color = custom.get(key)
-            if not color:
-                for legacy in _LEGACY_COLOR_KEYS.get(key, ()):
-                    if custom.get(legacy):
-                        color = custom[legacy]
-                        break
-            return key, display_name, str(color or default_color)
-    cleaned = (
-        re.sub(r"[^A-Za-z0-9]", "", str(value or "UNKNOWN")).upper()[:12]
-        or "UNKNOWN"
-    )
-    return cleaned, cleaned, str(custom.get(cleaned, "#1D5C91"))
+    if custom:
+        color = custom.get(key)
+        if not color:
+            for legacy in _LEGACY_COLOR_KEYS.get(key, ()):
+                if custom.get(legacy):
+                    color = custom[legacy]
+                    break
+        if color:
+            return key, display_name, str(color)
+    return key, display_name, default_color
 
 
 def class_key_for(value: str) -> str:

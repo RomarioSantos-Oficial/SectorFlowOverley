@@ -131,6 +131,7 @@ class DeltaWidget(QWidget):
         self._resize_start_size = None
         self._fitting_content = False
         self._last_tick = time.monotonic()
+        self._last_painted_state: tuple | None = None
 
         # 420 px era exatamente a largura salva em telas 1920 px. Por isso o
         # usuário conseguia aumentar, mas nunca diminuir o Delta.
@@ -1001,7 +1002,18 @@ class DeltaWidget(QWidget):
             self._last_fastest_count = visible_count
             self._fit_content_if_enabled()
 
-        self.update()
+        # Repaint so quando algo visivel mudou: parado no pit/sem
+        # variacao, o timer de 30 fps nao redesenha o painel inteiro.
+        painted_state = (
+            round(float(self.view_data.delta_s or 0.0), 3),
+            round(float(alpha), 2),
+            self.view_data.sector_visible,
+            visible_count,
+            self.isVisible(),
+        )
+        if painted_state != self._last_painted_state:
+            self._last_painted_state = painted_state
+            self.update()
 
     def _fastest_is_visible(self) -> bool:
         return (

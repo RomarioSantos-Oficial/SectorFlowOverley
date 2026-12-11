@@ -74,6 +74,7 @@ class UrlServerWidget(QWidget):
         self._privacy_state_version = 0
         self._privacy_route_last_response = "nenhuma"
         self._privacy_image_cache: tuple[bytes, str] | None = None
+        self._privacy_frame_cache: tuple[bytes, str] | None = None
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
         self._mdns: Any | None = None
@@ -98,6 +99,7 @@ class UrlServerWidget(QWidget):
         old = (self.config.get("bind_host"), self.config.get("port")) if self.config else None
         self.config = config
         self._privacy_image_cache = None
+        self._privacy_frame_cache = None
         if self.privacy_protected:
             with self._lock:
                 self.frames.clear()
@@ -217,10 +219,15 @@ class UrlServerWidget(QWidget):
     def _privacy_frame(self) -> tuple[bytes, str]:
         # Frame do OBS no modo escolhido: tela cheia ou centralizada
         # ocupando ~60%, sempre sem deformar (contain), fundo preto.
+        # Composto uma vez e cacheado: o OBS pede o frame varias vezes
+        # por segundo e a imagem nao muda entre pedidos.
+        if self._privacy_frame_cache is not None:
+            return self._privacy_frame_cache
         data, mime = self._privacy_image()
         mode = privacy_display_mode(self.config)
         image = QImage.fromData(data)
         if image.isNull():
+            self._privacy_frame_cache = (data, mime)
             return data, mime
         canvas = QImage(1280, 720, QImage.Format.Format_RGB32)
         canvas.fill(QColor(0, 0, 0))
@@ -240,8 +247,9 @@ class UrlServerWidget(QWidget):
         painter.end()
         out = QByteArray(); buffer = QBuffer(out)
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        canvas.save(buffer, "PNG")
-        return bytes(out), "image/png"
+        canvas.save(buffer, "PNG", 1)
+        self._privacy_frame_cache = (bytes(out), "image/png")
+        return self._privacy_frame_cache
 
     def capture_frames(self) -> None:
         if self._server is None: return
@@ -267,7 +275,7 @@ class UrlServerWidget(QWidget):
                     layout.activate()
                 painter = QPainter(image)
                 widget.render(painter, QPoint()); painter.end()
-            data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG")
+            data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG", 1)
             rendered[widget_id] = bytes(data)
         with self._lock: self.frames.update(rendered)
 

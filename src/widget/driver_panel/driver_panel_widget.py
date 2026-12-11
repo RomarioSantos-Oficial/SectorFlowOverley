@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QWidget
 from src.laps.archive import LapArchiveStore, local_owner_key
 
 from .driver_panel_renderer import DriverPanelRenderer, DriverPanelViewData
-from .graph_logic import HighlightDebouncer
+from .graph_logic import HighlightDebouncer, history_plan
 from src.widget.base.config_defaults import config_bool
 
 
@@ -115,8 +115,9 @@ class DriverPanelWidget(QWidget):
             120,
             max(1, int(self.config.get("sample_rate_hz", 60))),
         )
-        self._history_interval_s = 1.0 / history_rate
-        history_size = max(30, min(432000, history_rate * seconds))
+        history_size, self._history_interval_s = history_plan(
+            seconds, history_rate
+        )
 
         if self.throttle_history.maxlen != history_size:
             self.throttle_history = deque(
@@ -220,9 +221,6 @@ class DriverPanelWidget(QWidget):
             self.throttle_history.append(median(self._graph_throttle_samples))
             self.brake_history.append(median(self._graph_brake_samples))
             self.clutch_history.append(median(self._graph_clutch_samples))
-            self.rpm_history.append(min(1.0, rpm / max_rpm))
-            self.steering_history.append((self._smoothed_steering + 1.0) * 0.5)
-            self.speed_history.append(min(1.0, speed_kmh / 350.0))
             self.history_times.append(now)
             self.tc_history.append(self._tc_debouncer.feed(tc_active))
             self.abs_history.append(self._abs_debouncer.feed(abs_active))

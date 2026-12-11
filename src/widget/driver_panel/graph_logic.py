@@ -184,3 +184,19 @@ class HighlightDebouncer:
         else:
             self.state = False
         return self.state
+
+
+# O grafico exibe no maximo 6000 pontos decimados; guardar 432 mil
+# amostras (Sessao a 120 Hz) custava >100 MB e copias integrais por
+# amostra sem mudar um pixel. O teto mantem a cobertura temporal
+# inteira reduzindo a densidade de amostragem nos intervalos longos.
+MAX_HISTORY_SAMPLES = 12000
+
+
+def history_plan(seconds: float, sample_rate_hz: float) -> tuple[int, float]:
+    """(maxlen, intervalo_s) cobrindo `seconds` com teto de amostras."""
+    rate = min(120.0, max(1.0, float(sample_rate_hz or 60)))
+    duration = max(1.0, float(seconds or 10))
+    size = max(30, min(MAX_HISTORY_SAMPLES, int(rate * duration)))
+    interval = max(1.0 / rate, duration / size)
+    return size, interval

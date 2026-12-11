@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import sys
+from functools import lru_cache
 import platform
 from pathlib import Path
 from typing import Any
@@ -59,19 +60,21 @@ except ImportError as exc:
     ) from exc
 
 
+@lru_cache(maxsize=1024)
+def _decode_bytes(value: bytes) -> str:
+    # Nomes de piloto/carro/classe se repetem identicos a cada leitura
+    # (20 Hz x dezenas de carros); decodificar uma vez por texto.
+    return value.split(b"\x00", 1)[0].decode(
+        "utf-8",
+        errors="replace",
+    ).strip()
+
+
 def decode_text(value: Any) -> str:
     if isinstance(value, bytes):
-        return value.split(b"\x00", 1)[0].decode(
-            "utf-8",
-            errors="replace",
-        ).strip()
-
+        return _decode_bytes(value)
     try:
-        raw = bytes(value)
-        return raw.split(b"\x00", 1)[0].decode(
-            "utf-8",
-            errors="replace",
-        ).strip()
+        return _decode_bytes(bytes(value))
     except Exception:
         return str(value) if value is not None else ""
 

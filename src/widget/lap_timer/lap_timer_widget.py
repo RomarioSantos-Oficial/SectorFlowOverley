@@ -55,7 +55,7 @@ class LapTimerWidget(QWidget):
         # Timer exclusivamente visual. Dados e estimativas continuam no loop
         # central; aqui apenas interpolamos os milissegundos do cronometro.
         self._paint_timer = QTimer(self)
-        self._paint_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._paint_timer.setTimerType(Qt.TimerType.CoarseTimer)
         self._paint_timer.setInterval(16)
         self._paint_timer.timeout.connect(self._smooth_repaint)
         self._paint_timer.start()

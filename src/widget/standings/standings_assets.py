@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from src.widget.base.config_defaults import config_bool
+from src.ui.performance import BoundedCache
 
 from PySide6.QtCore import QObject, Qt, QUrl
 from PySide6.QtGui import QPixmap
@@ -163,7 +164,7 @@ class BrandLogoStore:
         self.project_root = Path(project_root)
         self.config = config
         self._files: dict[str, Path] = {}
-        self._pixmaps: dict[tuple[str, int, int], QPixmap] = {}
+        self._pixmaps: BoundedCache = BoundedCache(128)
         self.refresh()
 
     def update_config(self, config: dict[str, Any]) -> None:
@@ -174,7 +175,7 @@ class BrandLogoStore:
 
     def refresh(self) -> None:
         self._files = {}
-        self._pixmaps = {}
+        self._pixmaps.clear()
         configured = str(self.config.get("logo_directory", "images/logos")).strip()
         directories = [
             self.project_root / configured,
@@ -220,7 +221,7 @@ class BadgeImageStore:
         self.project_root = Path(project_root)
         self.config = dict(config)
         self._files: dict[str, Path] = {}
-        self._pixmaps: dict[tuple[str, int, int], QPixmap] = {}
+        self._pixmaps: BoundedCache = BoundedCache(128)
         self.refresh()
 
     def update_config(self, config: dict[str, Any]) -> None:
@@ -236,7 +237,7 @@ class BadgeImageStore:
 
     def refresh(self) -> None:
         self._files = {}
-        self._pixmaps = {}
+        self._pixmaps.clear()
         configured = str(
             self.config.get("badge_directory", "images/badge")
             or "images/badge"

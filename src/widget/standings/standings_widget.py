@@ -183,6 +183,13 @@ class StandingsWidget(QWidget):
         self._last_categories: list[CategoryBlock] = []
         self._last_categories_at = 0.0
         self._header_value_cache: dict[str, tuple[str, float]] = {}
+        # Cache de layout por quadro (view+config): pintar 40 linhas nao
+        # recalcula specs/colunas por linha. A referencia a view impede
+        # reuso de id; config nova muda a assinatura e invalida.
+        self._layout_cache_view: Any = None
+        self._layout_cache_key: Any = None
+        self._layout_cache_specs: Any = None
+        self._layout_cache_enabled: Any = None
         self._scale = 1.0
         self._dragging = False
         self._resizing = False
@@ -2358,6 +2365,13 @@ class StandingsWidget(QWidget):
         px da célula na escala do widget, inclusive valores já salvos
         em configs antigas. Automáticas medem o texto/altura da linha.
         """
+        cache_key = self._layout_cache_signature()
+        if (
+            self._layout_cache_view is self.view
+            and self._layout_cache_key == cache_key
+            and self._layout_cache_specs is not None
+        ):
+            return self._layout_cache_specs
         configured_widths = self.config.get("column_widths", {}) or {}
         measured = {
             key: self._effective_column_width(
@@ -2367,7 +2381,7 @@ class StandingsWidget(QWidget):
             if key not in self.FLEXIBLE_COLUMNS
         }
         exclude = ("penalty",)
-        return _layout_column_specs(
+        specs = _layout_column_specs(
             self.BASE_COLUMNS,
             configured_widths,
             measured,
@@ -2376,6 +2390,10 @@ class StandingsWidget(QWidget):
             enabled=self._enabled_columns(),
             exclude=exclude,
         )
+        self._layout_cache_view = self.view
+        self._layout_cache_key = cache_key
+        self._layout_cache_specs = specs
+        return specs
 
     def _minimum_panel_width(self, scale: float | None = None) -> int:
         """Menor largura sem cortar dado, calculada das colunas visiveis."""
@@ -2426,8 +2444,37 @@ class StandingsWidget(QWidget):
         # config antiga ligando show/detach da coluna de informacao.
         return 0.0
 
+    def _layout_cache_signature(self) -> Any:
+        # Tupla barata so do que afeta specs/colunas (sem serializar a
+        # config inteira por linha pintada).
+        widths = self.config.get("column_widths", {}) or {}
+        return (
+            tuple(sorted(widths.items())) if isinstance(widths, dict) else (),
+            self._value("font_name"),
+            self._value("font_size"),
+            self._value("row_height"),
+            tuple(
+                self.config.get(key)
+                for key in (
+                    "show_position_change", "show_country_flag", "show_badge",
+                    "show_brand_logo", "show_car_number", "show_laps",
+                    "show_pit_status", "show_best_lap", "show_last_lap",
+                    "show_interval", "show_delta", "show_gap",
+                    "show_track_limits_column", "show_tyre", "show_energy",
+                    "show_damage", "relative_mode",
+                )
+            ),
+        )
+
     def _enabled_columns(self) -> dict[str, bool]:
-        return {
+        cache_key = self._layout_cache_signature()
+        if (
+            self._layout_cache_view is self.view
+            and self._layout_cache_key == cache_key
+            and self._layout_cache_enabled is not None
+        ):
+            return self._layout_cache_enabled
+        enabled = {
             "change": self._bool("show_position_change", True),
             "flag": self._bool("show_country_flag", True),
             # Badge: editor manda, mas sessao sem acesso as badges
@@ -2468,6 +2515,12 @@ class StandingsWidget(QWidget):
             "energy": self._bool("show_energy", True),
             "damage": self._bool("show_damage", True),
         }
+        if self._layout_cache_view is not self.view or self._layout_cache_key != cache_key:
+            self._layout_cache_specs = None
+        self._layout_cache_view = self.view
+        self._layout_cache_key = cache_key
+        self._layout_cache_enabled = enabled
+        return enabled
 
     def _has_penalties(self) -> bool:
         return any(
