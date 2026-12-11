@@ -132,6 +132,21 @@ def widget_url(
     return f"http://{candidates[0]}:{port}/widget/{widget_id}"
 
 
+PRIVACY_SCREEN_PATH = "/privacy-screen"
+
+
+def privacy_url(config: dict[str, Any], hosts: list[str] | None = None) -> str:
+    """Link direto da tela de protecao, para colar no navegador/OBS.
+
+    Fonte separada que mostra so a imagem de protecao no modo
+    escolhido, nunca setup/telemetria. Mesmo IP atual e porta
+    configurada do painel e dos widgets.
+    """
+    port = _safe_port(config.get("port", DEFAULT_PORT))
+    candidates = hosts if hosts else detect_network_hosts()
+    return f"http://{candidates[0]}:{port}{PRIVACY_SCREEN_PATH}"
+
+
 def _alphabetical_key(name: str) -> str:
     # Ordem alfabetica pelo nome exibido, sem acento nem caixa
     # atrapalhando (ex.: "Água" junto dos A, "delta" junto dos D).

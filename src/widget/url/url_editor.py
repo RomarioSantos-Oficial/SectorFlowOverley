@@ -35,6 +35,7 @@ from src.widget.url.network_share import (
     DIAGNOSTIC_STEPS,
     privacy_display_mode,
     privacy_enabled,
+    privacy_url,
     dashboard_url,
     detect_network_hosts,
     effective_bind_host,
@@ -78,6 +79,7 @@ class UrlEditor(QDialog):
         self._probe_done.connect(self._show_probe_result)
         self._profiles_done.connect(self._show_network_profiles)
         self.network_label: QLabel | None = None
+        self.privacy_link_line: QLineEdit | None = None
         self.setWindowTitle("Compartilhamento de widgets na rede")
         self.resize(860, 720)
         root = QVBoxLayout(self)
@@ -268,6 +270,22 @@ class UrlEditor(QDialog):
             )
         )
         privacy_form.addRow(tr("Exibição da imagem:"), self.privacy_mode_combo)
+        # Link direto da tela de protecao: fonte separada para colar
+        # no navegador/OBS, mostrando so a imagem de protecao.
+        self.privacy_link_line = QLineEdit()
+        self.privacy_link_line.setReadOnly(True)
+        self.privacy_link_line.setToolTip(tr(
+            "Cole no navegador ou no OBS como fonte separada: "
+            "mostra só a imagem de proteção, nunca o setup."
+        ))
+        privacy_copy = QPushButton(tr("Copiar link"))
+        privacy_copy.clicked.connect(self._copy_privacy_url)
+        privacy_link_row = QWidget()
+        privacy_link_layout = QHBoxLayout(privacy_link_row)
+        privacy_link_layout.setContentsMargins(0, 0, 0, 0)
+        privacy_link_layout.addWidget(self.privacy_link_line, 1)
+        privacy_link_layout.addWidget(privacy_copy)
+        privacy_form.addRow(tr("Link da tela de proteção:"), privacy_link_row)
         connection_page.addWidget(privacy)
         connection_page.addStretch(1)
 
@@ -518,6 +536,10 @@ class UrlEditor(QDialog):
         self._refresh_qr(url)
         selected = set(self.config.get("published_widgets", []))
         host = primary.split("//", 1)[1].rsplit(":", 1)[0]
+        if self.privacy_link_line is not None:
+            # IP atual e porta configurada, igual aos outros links:
+            # mudou IP/porta, o link da protecao acompanha.
+            self.privacy_link_line.setText(privacy_url(self.config, [host]))
         for key, (line, button) in self.url_rows.items():
             # Link direto de cada widget, com IP atual e porta
             # configurada, sempre copiavel para colar no
@@ -537,6 +559,13 @@ class UrlEditor(QDialog):
         clipboard = QApplication.clipboard()
         if clipboard is not None:
             clipboard.setText(self.dashboard_line.text())
+
+    def _copy_privacy_url(self) -> None:
+        if self.privacy_link_line is None:
+            return
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(self.privacy_link_line.text())
 
     def _copy_url(self, key: str) -> None:
         line, _button = self.url_rows[key]

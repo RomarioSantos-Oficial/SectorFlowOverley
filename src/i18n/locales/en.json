@@ -961,5 +961,7 @@
   "Tela cheia": "Fullscreen",
   "Exibição da imagem:": "Image display:",
   "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Whenever you are in the session and in the garage, the shared screen (OBS/phone) shows only an image, hiding your setup from the stream. When you leave the garage or take control of the car, the widgets come back by themselves. Nothing changes on your own screen. The game reports that the car is in the garage, but not which tab you are on: protection applies while you are in the garage.",
-  "Copiar link": "Copy link"
+  "Copiar link": "Copy link",
+  "Link da tela de proteção:": "Protection screen link:",
+  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Paste into the browser or OBS as a separate source: shows only the protection image, never the setup."
 }

@@ -18,7 +18,9 @@ from src.widget.url.network_share import (
     player_in_garage,
     privacy_active,
     privacy_display_mode,
+    PRIVACY_SCREEN_PATH,
     privacy_enabled,
+    privacy_url,
     protection_html,
 )
 
@@ -138,6 +140,25 @@ class ProtectionPageTests(unittest.TestCase):
         self.assertIn("if owner.privacy_protected:", source)
         self.assertIn("self.frames.clear()", source)
 
+    def test_direct_privacy_screen_route_always_only_image(self) -> None:
+        # Link direto da tela de protecao: rota propria, pagina so
+        # com a imagem no modo escolhido, dentro ou fora da garagem
+        # (nunca setup), e link gerado com IP atual/porta.
+        self.assertEqual(PRIVACY_SCREEN_PATH, "/privacy-screen")
+        self.assertEqual(
+            privacy_url({"port": 8899}, ["192.168.1.87"]),
+            "http://192.168.1.87:8899/privacy-screen",
+        )
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        with open(os.path.join(root, "src/widget/url/url_server_widget.py"),
+                  encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertIn("path == PRIVACY_SCREEN_PATH", source)
+        route = source.split("path == PRIVACY_SCREEN_PATH", 1)[1][:400]
+        self.assertIn("protection_html", route)
+        self.assertIn("privacy_display_mode(owner.config)", route)
+        self.assertNotIn("privacy_protected", route.split("elif")[0])
+
     def test_display_mode_default_centered_60(self) -> None:
         self.assertEqual(privacy_display_mode({}), "centered")
         self.assertEqual(
@@ -168,6 +189,10 @@ class ProtectionPageTests(unittest.TestCase):
         self.assertIn("Centralizada (60% da tela)", source)
         # Texto honesto: gatilho e a garagem, nao a aba.
         self.assertIn("não em qual aba você está", source)
+        # Link direto da tela de protecao no grupo, com copiar.
+        self.assertIn("Link da tela de proteção:", source)
+        self.assertIn("privacy_url(self.config, [host])", source)
+        self.assertIn("_copy_privacy_url", source)
 
 
 if __name__ == "__main__":
