@@ -738,6 +738,64 @@ def privacy_screen_html(protected: bool, mode: str = "centered") -> str:
     )
 
 
+def explicit_garage_identified(session: Any) -> bool:
+    """Garagem/monitor afirmados pela fonte, sem inferencia.
+
+    Na tela de sessao do print (Posicoes/Tempo ao vivo/Configuracao
+    do carro) o REST pode publicar inControlOfVehicle=True com o
+    veiculo carregado, e _session_allows_overlays devolve True.
+    Usar overlays_active como veto absoluto fazia a protecao nunca
+    aparecer justamente nessa tela. Garagem/monitor explicitos
+    vencem esse veto; movimento continua liberando na hora.
+    """
+    if session is None:
+        return False
+    if player_in_garage(session):
+        return True
+    if getattr(session, "in_monitor", None) is True:
+        return True
+    try:
+        return int(getattr(session, "application_location", 0) or 0) == 2
+    except (TypeError, ValueError):
+        return False
+
+
+def privacy_status_reason(
+    config: dict[str, Any],
+    session: Any,
+    overlays_active: bool | None = None,
+) -> str:
+    """Motivo ao vivo da protecao, para o editor mostrar sem adivinhar.
+
+    Codigos: disabled, outside_session, active_garage, driving,
+    waiting_garage.
+    """
+    if not privacy_enabled(config):
+        return "disabled"
+    if not player_in_session(session) or bool(
+        getattr(session, "race_finished", False)
+    ):
+        return "outside_session"
+    driver = _player_driver(session)
+    speeds = [
+        _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
+        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
+    ]
+    if max(speeds) > 5.0:
+        return "driving"
+    if explicit_garage_identified(session):
+        return "active_garage"
+    if overlays_active is True:
+        # Standings ativo sem garagem/monitor explicito = dentro
+        # do carro: protecao some.
+        return "driving"
+    if overlays_active is None and player_driving_evidence(session):
+        return "driving"
+    if garage_identified(session, overlays_active):
+        return "active_garage"
+    return "waiting_garage"
+
+
 def privacy_desired(
     config: dict[str, Any],
     session: Any,
@@ -745,38 +803,13 @@ def privacy_desired(
 ) -> bool:
     """Gatilho da protecao, na mesma logica dos widgets.
 
-    Logica definida pela Joana: standings e os outros widgets tem
-    protecao para aparecer apenas dentro do carro. Entao, na
-    sessao e identificado que esta na garagem (standings ainda nao
-    ativo), a imagem padrao escolhida aparece; quando o standings
-    e detectado ativo (dentro do carro), ela some. Fora da
-    sessao, em menus e outras telas, nao aparece, igual aos
-    outros widgets.
-
-    ``overlays_active`` e o resultado da MESMA deteccao que liga
-    standings/widgets (_session_allows_overlays). Sem ele (None),
-    controle do carro ou movimento fazem o papel de "dentro do
-    carro".
+    Na sessao e identificado que esta na garagem, a imagem aparece;
+    dentro do carro dirigindo, some; fora da sessao, nao aparece.
+    Garagem/monitor explicitos vencem overlays_active=True, que na
+    tela de monitor/setup pode vir verdadeiro com o veiculo
+    carregado e inControlOfVehicle=True (print da Joana).
     """
-    if not privacy_enabled(config):
-        return False
-    if overlays_active is True:
-        # Standings ativo = dentro do carro: protecao some.
-        return False
-    if not player_in_session(session):
-        return False
-    if bool(getattr(session, "race_finished", False)):
-        return False
-    driver = _player_driver(session)
-    speeds = [
-        _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
-        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
-    ]
-    if max(speeds) > 5.0:
-        return False
-    if overlays_active is None and player_driving_evidence(session):
-        return False
-    return garage_identified(session, overlays_active)
+    return privacy_status_reason(config, session, overlays_active) == "active_garage"
 
 
 class PrivacyGate:

@@ -65,7 +65,10 @@ class UrlEditor(QDialog):
     _probe_done = Signal(dict)
     _profiles_done = Signal(list)
 
-    def __init__(self, config: dict[str, Any], parent=None) -> None:
+    def __init__(
+        self, config: dict[str, Any], parent=None, status_provider=None
+    ) -> None:
+        self._status_provider = status_provider
         super().__init__(parent)
         self.config = deepcopy(config)
         self.url_rows: dict[str, tuple[QLineEdit, QPushButton]] = {}
@@ -80,6 +83,7 @@ class UrlEditor(QDialog):
         self._profiles_done.connect(self._show_network_profiles)
         self.network_label: QLabel | None = None
         self.privacy_link_line: QLineEdit | None = None
+        self.privacy_status_label: QLabel | None = None
         self.setWindowTitle("Compartilhamento de widgets na rede")
         self.resize(860, 720)
         root = QVBoxLayout(self)
@@ -286,6 +290,16 @@ class UrlEditor(QDialog):
         privacy_link_layout.addWidget(self.privacy_link_line, 1)
         privacy_link_layout.addWidget(privacy_copy)
         privacy_form.addRow(tr("Link da tela de proteção:"), privacy_link_row)
+        # Status ao vivo: sem isto, "nao aparece no OBS" vira
+        # adivinhacao entre sessao, garagem, servidor e cache.
+        self.privacy_status_label = QLabel()
+        self.privacy_status_label.setWordWrap(True)
+        privacy_form.addRow(self.privacy_status_label)
+        self._privacy_status_timer = QTimer(self)
+        self._privacy_status_timer.timeout.connect(
+            self._refresh_privacy_status
+        )
+        self._privacy_status_timer.start(500)
         connection_page.addWidget(privacy)
         connection_page.addStretch(1)
 
@@ -525,6 +539,7 @@ class UrlEditor(QDialog):
 
     def _refresh_links(self) -> None:
         self._refresh_status()
+        self._refresh_privacy_status()
         QTimer.singleShot(700, self._run_selftest)
         QTimer.singleShot(700, self._load_network_profiles)
         bases = self._base_urls()
@@ -552,6 +567,61 @@ class UrlEditor(QDialog):
                 tr("URL ativa para OBS") if active
                 else tr("Ative Publicar para liberar esta URL")
             )
+
+    def _refresh_privacy_status(self) -> None:
+        if self.privacy_status_label is None:
+            return
+        status: dict[str, Any] = {}
+        if self._status_provider is not None:
+            try:
+                status = dict(self._status_provider() or {})
+            except Exception:
+                status = {}
+        reason = str(status.get("reason", "waiting_garage"))
+        texts = {
+            "active_garage": tr("Proteção agora: ATIVA — na garagem"),
+            "driving": tr("Proteção agora: inativa — dentro do carro"),
+            "outside_session": tr(
+                "Proteção agora: inativa — fora da sessão"
+            ),
+            "disabled": tr("Proteção agora: inativa — opção desligada"),
+            "waiting_garage": tr(
+                "Proteção agora: inativa — aguardando sessão/garagem"
+            ),
+        }
+        text = texts.get(reason, texts["waiting_garage"])
+        if status:
+            age = status.get("privacy_screen_last_age_s")
+            if age is None:
+                access = tr("OBS ainda não acessou a tela de proteção")
+            else:
+                access = tr(
+                    "OBS acessou a tela de proteção há {seconds}s",
+                    seconds=max(0, round(float(age))),
+                )
+            text += "\n" + tr(
+                "Servidor: {server} · porta {port} · {access}",
+                server=(
+                    tr("respondendo")
+                    if status.get("server_listening")
+                    else tr("parado")
+                ),
+                port=status.get("listening_port")
+                or _safe_int(self.config.get("port", 8765), 8765),
+                access=access,
+            )
+        self.privacy_status_label.setText(text)
+        self._set_status_object_name_for(
+            self.privacy_status_label,
+            "statusOn" if reason == "active_garage" else "statusOff",
+        )
+
+    @staticmethod
+    def _set_status_object_name_for(label: QLabel, name: str) -> None:
+        label.setObjectName(name)
+        style = label.style()
+        style.unpolish(label)
+        style.polish(label)
 
     def _copy_dashboard_url(self) -> None:
         if self.dashboard_line is None:

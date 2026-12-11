@@ -28,7 +28,10 @@ from src.widget.standings.lmu_online_client import LMUOnlineIdentityClient
 from src.widget.standings.standings_online import LocalStandingsEnrichment
 from src.widget.fuel_time.fuel_time_widget import FuelTimeWidget
 from src.widget.lap_timer.lap_timer_widget import LapTimerWidget
-from src.widget.url.network_share import privacy_desired as _privacy_desired
+from src.widget.url.network_share import (
+    privacy_desired as _privacy_desired,
+    privacy_status_reason as _privacy_status_reason,
+)
 from src.widget.url.url_server_widget import UrlServerWidget
 from src.widget.radar.radar_widget import RadarWidget
 from src.ui.config_migration import migrate_saved_config
@@ -140,6 +143,9 @@ class OverlayManager(QObject):
         project_root = Path(__file__).resolve().parents[2]
         self._overlay_check_log = project_root / "data" / "online_debug" / "overlay_checks.log"
         self._last_overlay_log_signature: tuple[Any, ...] | None = None
+        self._privacy_status: dict[str, Any] = {"reason": "waiting_garage"}
+        self._last_privacy_session: Any = None
+        self._last_privacy_overlays_active = False
         self._last_overlay_log_at = 0.0
 
     @property
@@ -892,6 +898,13 @@ class OverlayManager(QObject):
                 if hasattr(created, "update_config"):
                     created.update_config(deepcopy(config))
             self._configure_url_sources()
+            if self._last_privacy_session is not None:
+                # Ligar a opcao ja na garagem vale na hora, sem
+                # esperar o proximo tick de sessao.
+                self.update_privacy_state(
+                    self._last_privacy_session,
+                    self._last_privacy_overlays_active,
+                )
 
         self.save_config()
 
@@ -1011,15 +1024,44 @@ class OverlayManager(QObject):
         nao ativo, que a imagem tem que aparecer. Antes o fluxo
         retornava antes de avisar o servidor e ela nunca mostrava.
         """
+        config = self.config_data.get("widgets", {}).get("url", {})
+        reason = _privacy_status_reason(
+            config, session, overlays_active=bool(overlays_active)
+        )
+        desired = _privacy_desired(
+            config, session, overlays_active=bool(overlays_active)
+        )
+        self._last_privacy_session = session
+        self._last_privacy_overlays_active = bool(overlays_active)
+        self._privacy_status = {
+            "reason": reason,
+            "desired": desired,
+            "overlays_active": bool(overlays_active),
+        }
+        _url = self.widgets.get("url")
+        if not isinstance(_url, UrlServerWidget) and config_bool(
+            config.get("enabled", False), False
+        ):
+            # Compartilhamento ligado sem controlador criado: sem
+            # isto o servidor nunca recebia o estado da protecao.
+            _url = self.create_url()
+        if isinstance(_url, UrlServerWidget):
+            _url.set_privacy_desired(desired, reason)
+            self._privacy_status.update(_url.privacy_status())
+            self._privacy_status["overlays_active"] = bool(overlays_active)
+
+    def privacy_status(self) -> dict[str, Any]:
+        """Status ao vivo da protecao para o editor de rede."""
+        status = dict(self._privacy_status)
         _url = self.widgets.get("url")
         if isinstance(_url, UrlServerWidget):
-            _url.set_privacy_desired(
-                _privacy_desired(
-                    self.config_data.get("widgets", {}).get("url", {}),
-                    session,
-                    overlays_active=bool(overlays_active),
-                )
-            )
+            status.update(_url.privacy_status())
+        else:
+            status.setdefault("protected", False)
+            status.setdefault("server_listening", False)
+            status.setdefault("privacy_screen_requests", 0)
+            status.setdefault("privacy_screen_last_age_s", None)
+        return status
 
     def update_session_data(self, session: Any) -> None:
         self.diagnostics.record_session()

@@ -954,5 +954,15 @@
   "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Zawsze, gdy jesteś w sesji i w garażu, udostępniony ekran (OBS/telefon) pokazuje tylko obraz, ukrywając ustawienia przed transmisją. Po wyjeździe z garażu lub przejęciu kontroli nad autem widżety wracają same. Na Twoim ekranie nic się nie zmienia. Gra informuje, że auto jest w garażu, ale nie w której zakładce jesteś: ochrona działa, dopóki jesteś w garażu.",
   "Copiar link": "Kopiuj link",
   "Link da tela de proteção:": "Link do ekranu ochrony:",
-  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Wklej w przeglądarce lub OBS jako osobne źródło: pokazuje tylko obraz ochrony, nigdy ustawień."
+  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Wklej w przeglądarce lub OBS jako osobne źródło: pokazuje tylko obraz ochrony, nigdy ustawień.",
+  "Proteção agora: ATIVA — na garagem": "Ochrona teraz: AKTYWNA — w garażu",
+  "Proteção agora: inativa — dentro do carro": "Ochrona teraz: nieaktywna — w samochodzie",
+  "Proteção agora: inativa — fora da sessão": "Ochrona teraz: nieaktywna — poza sesją",
+  "Proteção agora: inativa — opção desligada": "Ochrona teraz: nieaktywna — opcja wyłączona",
+  "Proteção agora: inativa — aguardando sessão/garagem": "Ochrona teraz: nieaktywna — oczekiwanie na sesję/garaż",
+  "OBS ainda não acessou a tela de proteção": "OBS jeszcze nie wczytał ekranu ochrony",
+  "OBS acessou a tela de proteção há {seconds}s": "OBS wczytał ekran ochrony {seconds}s temu",
+  "Servidor: {server} · porta {port} · {access}": "Serwer: {server} · port {port} · {access}",
+  "respondendo": "odpowiada",
+  "parado": "zatrzymany"
 }

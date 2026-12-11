@@ -954,5 +954,15 @@
   "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Immer wenn Sie in der Session und in der Garage sind, zeigt der geteilte Bildschirm (OBS/Handy) nur ein Bild und verbirgt Ihr Setup vor dem Stream. Beim Verlassen der Garage oder Übernehmen des Autos kommen die Widgets von selbst zurück. Auf Ihrem eigenen Bildschirm ändert sich nichts. Das Spiel meldet, dass das Auto in der Garage ist, aber nicht, in welchem Tab Sie sind: Der Schutz gilt, solange Sie in der Garage sind.",
   "Copiar link": "Link kopieren",
   "Link da tela de proteção:": "Link zum Schutzbildschirm:",
-  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "In den Browser oder in OBS als eigene Quelle einfügen: zeigt nur das Schutzbild, niemals das Setup."
+  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "In den Browser oder in OBS als eigene Quelle einfügen: zeigt nur das Schutzbild, niemals das Setup.",
+  "Proteção agora: ATIVA — na garagem": "Schutz jetzt: AKTIV — in der Garage",
+  "Proteção agora: inativa — dentro do carro": "Schutz jetzt: inaktiv — im Auto",
+  "Proteção agora: inativa — fora da sessão": "Schutz jetzt: inaktiv — außerhalb der Session",
+  "Proteção agora: inativa — opção desligada": "Schutz jetzt: inaktiv — Option aus",
+  "Proteção agora: inativa — aguardando sessão/garagem": "Schutz jetzt: inaktiv — wartet auf Session/Garage",
+  "OBS ainda não acessou a tela de proteção": "OBS hat den Schutzbildschirm noch nicht geladen",
+  "OBS acessou a tela de proteção há {seconds}s": "OBS hat den Schutzbildschirm vor {seconds}s geladen",
+  "Servidor: {server} · porta {port} · {access}": "Server: {server} · Port {port} · {access}",
+  "respondendo": "antwortet",
+  "parado": "gestoppt"
 }

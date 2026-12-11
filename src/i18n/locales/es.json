@@ -956,5 +956,15 @@
   "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Siempre que estés en la sesión y en el garaje, la pantalla compartida (OBS/móvil) muestra solo una imagen, ocultando tu configuración de la transmisión. Al salir del garaje o tomar el control del coche, los widgets vuelven solos. En tu pantalla no cambia nada. El juego informa que el coche está en el garaje, pero no en qué pestaña estás: la protección vale mientras estés en el garaje.",
   "Copiar link": "Copiar enlace",
   "Link da tela de proteção:": "Enlace de la pantalla de protección:",
-  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Pégalo en el navegador o en OBS como fuente separada: muestra solo la imagen de protección, nunca la configuración."
+  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Pégalo en el navegador o en OBS como fuente separada: muestra solo la imagen de protección, nunca la configuración.",
+  "Proteção agora: ATIVA — na garagem": "Protección ahora: ACTIVA — en el garaje",
+  "Proteção agora: inativa — dentro do carro": "Protección ahora: inactiva — en el coche",
+  "Proteção agora: inativa — fora da sessão": "Protección ahora: inactiva — fuera de la sesión",
+  "Proteção agora: inativa — opção desligada": "Protección ahora: inactiva — opción desactivada",
+  "Proteção agora: inativa — aguardando sessão/garagem": "Protección ahora: inactiva — esperando sesión/garaje",
+  "OBS ainda não acessou a tela de proteção": "OBS aún no cargó la pantalla de protección",
+  "OBS acessou a tela de proteção há {seconds}s": "OBS cargó la pantalla de protección hace {seconds}s",
+  "Servidor: {server} · porta {port} · {access}": "Servidor: {server} · puerto {port} · {access}",
+  "respondendo": "respondiendo",
+  "parado": "detenido"
 }

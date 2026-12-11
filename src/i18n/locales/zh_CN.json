@@ -954,5 +954,15 @@
   "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "每当你在会话中且位于车库时，共享画面（OBS/手机）只显示一张图片，隐藏直播中的调校设置。离开车库或接管赛车控制后，组件会自动恢复。你自己的画面不会改变。游戏只报告赛车在车库中，不报告你所在的标签页：保护在你在车库期间生效。",
   "Copiar link": "复制链接",
   "Link da tela de proteção:": "保护画面链接：",
-  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "粘贴到浏览器或 OBS 作为单独来源：只显示保护图片，绝不显示调校设置。"
+  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "粘贴到浏览器或 OBS 作为单独来源：只显示保护图片，绝不显示调校设置。",
+  "Proteção agora: ATIVA — na garagem": "当前保护：已激活 — 在车库",
+  "Proteção agora: inativa — dentro do carro": "当前保护：未激活 — 在车内",
+  "Proteção agora: inativa — fora da sessão": "当前保护：未激活 — 会话外",
+  "Proteção agora: inativa — opção desligada": "当前保护：未激活 — 选项关闭",
+  "Proteção agora: inativa — aguardando sessão/garagem": "当前保护：未激活 — 等待会话/车库",
+  "OBS ainda não acessou a tela de proteção": "OBS 尚未加载保护画面",
+  "OBS acessou a tela de proteção há {seconds}s": "OBS 在 {seconds} 秒前加载了保护画面",
+  "Servidor: {server} · porta {port} · {access}": "服务器：{server} · 端口 {port} · {access}",
+  "respondendo": "正在响应",
+  "parado": "已停止"
 }

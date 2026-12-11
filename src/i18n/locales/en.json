@@ -963,5 +963,15 @@
   "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Whenever you are in the session and in the garage, the shared screen (OBS/phone) shows only an image, hiding your setup from the stream. When you leave the garage or take control of the car, the widgets come back by themselves. Nothing changes on your own screen. The game reports that the car is in the garage, but not which tab you are on: protection applies while you are in the garage.",
   "Copiar link": "Copy link",
   "Link da tela de proteção:": "Protection screen link:",
-  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Paste into the browser or OBS as a separate source: shows only the protection image, never the setup."
+  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Paste into the browser or OBS as a separate source: shows only the protection image, never the setup.",
+  "Proteção agora: ATIVA — na garagem": "Protection now: ACTIVE — in the garage",
+  "Proteção agora: inativa — dentro do carro": "Protection now: inactive — in the car",
+  "Proteção agora: inativa — fora da sessão": "Protection now: inactive — outside the session",
+  "Proteção agora: inativa — opção desligada": "Protection now: inactive — option off",
+  "Proteção agora: inativa — aguardando sessão/garagem": "Protection now: inactive — waiting for session/garage",
+  "OBS ainda não acessou a tela de proteção": "OBS has not loaded the protection screen yet",
+  "OBS acessou a tela de proteção há {seconds}s": "OBS loaded the protection screen {seconds}s ago",
+  "Servidor: {server} · porta {port} · {access}": "Server: {server} · port {port} · {access}",
+  "respondendo": "responding",
+  "parado": "stopped"
 }

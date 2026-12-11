@@ -956,5 +956,15 @@
   "Sempre que você estiver na sessão e na garagem, a tela compartilhada (OBS/celular) mostra só uma imagem, escondendo o setup da transmissão. Ao sair da garagem ou pegar o controle do carro, os widgets voltam sozinhos. Na sua tela nada muda. O jogo informa que o carro está na garagem, mas não em qual aba você está: a proteção vale enquanto estiver na garagem.": "Chaque fois que vous êtes en session et au garage, l'écran partagé (OBS/téléphone) n'affiche qu'une image, cachant vos réglages du stream. En sortant du garage ou en prenant le contrôle de la voiture, les widgets reviennent tout seuls. Rien ne change sur votre écran. Le jeu indique que la voiture est au garage, mais pas dans quel onglet vous êtes : la protection s'applique tant que vous êtes au garage.",
   "Copiar link": "Copier le lien",
   "Link da tela de proteção:": "Lien de l'écran de protection :",
-  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Collez-le dans le navigateur ou OBS comme source séparée : il affiche uniquement l'image de protection, jamais les réglages."
+  "Cole no navegador ou no OBS como fonte separada: mostra só a imagem de proteção, nunca o setup.": "Collez-le dans le navigateur ou OBS comme source séparée : il affiche uniquement l'image de protection, jamais les réglages.",
+  "Proteção agora: ATIVA — na garagem": "Protection actuelle : ACTIVE — au garage",
+  "Proteção agora: inativa — dentro do carro": "Protection actuelle : inactive — dans la voiture",
+  "Proteção agora: inativa — fora da sessão": "Protection actuelle : inactive — hors session",
+  "Proteção agora: inativa — opção desligada": "Protection actuelle : inactive — option désactivée",
+  "Proteção agora: inativa — aguardando sessão/garagem": "Protection actuelle : inactive — en attente de session/garage",
+  "OBS ainda não acessou a tela de proteção": "OBS n'a pas encore chargé l'écran de protection",
+  "OBS acessou a tela de proteção há {seconds}s": "OBS a chargé l'écran de protection il y a {seconds}s",
+  "Servidor: {server} · porta {port} · {access}": "Serveur : {server} · port {port} · {access}",
+  "respondendo": "répond",
+  "parado": "arrêté"
 }

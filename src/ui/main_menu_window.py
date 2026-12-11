@@ -1219,7 +1219,9 @@ class MainMenuWindow(QMainWindow):
             )
         elif widget_id == "url":
             editor = UrlEditor(
-                deepcopy(self.overlay_manager.config_data["widgets"][widget_id]), None
+                deepcopy(self.overlay_manager.config_data["widgets"][widget_id]),
+                None,
+                status_provider=self.overlay_manager.privacy_status,
             )
         elif widget_id == "relative":
             editor = RelativeEditor(

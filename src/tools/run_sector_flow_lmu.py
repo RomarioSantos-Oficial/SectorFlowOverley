@@ -515,6 +515,12 @@ class SectorFlowApplication:
             if not self.overlays_enabled:
                 self.overlay_manager.set_session_active(False)
                 self.menu.set_lmu_status(False, "overlays desativados pela bandeja")
+            else:
+                # Sequencia repetida nao pode congelar a protecao:
+                # reavalia com o ultimo estado conhecido.
+                self.overlay_manager.update_privacy_state(
+                    session, self.overlay_manager.session_active
+                )
             return
         self._last_session_sequence = sequence
 

@@ -65,6 +65,9 @@ class UrlServerWidget(QWidget):
         self._player_in_garage = False
         self._privacy_gate = PrivacyGate()
         self._privacy_desired = False
+        self._privacy_reason = "waiting_garage"
+        self._privacy_screen_requests = 0
+        self._privacy_screen_last_at = 0.0
         self._privacy_image_cache: tuple[bytes, str] | None = None
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
@@ -150,18 +153,41 @@ class UrlServerWidget(QWidget):
         with self._lock:
             return self._privacy_gate.poll(time.monotonic())
 
-    def set_privacy_desired(self, desired: bool) -> None:
+    def set_privacy_desired(
+        self, desired: bool, reason: str = ""
+    ) -> None:
         desired = bool(desired)
         with self._lock:
             was = self._privacy_gate.protected
             now_protected = self._privacy_gate.update(desired, time.monotonic())
             self._privacy_desired = desired
+            if reason:
+                self._privacy_reason = str(reason)
         if now_protected and not was:
             # Entrando na protecao: nenhum frame anterior pode vazar.
             with self._lock:
                 self.frames.clear()
         elif was and not now_protected:
             self.capture_frames()
+
+    def privacy_status(self) -> dict[str, Any]:
+        """Estado ao vivo para o editor: motivo, gate e acesso do OBS."""
+        now = time.monotonic()
+        with self._lock:
+            last_at = self._privacy_screen_last_at
+            return {
+                "reason": self._privacy_reason,
+                "desired": self._privacy_desired,
+                "protected": self._privacy_gate.poll(now),
+                "server_listening": self._server is not None,
+                "listening_host": self.listening_host,
+                "listening_port": self.listening_port,
+                "privacy_screen_requests": self._privacy_screen_requests,
+                "privacy_screen_last_age_s": (
+                    max(0.0, now - last_at) if last_at else None
+                ),
+                "last_error": self.last_error,
+            }
 
     def set_player_in_garage(self, in_garage: bool) -> None:
         # Compatibilidade: garagem sozinha, sem sessao/controle.
@@ -246,6 +272,9 @@ class UrlServerWidget(QWidget):
                     # (ativar no menu/editor) sem depender de widget.
                     payload = b"ok"; self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 elif path == PRIVACY_SCREEN_PATH:
+                    with owner._lock:
+                        owner._privacy_screen_requests += 1
+                        owner._privacy_screen_last_at = time.monotonic()
                     # Fonte dedicada para deixar fixa no OBS: imagem
                     # so no estado protegido; fora da garagem/no
                     # controle, pagina transparente (fonte some).
