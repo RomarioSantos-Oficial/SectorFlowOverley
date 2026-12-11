@@ -561,7 +561,15 @@ class RaceLapProjectionTests(unittest.TestCase):
 
         self.assertIsNotNone(result)
         self.assertEqual(result.confirmed_laps_down, 0)
-        self.assertEqual(result.final_laps, result.class_final_laps)
+        # Total pelo ritmo do próprio jogador (121 s/volta contra
+        # 120 do líder da categoria): termina a mesma volta do
+        # líder da categoria, com progresso um pouco menor.
+        self.assertEqual(result.finish_laps, -(-result.class_final_laps // 1))
+        self.assertLess(result.final_laps, result.class_final_laps)
+        self.assertAlmostEqual(
+            result.final_laps,
+            8.4 + result.global_finish_horizon_s / 121.0,
+        )
 
     def test_player_total_subtracts_confirmed_class_lap_deficit(self) -> None:
         overall = self.driver(
@@ -606,7 +614,15 @@ class RaceLapProjectionTests(unittest.TestCase):
 
         self.assertIsNotNone(result)
         self.assertEqual(result.confirmed_laps_down, 1)
-        self.assertEqual(result.final_laps, result.class_final_laps - 1.0)
+        # Uma volta atrás confirmada e total pelo ritmo do jogador:
+        # fecha uma volta a menos que o líder da categoria.
+        self.assertEqual(
+            result.finish_laps, -(-result.class_final_laps // 1) - 1.0
+        )
+        self.assertAlmostEqual(
+            result.final_laps,
+            7.5 + result.global_finish_horizon_s / 121.0,
+        )
         self.assertEqual(result.remaining_laps, result.final_laps - 7.5)
 
     def test_fixed_lap_race_keeps_official_limit(self) -> None:

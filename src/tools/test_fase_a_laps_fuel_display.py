@@ -97,9 +97,13 @@ class StandingsHeaderLapsTests(unittest.TestCase):
         # Progresso do jogador: 10.5 + 189/120 = 12.075, ou seja,
         # volta 13 em andamento com 7,5% dela na bandeirada. Na
         # numeração exibida (volta atual = concluídas + 1) o total
-        # é 13.1, nunca uma volta atrás da volta atual.
+        # é 13.1, nunca uma volta atrás da volta atual. Como o
+        # cruzamento decisivo do líder geral cai 1 s antes do zero
+        # (fronteira apertada), o decimal exibido desliza para o
+        # inteiro garantido, 13.0, em vez de saltar entre inteiros
+        # (regra da Joana: 18.9 -> 19.0 quando aperta).
         self.assertEqual(category.current_lap, 11)
-        self.assertEqual(category.total_laps_text, "13.1")
+        self.assertEqual(category.total_laps_text, "13.0")
 
     def test_planned_pit_loss_reduces_header_laps(self) -> None:
         player = driver(slot_id=1, driver_name="Player", is_player=True)
