@@ -809,6 +809,97 @@ class StandingsLogicUnitTests(unittest.TestCase):
             "normal",
         )
 
+    def test_relative_tone_lapping_car_blue_before_overtaking(self) -> None:
+        # Exemplo da Joana: Hypercar com 11 voltas concluídas atrás
+        # fisicamente do GT3 ainda na volta 11 (10 concluídas). Ele vai
+        # dar a volta, então já é azul antes de ultrapassar, mesmo com
+        # o progresso total em 0,9 volta e não 1,0.
+        player = StandingRow(
+            laps=10, lap_distance_m=4000.0, laps_behind_leader=1
+        )
+        hyper_behind = StandingRow(
+            laps=11, lap_distance_m=3500.0, laps_behind_leader=0
+        )
+        # Segundo carro dando volta, este já na frente fisicamente:
+        # os dois azuis ao mesmo tempo.
+        hyper_ahead = StandingRow(
+            laps=11, lap_distance_m=4500.0, laps_behind_leader=0
+        )
+
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                hyper_behind, player, "Race", 5000.0
+            ),
+            "ahead",
+        )
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                hyper_ahead, player, "Race", 5000.0
+            ),
+            "ahead",
+        )
+        # Sem o dado oficial de voltas atrás do líder, o progresso
+        # total sozinho também pinta antes da ultrapassagem.
+        hyper_no_official = StandingRow(laps=11, lap_distance_m=3500.0)
+        player_no_official = StandingRow(laps=10, lap_distance_m=4000.0)
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                hyper_no_official, player_no_official, "Race", 5000.0
+            ),
+            "ahead",
+        )
+
+    def test_relative_tone_lapped_car_red_before_being_overtaken(self) -> None:
+        # Inverso: carro na frente fisicamente em quem a jogadora vai
+        # dar uma volta já é vermelho antes de ela ultrapassar.
+        player = StandingRow(
+            laps=10, lap_distance_m=3500.0, laps_behind_leader=0
+        )
+        slower_ahead = StandingRow(
+            laps=9, lap_distance_m=4000.0, laps_behind_leader=1
+        )
+
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                slower_ahead, player, "Race", 5000.0
+            ),
+            "behind",
+        )
+        slower_no_official = StandingRow(laps=9, lap_distance_m=4000.0)
+        player_no_official = StandingRow(laps=10, lap_distance_m=3500.0)
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                slower_no_official, player_no_official, "Race", 5000.0
+            ),
+            "behind",
+        )
+
+    def test_relative_tone_same_lap_stays_normal(self) -> None:
+        # Mesma volta de verdade: cor normal, na frente ou atrás,
+        # mesmo com mais de meia volta de distância física.
+        player = StandingRow(
+            laps=10, lap_distance_m=1000.0, laps_behind_leader=1
+        )
+        same_lap_ahead = StandingRow(
+            laps=10, lap_distance_m=4000.0, laps_behind_leader=1
+        )
+        same_lap_behind = StandingRow(
+            laps=10, lap_distance_m=500.0, laps_behind_leader=1
+        )
+
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                same_lap_ahead, player, "Race", 5000.0
+            ),
+            "normal",
+        )
+        self.assertEqual(
+            RelativeWidget._relative_name_tone(
+                same_lap_behind, player, "Race", 5000.0
+            ),
+            "normal",
+        )
+
     def test_relative_matches_lmu_circular_lists_before_start(self) -> None:
         session = SessionData(
             connected=True,

@@ -56,12 +56,36 @@ class RelativeWidget(StandingsWidget):
     ) -> str:
         """Classifica a diferença de voltas somente durante uma corrida.
 
-        Usa o progresso completo (voltas concluídas + fração da volta) para
-        não marcar como uma volta de diferença dois carros que acabaram de
-        cruzar a linha de chegada em momentos diferentes.
+        Regra da Joana: quem vai dar uma volta já aparece azul mesmo
+        atrás fisicamente, antes de ultrapassar, e quem vai receber a
+        volta já aparece vermelho mesmo na frente fisicamente. Mesma
+        volta de verdade continua na cor normal.
+
+        A relação oficial de voltas atrás do líder decide quando ela
+        existe: um Hypercar com 11 voltas concluídas atrás de um GT3
+        ainda na volta 11 já está dando a volta, embora o progresso
+        total dele seja 0,9 volta e não 1,0 — esperar o progresso
+        fechar 1,0 só pintava depois da ultrapassagem. Sem o dado
+        oficial, vale o progresso completo (voltas concluídas +
+        fração da volta): diferença de voltas concluídas com pelo
+        menos meia volta de progresso já é volta sendo dada/recebida,
+        enquanto cruzar a linha logo à frente (progresso quase igual,
+        só a volta concluída virando) continua mesma volta.
         """
         if session_type != "Race" or row.is_player:
             return "normal"
+
+        try:
+            row_behind_leader = int(row.laps_behind_leader)
+            player_behind_leader = int(player.laps_behind_leader)
+        except (TypeError, ValueError, OverflowError):
+            row_behind_leader = player_behind_leader = 0
+        if row_behind_leader >= 0 and player_behind_leader >= 0:
+            official_relation = player_behind_leader - row_behind_leader
+            if official_relation >= 1:
+                return "ahead"
+            if official_relation <= -1:
+                return "behind"
 
         try:
             track_length = float(track_length_m or 0.0)
@@ -85,9 +109,10 @@ class RelativeWidget(StandingsWidget):
         except (TypeError, ValueError, OverflowError):
             return "normal"
 
-        if progress_delta >= 1.0 - 1e-6:
+        completed_delta = row_laps - player_laps
+        if completed_delta >= 1 and progress_delta >= 0.5:
             return "ahead"
-        if progress_delta <= -1.0 + 1e-6:
+        if completed_delta <= -1 and progress_delta <= -0.5:
             return "behind"
         return "normal"
 
