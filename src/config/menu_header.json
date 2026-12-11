@@ -1,6 +1,6 @@
 {
-  "version": "1.2.1",
-  "update_note": "ATUALIZAÇÃO — VERSÃO 1.2.1\n• Atualização do pacote do aplicativo para Windows.",
+  "version": "1.3",
+  "update_note": "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.",
   "update_note_key": "",
   "update_note_addendum": "",
   "update_note_addendum_key": "",

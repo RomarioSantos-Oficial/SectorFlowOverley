@@ -1268,24 +1268,24 @@ class DeltaWidget(QWidget):
     ) -> str:
         names = {
             0: "Test Day",
-            1: "Practice 1",
-            2: "Practice 2",
-            3: "Practice 3",
-            4: "Practice 4",
-            5: "Qualifying 1",
-            6: "Qualifying 2",
-            7: "Qualifying 3",
-            8: "Qualifying 4",
+            1: "Practice",
+            2: "Practice",
+            3: "Practice",
+            4: "Practice",
+            5: "Qualifying",
+            6: "Qualifying",
+            7: "Qualifying",
+            8: "Qualifying",
             9: "Warmup",
             10: "Race",
-            11: "Race 2",
-            12: "Race 3",
-            13: "Race 4",
+            11: "Race",
+            12: "Race",
+            13: "Race",
         }
 
         return names.get(
             code,
-            f"Session {code}",
+            "--",
         )
 
     @staticmethod

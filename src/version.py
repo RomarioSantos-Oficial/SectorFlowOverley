@@ -5,7 +5,7 @@ Ao lançar uma versão nova, altere só aqui e espelhe o número em
 ``src/config/menu_header.json`` (ver ``docs/RELEASE.md``).
 """
 
-VERSION = "1.2.1"
+VERSION = "1.3"
 APP_NAME = "SectorFlow Overley"
 RELEASES_API_URL = (
     "https://api.github.com/repos/"

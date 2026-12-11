@@ -966,5 +966,6 @@
   "respondendo": "odpowiada",
   "parado": "zatrzymany",
   "Copiar diagnóstico da proteção": "Kopiuj diagnostykę ochrony",
-  "Diagnóstico copiado — cole na conversa": "Diagnostyka skopiowana — wklej ją na czacie"
+  "Diagnóstico copiado — cole na conversa": "Diagnostyka skopiowana — wklej ją na czacie",
+  "ATUALIZAÇÃO — VERSÃO 1.3\n• Visual novo em todos os widgets e editores, com temas (Alto contraste padrão).\n• Menu inicial reorganizado, cabeçalho e rodapé fixos e aviso de atualização.\n• Standings, Delta, mapa, flags e radar mais precisos e configuráveis.\n• Compartilhamento de rede/OBS com links diretos e proteção para streamer.\n• Programa mais leve: menos CPU e RAM, instalador enxuto.\n• Muitas correções de erros. Detalhes no CHANGELOG.": "AKTUALIZACJA — WERSJA 1.3\n• Nowy wygląd wszystkich widżetów i edytorów, z motywami (Wysoki kontrast domyślnie).\n• Zreorganizowane menu główne, stały nagłówek i stopka, powiadomienie o aktualizacji.\n• Dokładniejsze i konfigurowalne Standings, Delta, mapa, flagi i radar.\n• Udostępnianie sieci/OBS z bezpośrednimi linkami i ekranem ochrony dla streamera.\n• Lżejszy program: mniej CPU i RAM, lekki instalator.\n• Wiele poprawek błędów. Szczegóły w CHANGELOG."
 }

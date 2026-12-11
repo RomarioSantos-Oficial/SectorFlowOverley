@@ -135,7 +135,7 @@
   "header_accent_height": 2,
   "header_labels": {
     "session_time": "TIME LEFT",
-    "session_type": "SESSION",
+    "session_type": "",
     "air_temp": "AIR",
     "track_temp": "TRACK",
     "day_time": "DAY TIME",

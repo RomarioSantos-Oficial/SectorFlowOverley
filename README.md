@@ -1,10 +1,77 @@
-# SectorFlow ALFA
+# SectorFlow Overley
 
 Overlay de telemetria para **Le Mans Ultimate (LMU)** no Windows. O SectorFlow lê dados locais do jogo, apresenta informações da corrida em janelas transparentes e permite configurar cada elemento pelo menu principal.
 
-> Versão atual: **1.2.1**<br>
+> Versão atual: **1.3**<br>
 > Plataforma: **Windows 10/11 x64**<br>
 > O programa permite somente uma instância por usuário.
+
+## O que o SectorFlow faz
+
+O SectorFlow é um overlay de telemetria profissional para o **Le Mans
+Ultimate**: ele lê os dados locais do jogo e mostra as informações da
+corrida em janelas transparentes sobre a tela, cada uma configurável
+pelo menu principal e pelo modo de edição (tecla **F11**).
+
+### Widgets
+
+- **Standings e Relative** — classificação completa e carros ao redor,
+  com categorias, gaps, tempos, pneus, pit, penalidades e badges.
+  Larguras de coluna reais do editor, nome do piloto à esquerda e o
+  resto centralizado, animação de troca de posição e aba Pit própria
+  (largura, fonte e volta da parada alternando com o tempo do pit).
+- **Delta** — ganho/perda contra a sua melhor volta na mesma pista,
+  mesmo carro/categoria e mesma posição da pista (método TinyPedal),
+  com cabeçalho de sessão, setores, histórico e anúncio de volta mais
+  rápida. Cada parte é opcional e independente.
+- **Mapa, Flags e Radar** — pista pré-renderizada com carros suaves na
+  cor da categoria, número azul ao sair do box, bolinha amarela no
+  causador da bandeira amarela, bandeira azul só com o sinal oficial
+  do jogo e radar de proximidade com cores de categoria.
+- **Clima, Pneus, Bateria, Danos, Fuel Time, Driver Panel, Lap Timer e
+  Telemetria** — previsão e condições da pista, desgaste e
+  temperaturas, energia, danos, estratégia de pit com fator limitante,
+  painel do piloto, tempos de volta e pedais com destaque de TC/ABS
+  no histórico.
+
+### Temas e idiomas
+
+Quatro temas uniformes para menu, editores e widgets — **Alto
+contraste** (padrão), SectorFlow Dark, Broadcast e Minimalista — com
+troca imediata e sem apagar o layout salvo. Interface completa em 8
+idiomas, com o idioma escolhido mantido como padrão ao abrir.
+
+### Compartilhamento de rede e OBS
+
+Na mesma rede Wi-Fi ou cabeada, outro computador pode pegar os widgets
+para a transmissão no OBS (ou outro programa), e o celular vira uma
+tela extra de telemetria. O editor de rede traz QR code, link direto
+de cada widget em ordem alfabética, autoteste do servidor e ajuda
+guiada para rede privada e firewall.
+
+Para quem transmite, a **proteção para streamer** esconde o setup
+automaticamente: na sessão e na garagem, a tela compartilhada mostra
+só uma imagem (padrão do programa ou a escolhida pelo jogador,
+centralizada em 60% da tela ou tela cheia); ao sair da garagem ou
+pegar o carro, os widgets voltam. O link direto da tela de proteção
+pode ficar fixo como fonte no OBS.
+
+### Desempenho e atualização
+
+Widget desativado não consome processamento, e o programa foi
+otimizado para usar menos CPU e RAM sem perder funcionalidades. Ao
+abrir, o SectorFlow verifica se há versão nova e avisa no rodapé do
+menu.
+
+### Links oficiais
+
+- Repositório principal:
+  <https://github.com/RomarioSantos-Oficial/SectorFlowOverley>
+- Versões publicadas:
+  <https://github.com/RomarioSantos-Oficial/SectorFlowOverley/releases>
+- Overtake:
+  <https://www.overtake.gg/downloads/sector-flow-overley.89265/updates>
+- Histórico de versões: [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Aviso de uso comercial e licenças
 
@@ -25,7 +92,7 @@ Python, PySide6 e Inno Setup **não são necessários** no computador do usuári
 
 ## Versão portátil
 
-1. Copie `SectorFlow_Portable_1.2.1.zip` para o computador.
+1. Copie `SectorFlow_Portable_1.3.zip` para o computador.
 2. Extraia o ZIP para uma pasta nova.
 3. Execute `SectorFlow.exe` dentro da pasta extraída.
 
@@ -33,7 +100,7 @@ Para atualizar a versão portátil, feche o SectorFlow, remova a pasta antiga e 
 
 ## Instalação normal
 
-1. Copie `SectorFlow_Setup_1.2.1.exe` para o computador.
+1. Copie `SectorFlow_Setup_1.3.exe` para o computador.
 2. Feche versões antigas pela bandeja: botão direito no ícone e **Sair**.
 3. Execute o instalador.
 4. Escolha **Português Brasileiro** ou **English**.
@@ -61,19 +128,19 @@ Abra o **Prompt de Comando** na pasta do instalador.
 Assistente visual:
 
 ```bat
-SectorFlow_Setup_1.2.1.exe
+SectorFlow_Setup_1.3.exe
 ```
 
 Instalação silenciosa:
 
 ```bat
-SectorFlow_Setup_1.2.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
+SectorFlow_Setup_1.3.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
 ```
 
 Instalação silenciosa com log:
 
 ```bat
-SectorFlow_Setup_1.2.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /LOG="%TEMP%\SectorFlow-install.log"
+SectorFlow_Setup_1.3.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /LOG="%TEMP%\SectorFlow-install.log"
 ```
 
 Verifique o resultado:
@@ -125,7 +192,7 @@ SectorFlow_Setup_NOVA_VERSAO.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSE
 ## Verificação do arquivo
 
 ```bat
-powershell -NoProfile -Command "Get-FileHash '.\SectorFlow_Setup_1.2.1.exe' -Algorithm SHA256"
+powershell -NoProfile -Command "Get-FileHash '.\SectorFlow_Setup_1.3.exe' -Algorithm SHA256"
 ```
 
 Compare o hash do instalador com o valor publicado junto ao pacote de distribuição antes de executá-lo.
@@ -158,7 +225,7 @@ A configuração pessoal pode permanecer em `%LOCALAPPDATA%\SectorFlow` para per
 
 ## Usar uma versão pelo Git
 
-Esta seção é para quem deseja executar o programa diretamente pelo código-fonte. Quem usa `SectorFlow_Setup_1.2.1.exe` não precisa instalar Git, Python nem criar `.venv`.
+Esta seção é para quem deseja executar o programa diretamente pelo código-fonte. Quem usa `SectorFlow_Setup_1.3.exe` não precisa instalar Git, Python nem criar `.venv`.
 
 ### 1. Instalar as ferramentas
 
@@ -331,8 +398,8 @@ Somente o instalador, depois de gerar `dist\SectorFlow`:
 O resultado é criado em `app`:
 
 - `SectorFlow\` — pasta portátil pronta para executar;
-- `SectorFlow_Portable_1.2.1.zip` — pacote portátil para copiar para outro PC;
-- `SectorFlow_Setup_1.2.1.exe` — instalador que substitui os arquivos antigos e limpa os caches da instalação.
+- `SectorFlow_Portable_1.3.zip` — pacote portátil para copiar para outro PC;
+- `SectorFlow_Setup_1.3.exe` — instalador que substitui os arquivos antigos e limpa os caches da instalação.
 
 ## Problemas comuns
 

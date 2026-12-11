@@ -15,7 +15,7 @@
 #
 # Uso com certificado instalado no repositorio do Windows
 # (ex.: token EV / Azure Trusted Signing ja provisionado):
-#   .\build\sign.ps1 -Files app\SectorFlow_Setup_1.2.1.exe `
+#   .\build\sign.ps1 -Files app\SectorFlow_Setup_1.3.exe `
 #       -CertThumbprint <thumbprint>
 #   (adicione -MachineStore se o certificado estiver no
 #    repositorio da maquina em vez do usuario atual)
