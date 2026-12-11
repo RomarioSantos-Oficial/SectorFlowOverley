@@ -328,7 +328,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
             "vehicle_number_font_size": 10.0,
             "hide_garage_dnf_cars": False,
         }
-        self.assertEqual(defaults["map_fps"], 30)
+        self.assertEqual(defaults["map_fps"], 60)
         for config in [defaults, *configs]:
             for key, value in expected.items():
                 if key in (
@@ -344,7 +344,7 @@ class MapOverlayFeaturesTest(unittest.TestCase):
                     )
                 else:
                     self.assertEqual(config[key], value, key)
-            self.assertEqual(normalize_map_fps(config.get("map_fps")), 30)
+            self.assertEqual(normalize_map_fps(config.get("map_fps")), 60)
             self.assertEqual(config["class_colors"]["IC"], "#5A5B5D")
             self.assertEqual(
                 config["colors"]["vehicle_garage_dnf"], "#A8B0B8"

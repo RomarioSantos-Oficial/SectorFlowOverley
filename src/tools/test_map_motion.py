@@ -19,7 +19,9 @@ from src.widget.map.map_motion import (
     marker_colors,
     pit_exit_blue_number,
     nearest_index_by_distance,
+    effective_map_fps,
     normalize_map_fps,
+    predict_position,
     normalized_leader_text,
     star_polygon_points,
     static_layer_key,
@@ -71,8 +73,36 @@ class RepaintGateTests(unittest.TestCase):
     def test_normalize_map_fps(self) -> None:
         self.assertEqual(normalize_map_fps(30), 30)
         self.assertEqual(normalize_map_fps("60"), 60)
-        self.assertEqual(normalize_map_fps(999), 30)
-        self.assertEqual(normalize_map_fps(None), 30)
+        self.assertEqual(normalize_map_fps(999), 60)
+        self.assertEqual(normalize_map_fps(None), 60)
+
+    def test_effective_map_fps_migrates_old_factory_default(self) -> None:
+        # Config antiga com o padrao de fabrica 30 migra para 60;
+        # 30 escolhido no editor (map_fps_user_set) e respeitado.
+        self.assertEqual(effective_map_fps({"map_fps": 30}), 60)
+        self.assertEqual(
+            effective_map_fps({"map_fps": 30, "map_fps_user_set": True}), 30
+        )
+        self.assertEqual(effective_map_fps({"map_fps": 20}), 20)
+        self.assertEqual(effective_map_fps({}), 60)
+
+    def test_predict_position_continues_smoothly_past_sample(self) -> None:
+        start, target = (0.0, 0.0, 100.0), (10.0, 0.0, 110.0)
+        # Dentro do trecho, igual a interpolacao.
+        self.assertEqual(predict_position(start, target, 0.5), (5.0, 0.0, 105.0))
+        self.assertEqual(predict_position(start, target, 1.0), target)
+        # Alem da amostra continua avancando, amortecido: nunca passa
+        # de meia amostra extra, sem parar de repente.
+        past = predict_position(start, target, 1.5)
+        self.assertGreater(past[0], 10.0)
+        self.assertLess(past[0], 15.0)
+        far = predict_position(start, target, 10.0)
+        self.assertLessEqual(far[0], 15.0)
+        # Velocidade continua na juncao: passos iguais ao redor de 1.
+        before = predict_position(start, target, 0.99)[0]
+        at = predict_position(start, target, 1.0)[0]
+        after = predict_position(start, target, 1.01)[0]
+        self.assertAlmostEqual(at - before, after - at, places=2)
 
     def test_same_signature_skips(self) -> None:
         gate = RepaintGate(30)

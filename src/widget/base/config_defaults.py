@@ -331,6 +331,11 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     "column_separator": "#FFFFFF",
     "delta_gain": "#00FF88",
     "delta_loss": "#FF3B45",
+    # Relative: cores do nome por relacao de voltas, invertidas a
+    # pedido da Joana (quem vai dar volta = vermelho; quem vai
+    # receber a volta = azul) e editaveis no editor do Relative.
+    "relative_lapping_name": "#F04452",
+    "relative_lapped_name": "#268CFF",
 }
 
 

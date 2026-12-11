@@ -42,7 +42,7 @@ from src.widget.base.style import apply_editor_style, style_color_button
 
 from .map_motion import (
     MAP_FPS_OPTIONS,
-    normalize_map_fps,
+    effective_map_fps,
     normalized_leader_text,
 )
 from src.widget.base.config_defaults import MAP_CLASS_COLOR_DEFAULTS, MAP_COLOR_DEFAULTS, config_bool
@@ -278,14 +278,16 @@ class MapEditor(QDialog):
             map_fps.addItem(f"{fps} FPS", fps)
         map_fps.setCurrentIndex(
             MAP_FPS_OPTIONS.index(
-                normalize_map_fps(self.config.get("map_fps"))
+                effective_map_fps(self.config)
             )
         )
-        map_fps.currentIndexChanged.connect(
-            lambda _index, combo=map_fps: self._set(
-                "map_fps", int(combo.currentData())
-            )
-        )
+        def _choose_map_fps(_index: int, combo=map_fps) -> None:
+            # Marca escolha do usuario: 30 FPS escolhido vale, sem a
+            # migracao do antigo padrao de fabrica para 60.
+            self.config["map_fps_user_set"] = True
+            self._set("map_fps", int(combo.currentData()))
+
+        map_fps.currentIndexChanged.connect(_choose_map_fps)
         form.addRow(
             "Atualização do mapa:",
             map_fps,

@@ -129,7 +129,9 @@
     "row_separator": "#FFFFFF",
     "column_separator": "#FFFFFF",
     "delta_gain": "#00FF88",
-    "delta_loss": "#FF3B45"
+    "delta_loss": "#FF3B45",
+    "relative_lapping_name": "#F04452",
+    "relative_lapped_name": "#268CFF"
   },
   "relative_mode": true,
   "relative_cars_ahead": 5,

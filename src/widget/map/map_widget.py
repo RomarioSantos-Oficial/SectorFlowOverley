@@ -64,7 +64,7 @@ from .map_motion import (
     config_fingerprint,
     garage_dnf_state,
     hide_garage_dnf_cars,
-    interpolate_position,
+    effective_map_fps,
     is_teleport,
     kept_point_indices,
     leader_badge_rect_top,
@@ -72,8 +72,8 @@ from .map_motion import (
     PitExitTracker,
     marker_colors,
     pit_exit_blue_number,
+    predict_position,
     nearest_index_by_distance,
-    normalize_map_fps,
     normalized_leader_text,
     star_polygon_points,
     static_layer_key,
@@ -188,6 +188,7 @@ class TrackMapWidget(QWidget):
         ] = {}
         self._motion_start_time = 0.0
         self._motion_duration = 0.0
+        self._motion_interval_ema: float | None = None
         self._last_motion_snapshot_time: float | None = None
         self._preview_map_data: TrackMapData | None = None
         self._preview_driver_cache: list[Any] | None = None
@@ -212,7 +213,7 @@ class TrackMapWidget(QWidget):
         # um blit + os marcadores. Brushes/pens/fontes em cache para nao
         # alocar objetos Qt por carro/quadro.
         self._config_fingerprint = config_fingerprint(config)
-        self._repaint_gate = RepaintGate(config.get("map_fps"))
+        self._repaint_gate = RepaintGate(effective_map_fps(config))
         self._static_pixmap: QPixmap | None = None
         self._static_key: tuple[Any, ...] | None = None
         self._static_projection: MapProjection | None = None
@@ -222,11 +223,12 @@ class TrackMapWidget(QWidget):
         self._brush_cache: dict[tuple[Any, ...], QBrush] = {}
         self._pen_cache: dict[tuple[Any, ...], QPen] = {}
         self._leader_font_cache: dict[int, QFont] = {}
-        # FPS configuravel (map_fps, padrao 30) governa o timer de
-        # interpolacao e o RepaintGate; sem o timer fixo de 16 ms
-        # redesenhando mesmo parado/sem limite.
+        # FPS configuravel (map_fps, padrao 60) governa o timer de
+        # interpolacao e o RepaintGate. PreciseTimer: o CoarseTimer do
+        # Windows tem granularidade ~15 ms e fazia os quadros chegarem
+        # aos trancos, menos fluidos que o TinyPedal.
         self._motion_timer = QTimer(self)
-        self._motion_timer.setTimerType(Qt.TimerType.CoarseTimer)
+        self._motion_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._motion_timer.setInterval(self._motion_interval_ms())
         self._motion_timer.timeout.connect(self._animate_motion)
         self._deferred_timer = QTimer(self)
@@ -251,9 +253,7 @@ class TrackMapWidget(QWidget):
         self.apply_config()
 
     def _motion_interval_ms(self) -> int:
-        return max(1, round(1000.0 / normalize_map_fps(
-            self.config.get("map_fps")
-        )))
+        return max(1, round(1000.0 / effective_map_fps(self.config)))
 
     def _brush(self, color: QColor) -> QBrush:
         key = (color.rgba(),)
@@ -282,7 +282,7 @@ class TrackMapWidget(QWidget):
         return pen
 
     def _frame_signature(self, now: float) -> tuple[Any, ...]:
-        """Assinatura do quadro com epsilon de 1 m nas posicoes.
+        """Assinatura do quadro com epsilon de 0,25 m nas posicoes.
 
         Igual a do ultimo quadro = nada se moveu o bastante para
         redesenhar (carros parados no pit nao custam rasterizacao).
@@ -300,9 +300,9 @@ class TrackMapWidget(QWidget):
                 )
             cars.append((
                 key,
-                round(pos[0]),
-                round(pos[1]),
-                round(pos[2]),
+                round(pos[0] * 4.0),
+                round(pos[1] * 4.0),
+                round(pos[2] * 4.0),
                 bool(getattr(driver, "is_player", False)),
                 int(getattr(driver, "position", 0) or 0),
                 int(getattr(driver, "position_in_class", 0) or 0),
@@ -368,7 +368,7 @@ class TrackMapWidget(QWidget):
             self.config
         )
         self._config_fingerprint = config_fingerprint(self.config)
-        self._repaint_gate.set_fps(self.config.get("map_fps"))
+        self._repaint_gate.set_fps(effective_map_fps(self.config))
         self._repaint_gate.invalidate()
         self._motion_timer.setInterval(self._motion_interval_ms())
         self._marker_pixmap_cache.clear()
@@ -663,9 +663,15 @@ class TrackMapWidget(QWidget):
         if not smoothing_enabled or interval <= 0.0 or interval > 0.30:
             self._motion_start_positions = dict(targets)
             self._motion_duration = 0.0
+            self._motion_interval_ema = None
             self._motion_timer.stop()
         else:
-            self._motion_duration = max(0.016, min(0.150, interval))
+            # Duracao pela media movel do intervalo: jitter entre
+            # amostras nao muda a velocidade da bolinha a cada trecho.
+            ema = self._motion_interval_ema
+            ema = interval if ema is None else ema + 0.35 * (interval - ema)
+            self._motion_interval_ema = ema
+            self._motion_duration = max(0.016, min(0.150, ema))
         self._motion_target_positions = targets
         self._motion_start_time = captured_at
         self._last_motion_snapshot_time = captured_at
@@ -720,7 +726,7 @@ class TrackMapWidget(QWidget):
             0.0,
             self._float_attribute(self.session, "track_length_m"),
         )
-        return interpolate_position(start, target, progress, track_length)
+        return predict_position(start, target, progress, track_length)
 
     def _interpolated_driver_position(
         self,
@@ -739,10 +745,14 @@ class TrackMapWidget(QWidget):
         )
 
     def _animate_motion(self) -> None:
+        # Continua prevendo por um curto periodo apos a ultima amostra
+        # (predict_position amortece o avanco); parar exatamente no
+        # fim do trecho fazia a bolinha andar e parar entre amostras.
+        last_sample = self._last_motion_snapshot_time or 0.0
         if (
             not config_bool(self.config.get("smooth_vehicle_motion", True), True)
             or self._motion_duration <= 0.0
-            or time.monotonic() >= self._motion_start_time + self._motion_duration
+            or time.monotonic() > last_sample + max(0.35, self._motion_duration * 4.0)
         ):
             self._motion_timer.stop()
         # Passa pelo gate: FPS configuravel + assinatura com epsilon
@@ -757,6 +767,7 @@ class TrackMapWidget(QWidget):
         self._motion_start_positions = {}
         self._motion_target_positions = {}
         self._motion_duration = 0.0
+        self._motion_interval_ema = None
         self._last_motion_snapshot_time = None
         self._pit_states = {}
         self._pit_exit_tracker.reset()

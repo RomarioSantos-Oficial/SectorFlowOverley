@@ -36,11 +36,12 @@ from typing import Any, Mapping, Sequence
 from src.widget.base.classes import canonical_class
 from src.widget.base.config_defaults import config_bool
 
-# Opções do editor; 30 FPS é o padrão seguro: a telemetria do mapa chega
-# a ~20 Hz, então 30 quadros interpolados já são suaves e custam metade
-# da rasterização dos 60 FPS fixos anteriores.
+# Opções do editor; 60 FPS é o padrão para as bolinhas deslizarem tão
+# fluidas quanto no TinyPedal. A camada estática é um blit e só os
+# marcadores redesenham, então o custo extra é pequeno; quem preferir
+# economizar pode baixar no editor.
 MAP_FPS_OPTIONS = (15, 20, 30, 60)
-DEFAULT_MAP_FPS = 30
+DEFAULT_MAP_FPS = 60
 
 # Velocidade máxima plausível de um carro (m/s) para decidir se um salto
 # entre amostras é movimento ou teleporte (pit, garagem, reset, troca de
@@ -60,6 +61,20 @@ def normalize_map_fps(value: object) -> int:
     except (TypeError, ValueError):
         return DEFAULT_MAP_FPS
     return fps if fps in MAP_FPS_OPTIONS else DEFAULT_MAP_FPS
+
+
+def effective_map_fps(config: Mapping[str, Any] | None) -> int:
+    """FPS efetivo, migrando o antigo padrão de fábrica (30) para 60.
+
+    Config salva antiga traz ``map_fps: 30`` sem nunca ter sido escolha
+    do usuário; sem migração ela ficaria presa no padrão antigo. Quem
+    escolher 30 no editor grava ``map_fps_user_set`` e a escolha vale.
+    """
+    cfg: Mapping[str, Any] = config or {}
+    fps = normalize_map_fps(cfg.get("map_fps"))
+    if fps == 30 and not config_bool(cfg.get("map_fps_user_set", False), False):
+        return DEFAULT_MAP_FPS
+    return fps
 
 
 def wrapped_distance_delta(
@@ -126,6 +141,40 @@ def interpolate_position(
     return (
         start[0] + (target[0] - start[0]) * ratio,
         start[1] + (target[1] - start[1]) * ratio,
+        distance,
+    )
+
+
+def predict_position(
+    start: tuple[float, float, float],
+    target: tuple[float, float, float],
+    progress: float,
+    track_length_m: float = 0.0,
+) -> tuple[float, float, float]:
+    """Interpolação com previsão suave além da última amostra.
+
+    A telemetria chega em amostras discretas; parar na última amostra
+    até a próxima chegar faz a bolinha andar aos trancos (anda, para,
+    anda). Aqui o movimento continua na mesma velocidade do último
+    trecho, com amortecimento exponencial: a velocidade é contínua em
+    ``progress == 1`` e decai até no máximo meia amostra extra de
+    avanço, então não passa perceptivelmente do carro real nem treme
+    quando a próxima amostra corrige a rota — a correção parte da
+    posição exibida.
+    """
+    ratio = float(progress or 0.0)
+    if ratio <= 1.0:
+        return interpolate_position(start, target, ratio, track_length_m)
+    extra = 0.5 * (1.0 - math.exp(-(ratio - 1.0) / 0.5))
+    effective = 1.0 + extra
+    delta = wrapped_distance_delta(start[2], target[2], track_length_m)
+    distance = start[2] + delta * effective
+    length = max(0.0, float(track_length_m or 0.0))
+    if length > 0.0:
+        distance %= length
+    return (
+        start[0] + (target[0] - start[0]) * effective,
+        start[1] + (target[1] - start[1]) * effective,
         distance,
     )
 

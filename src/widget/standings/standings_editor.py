@@ -636,6 +636,12 @@ class StandingsEditor(QDialog):
                 "personal_best",
             ):
                 labels.pop(dead, None)
+            labels["relative_lapping_name"] = (
+                "Nome — vai dar volta em você"
+            )
+            labels["relative_lapped_name"] = (
+                "Nome — você vai dar volta nele"
+            )
         colors = self.config.setdefault("colors", {})
         for key, label in labels.items():
             value = str(

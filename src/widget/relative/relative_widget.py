@@ -56,9 +56,12 @@ class RelativeWidget(StandingsWidget):
     ) -> str:
         """Classifica a diferença de voltas somente durante uma corrida.
 
-        Regra da Joana: quem vai dar uma volta já aparece azul mesmo
-        atrás fisicamente, antes de ultrapassar, e quem vai receber a
-        volta já aparece vermelho mesmo na frente fisicamente. Mesma
+        Regra da Joana: quem vai dar uma volta já aparece na cor de
+        "vai dar volta" (vermelho por padrão) mesmo atrás fisicamente,
+        antes de ultrapassar, e quem vai receber a volta já aparece
+        na cor de "vai receber volta" (azul por padrão) mesmo na
+        frente fisicamente. As cores foram invertidas a pedido dela
+        e são editáveis no editor do Relative. Mesma
         volta de verdade continua na cor normal.
 
         A relação oficial de voltas atrás do líder decide quando ela
@@ -188,9 +191,9 @@ class RelativeWidget(StandingsWidget):
             float(getattr(self.session, "track_length_m", 0.0) or 0.0),
         )
         if tone == "ahead":
-            return QColor("#268CFF")
+            return QColor(str(colors.get("relative_lapping_name", "#F04452")))
         if tone == "behind":
-            return QColor("#F04452")
+            return QColor(str(colors.get("relative_lapped_name", "#268CFF")))
         return normal
 
     def _enabled_columns(self) -> dict[str, bool]:
