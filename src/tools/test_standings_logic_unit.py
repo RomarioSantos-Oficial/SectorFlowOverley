@@ -8,7 +8,12 @@ from src.widget.standings.standings_logic import (
     canonical_class,
     format_driver_name,
 )
-from src.widget.standings.standings_models import DriverMetadata, StandingRow
+from src.widget.standings.standings_models import (
+    CLASS_FASTEST_BEST_COLOR,
+    DriverMetadata,
+    StandingRow,
+    best_cell_color,
+)
 from src.widget.standings.standings_widget import StandingsWidget
 from src.widget.relative.relative_widget import RelativeWidget
 
@@ -1150,6 +1155,65 @@ class StandingsLogicUnitTests(unittest.TestCase):
         # A categoria do player ganha seu proprio marcador, mesmo sem ser
         # a volta mais rapida absoluta da sessao.
         self.assertFalse(by_name["Player GT3"].is_session_fastest)
+        # Só a célula BEST do mais rápido de cada categoria fica azul;
+        # os demais pilotos da categoria mantêm a cor normal.
+        colors = {"last_lap": "#FFFFFF", "best_lap": "#FFD21F",
+                  "personal_best": "#00FF88"}
+        self.assertEqual(
+            best_cell_color(by_name["Hyper P1"], colors),
+            CLASS_FASTEST_BEST_COLOR,
+        )
+        self.assertEqual(
+            best_cell_color(by_name["Player GT3"], colors),
+            CLASS_FASTEST_BEST_COLOR,
+        )
+        self.assertEqual(best_cell_color(by_name["Hyper P2"], colors), "#FFFFFF")
+        self.assertEqual(best_cell_color(by_name["GT3 P1"], colors), "#FFFFFF")
+        # Relative não muda: sem azul novo por lá.
+        self.assertNotEqual(
+            best_cell_color(by_name["Hyper P1"], colors, relative=True),
+            CLASS_FASTEST_BEST_COLOR,
+        )
+
+    def test_class_fastest_tie_keeps_every_tied_best_blue(self) -> None:
+        session = SessionData(
+            connected=True,
+            session=5,
+            drivers=[
+                DriverData(
+                    slot_id=1, driver_name="GT3 A", vehicle_class="LMGT3",
+                    position=1, best_lap_s=110.0,
+                ),
+                DriverData(
+                    slot_id=2, driver_name="GT3 B", vehicle_class="LMGT3",
+                    position=2, best_lap_s=110.0,
+                ),
+                DriverData(
+                    slot_id=3, driver_name="GT3 C", vehicle_class="LMGT3",
+                    position=3, best_lap_s=111.0,
+                ),
+                DriverData(
+                    slot_id=4, driver_name="Hyper A", vehicle_class="Hypercar",
+                    position=4, best_lap_s=100.0,
+                ),
+            ],
+        )
+        rows = [
+            row
+            for category in StandingsLogic({}).build(session, {}, "MEM").categories
+            for row in category.rows
+        ]
+        by_name = {row.driver_name: row for row in rows}
+        colors = {"last_lap": "#FFFFFF"}
+        for name in ("GT3 A", "GT3 B", "Hyper A"):
+            self.assertTrue(by_name[name].is_class_fastest, name)
+            self.assertEqual(
+                best_cell_color(by_name[name], colors),
+                CLASS_FASTEST_BEST_COLOR,
+                name,
+            )
+        self.assertFalse(by_name["GT3 C"].is_class_fastest)
+        self.assertEqual(best_cell_color(by_name["GT3 C"], colors), "#FFFFFF")
 
 
 

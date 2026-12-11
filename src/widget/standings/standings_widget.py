@@ -59,6 +59,7 @@ from .standings_models import (
     DriverMetadata,
     StandingRow,
     StandingsView,
+    best_cell_color,
     normalize_identity,
 )
 from .standings_online import LocalStandingsEnrichment
@@ -1905,12 +1906,11 @@ class StandingsWidget(QWidget):
             painter.setPen(QColor("#FFFFFF"))
             painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, text)
         elif key == "best":
-            if row.personal_best_highlight:
-                color = QColor(colors.get("personal_best", "#008E16"))
-            elif row.is_session_fastest:
-                color = QColor(colors.get("best_lap", "#8B4DFF"))
-            else:
-                color = QColor(colors.get("last_lap", "#FFFFFF"))
+            # Só as letras desta célula: azul para a volta mais rápida
+            # da categoria; nenhuma outra célula/piloto é pintado.
+            color = QColor(
+                best_cell_color(row, colors, relative=self._is_relative)
+            )
             self._row_text_fitted(
                 painter, rect, format_lap(row.best_lap_s), True, color, alignment=Qt.AlignmentFlag.AlignCenter
             )

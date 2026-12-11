@@ -109,6 +109,32 @@ class StandingRow:
     pit_cell_text: str = ""
 
 
+# Azul legível sobre os fundos escuros dos temas: marca somente a
+# célula BEST da volta mais rápida de cada categoria no Standings.
+CLASS_FASTEST_BEST_COLOR = "#35A7FF"
+
+
+def best_cell_color(
+    row: StandingRow,
+    colors: dict[str, Any],
+    *,
+    relative: bool = False,
+) -> str:
+    """Cor das letras da célula BEST, sem fundo colorido.
+
+    No Standings, a volta mais rápida da categoria é sempre azul,
+    inclusive em empate (a lógica marca todos os empatados). O
+    Relative mantém exatamente as cores que já tinha.
+    """
+    if not relative and row.is_class_fastest and row.best_lap_s > 0.0:
+        return CLASS_FASTEST_BEST_COLOR
+    if row.personal_best_highlight:
+        return str(colors.get("personal_best", "#008E16"))
+    if row.is_session_fastest:
+        return str(colors.get("best_lap", "#8B4DFF"))
+    return str(colors.get("last_lap", "#FFFFFF"))
+
+
 @dataclass(slots=True)
 class CategoryBlock:
     class_name: str = "UNKNOWN"
