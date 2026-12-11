@@ -102,12 +102,57 @@ def _class_position(row: Any) -> int:
     return value if value > 0 else 9999
 
 
+def _checkered_triggered(session: Any, leader: Any, remaining_s: float) -> bool:
+    """A bandeirada do líder geral já começou?
+
+    Sem esta trava, depois de o cronômetro zerar e o líder geral
+    cruzar a linha, o horizonte era recalculado para o cruzamento
+    SEGUINTE dele: todas as categorias ganhavam uma volta fantasma
+    (prints da Joana: Hypercar 18.0 -> 19.0, LMGT3 15.8 -> 16.7 com
+    o relógio zerado). Sinais aceitos, do mais explícito ao derivado:
+    corrida encerrada, fase de sessão encerrada/bandeirada, líder
+    geral já classificado como finished, ou o líder geral tendo
+    iniciado a volta atual depois do instante oficial de fim.
+    """
+    if bool(getattr(session, "race_finished", False)):
+        return True
+    if _integer(session, "game_phase") in {8, 9}:
+        return True
+    phase_name = str(getattr(session, "game_phase_name", "") or "").upper()
+    if phase_name in {"CHECKERED", "SESSION OVER", "RACE OVER", "FINISHED"}:
+        return True
+    if _integer(leader, "finish_status") == 1:
+        return True
+    if remaining_s > 0.0:
+        return False
+    end_event_s = _number(session, "end_event_time_s")
+    if end_event_s <= 0.0:
+        return False
+    lap_start_s = _number(leader, "lap_start_event_time_s")
+    if lap_start_s > end_event_s + 1e-6:
+        return True
+    current_event_s = _number(session, "current_event_time_s")
+    time_into_s = _number(leader, "time_into_lap_s")
+    return (
+        current_event_s > end_event_s
+        and time_into_s > 0.0
+        and current_event_s - time_into_s > end_event_s + 1e-6
+    )
+
+
 def _finish_horizon(
     remaining_s: float,
     leader: Any,
     pace_s: float,
     track_length_m: float,
+    session: Any = None,
 ) -> float:
+    if session is not None and _checkered_triggered(
+        session, leader, remaining_s
+    ):
+        # Bandeirada já dada: cada categoria termina no próximo
+        # cruzamento do líder DELA, sem volta extra pelo líder geral.
+        return 0.0
     if _integer(leader, "finish_status") == 1:
         return 0.0
     next_line_s = _time_to_line(leader, pace_s, track_length_m)
@@ -142,22 +187,36 @@ def _confirmed_class_laps_down(
     track_length_m: float,
     target_progress: float | None = None,
 ) -> int:
-    target_behind = _integer(target, "laps_behind_leader", -1)
-    leader_behind = _integer(class_leader, "laps_behind_leader", -1)
-    if target_behind >= 0 and leader_behind >= 0:
-        official = target_behind - leader_behind
-        if official > 0:
-            return official
-        if official == 0 and (target_behind or leader_behind):
-            return 0
-        # Ambos zerados é dado ausente (fallback de memória), não
-        # confirmação de mesma volta: vale o progresso abaixo.
     progress_gap = _progress(class_leader, track_length_m) - (
         _progress(target, track_length_m)
         if target_progress is None
         else target_progress
     )
-    return max(0, int(math.floor(progress_gap + 1e-6)))
+    # Voltas completadas diferentes confirmam a volta a menos mesmo
+    # com o alvo fisicamente à frente na fração da pista.
+    completed_down = max(
+        0,
+        _integer(class_leader, "laps") - _integer(target, "laps"),
+    )
+    progress_down = max(
+        completed_down,
+        max(0, int(math.floor(progress_gap + 1e-6))),
+    )
+    target_behind = _integer(target, "laps_behind_leader", -1)
+    leader_behind = _integer(class_leader, "laps_behind_leader", -1)
+    if target_behind >= 0 and leader_behind >= 0:
+        official = target_behind - leader_behind
+        if official > 0:
+            # lapsBehindLeader é contra o líder GERAL: se ele
+            # ultrapassou o alvo antes do líder da categoria, o
+            # oficial cria uma volta fantasma. Só conta a volta que
+            # o progresso dentro da categoria confirma.
+            return min(official, progress_down)
+        if official == 0 and (target_behind or leader_behind):
+            return 0
+        # Ambos zerados é dado ausente (fallback de memória), não
+        # confirmação de mesma volta: vale o progresso abaixo.
+    return progress_down
 
 
 def project_race_laps(
@@ -176,12 +235,21 @@ def project_race_laps(
     1. Horizonte da bandeirada ``H``: instante do primeiro cruzamento
        do líder GERAL estritamente depois de o relógio zerar, no ritmo
        típico dele (``_finish_horizon``). É o líder geral quem encerra
-       a corrida para todas as categorias.
+       a corrida para todas as categorias. Depois que ele cruza com o
+       relógio zerado, ``H`` fica travado em 0 (``_checkered_triggered``):
+       nenhuma categoria ganha volta extra pelo cruzamento seguinte
+       dele; cada uma termina no próximo cruzamento do líder dela.
     2. Total da categoria: cruzamentos do líder DA CATEGORIA até ``H``
        no ritmo típico dele; ``class_final_laps`` é o progresso
        fracionário dele em ``H`` (limitado ao cruzamento final) e o
        total inteiro da categoria é o cruzamento em que ele recebe a
-       bandeirada.
+       bandeirada. Regra da Joana: se o líder geral cruza a linha
+       antes de o cronômetro zerar, mesmo por milésimos, ele ganha
+       mais uma volta e o fim é o cruzamento seguinte dele; as outras
+       categorias, mesmo cruzando com o cronômetro geral já zerado,
+       completam a volta em que estão quando o líder geral encerra,
+       ganhando essa volta extra correspondente — nem inflar antes
+       da hora, nem uma volta a mais depois da bandeirada.
     3. Total do alvo: total da categoria menos as voltas confirmadas
        que o alvo está atrás do líder da categoria
        (``confirmed_laps_down``, pelo dado oficial ou pelo progresso).
@@ -220,10 +288,11 @@ def project_race_laps(
     if class_leader is None:
         return None
 
-    if (
-        _integer(target, "finish_status") == 1
-        or bool(getattr(session, "race_finished", False))
-    ):
+    # Só o alvo já finished encerra a conta dele. ``race_finished``
+    # significa que o líder geral recebeu a bandeirada; as demais
+    # categorias ainda completam a volta atual do líder delas
+    # (horizonte 0 em ``_checkered_triggered``), sem ganhar volta extra.
+    if _integer(target, "finish_status") == 1:
         final = float(target_completed)
         return RaceLapProjection(
             final_laps=final,
@@ -272,6 +341,7 @@ def project_race_laps(
         overall_leader,
         overall_pace,
         track_length_m,
+        session,
     )
     class_crossings = _crossings_until_checkered(
         class_leader,

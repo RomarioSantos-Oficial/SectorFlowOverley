@@ -689,6 +689,49 @@ class StandingsLogicUnitTests(unittest.TestCase):
             self.assertEqual(by_name["Behind"].gap_text, "+1L")
             self.assertEqual(by_name["Behind"].interval_text, "+1L")
 
+    def test_int_gap_no_phantom_lap_when_overall_leader_laps_one_car(self) -> None:
+        # Líder geral (Hypercar) ultrapassou o P3 da LMGT3 antes do
+        # jogador/líder da classe: lapsBehindLeader do P3 vira 3
+        # contra 2 dos demais, mas dentro da categoria os três estão
+        # na mesma volta. INT/GAP têm de ser segundos contra o líder
+        # da categoria, não +1L pelo líder geral.
+        session = SessionData(
+            connected=True, session=10, track_length_m=5000.0,
+            drivers=[
+                DriverData(
+                    slot_id=1, driver_name="Player", vehicle_class="LMGT3",
+                    position=10, laps=15, lap_distance_m=4000.0,
+                    time_into_lap_s=44.0, estimated_lap_s=55.0,
+                    gap_leader_s=100.0, laps_behind_leader=2,
+                    is_player=True,
+                ),
+                DriverData(
+                    slot_id=2, driver_name="P2", vehicle_class="LMGT3",
+                    position=11, laps=15, lap_distance_m=3800.0,
+                    time_into_lap_s=41.8, estimated_lap_s=55.0,
+                    gap_leader_s=102.2, gap_ahead_s=2.2,
+                    laps_behind_leader=2,
+                ),
+                DriverData(
+                    slot_id=3, driver_name="P3", vehicle_class="LMGT3",
+                    position=12, laps=15, lap_distance_m=3600.0,
+                    time_into_lap_s=39.6, estimated_lap_s=55.0,
+                    gap_leader_s=4.4, gap_ahead_s=2.2,
+                    laps_behind_leader=3, laps_behind_ahead=1,
+                ),
+            ],
+        )
+
+        rows = StandingsLogic(
+            {"maximum_categories": 1, "player_category_rows": 3}
+        ).build(session, {}, "MEM").categories[0].rows
+        by_name = {row.driver_name: row for row in rows}
+
+        self.assertEqual(by_name["P2"].interval_text, "+2.2")
+        self.assertEqual(by_name["P2"].gap_text, "+2.2")
+        self.assertEqual(by_name["P3"].interval_text, "+2.2")
+        self.assertEqual(by_name["P3"].gap_text, "+4.4")
+
     def test_standings_prefers_coherent_live_scoring_over_stale_rest_values(self) -> None:
         session = SessionData(
             connected=True, session=10, track_length_m=5000.0,

@@ -91,6 +91,57 @@ def _official_lap_relation(
     return row_behind - reference_behind
 
 
+def _confirmed_class_lap_relation(
+    row: StandingRow,
+    reference: StandingRow,
+    track_length_m: float,
+) -> tuple[int | None, bool]:
+    """Relação de voltas INT/GAP confirmada dentro da categoria.
+
+    ``lapsBehindLeader`` é medido contra o líder GERAL: quando ele
+    ultrapassa um carro da categoria antes do outro, a diferença
+    oficial vira +1/-1 mesmo com os dois na mesma volta da categoria,
+    e INT/GAP mostravam uma volta a mais pelo líder geral em vez de
+    segundos contra o líder da categoria (relato da Joana). A relação
+    oficial só vale quando o progresso entre os dois carros da
+    categoria confirma a volta inteira; sem confirmação, eles estão
+    na mesma volta da categoria e o gap é em segundos. Retorna
+    ``(relação, corrigida)``.
+    """
+    official = _official_lap_relation(row, reference)
+    if official is None or official == 0:
+        return official, False
+    # Voltas completadas diferentes dentro da categoria confirmam a
+    # relação mesmo com o carro atrás fisicamente à frente na fração
+    # da pista (ele completa uma volta a menos). Voltas completadas
+    # iguais com oficial diferente é o efeito do líder geral ter
+    # ultrapassado um dos dois antes do outro.
+    completed_relation = int(reference.laps) - int(row.laps)
+    if official > 0 and completed_relation > 0:
+        # Carro atrás na categoria completando uma volta a menos:
+        # relação real mesmo fisicamente à frente na fração da pista.
+        # No sentido inverso (carro à frente), a volta só existe
+        # quando o progresso passa de uma volta inteira; antes disso
+        # o GAP é em segundos, sem o -1L em cascata do líder geral.
+        relation = min(abs(official), abs(completed_relation))
+        return relation, False
+    row_progress = _race_progress(row, track_length_m)
+    reference_progress = _race_progress(reference, track_length_m)
+    if row_progress is not None and reference_progress is not None:
+        # Positivo = row atrás da referência, mesmo sinal do oficial.
+        progress_relation = reference_progress - row_progress
+        confirmed = (
+            progress_relation >= 1.0
+            if official > 0
+            else progress_relation <= -1.0
+        )
+        if confirmed:
+            confirmed_laps = int(math.floor(abs(progress_relation) + 1e-9))
+            relation = min(abs(official), max(1, confirmed_laps))
+            return (relation if official > 0 else -relation), False
+    return 0, True
+
+
 def _reference_lap_time(*rows: StandingRow) -> float:
     for attribute in ("estimated_lap_s", "last_lap_s", "best_lap_s"):
         for row in rows:
@@ -742,10 +793,15 @@ class StandingsLogic:
                     continue
                 previous = class_rows[index - 1]
 
-                # lapsBehindLeader possui a mesma base para todos os carros e
-                # continua válido mesmo quando outra categoria aparece entre
-                # os dois na classificação geral.
-                official_lap_delta = _official_lap_relation(row, previous)
+                # lapsBehindLeader é contra o líder GERAL: quando ele
+                # ultrapassa um dos dois antes do outro, a diferença
+                # oficial cria uma volta fantasma dentro da categoria.
+                # Só vale com o progresso da categoria confirmando.
+                official_lap_delta, official_corrected = (
+                    _confirmed_class_lap_relation(
+                        row, previous, track_length_m
+                    )
+                )
                 if official_lap_delta is not None and official_lap_delta > 0:
                     row.interval_text = f"+{official_lap_delta}L"
                     continue
@@ -754,10 +810,14 @@ class StandingsLogic:
                 # geral. Eles so servem ao INT de classe quando o carro geral
                 # imediatamente anterior e o mesmo anterior desta categoria.
                 if overall_previous.get(id(row)) is previous:
-                    if row.laps_behind_ahead > 0:
+                    if row.laps_behind_ahead > 0 and not official_corrected:
                         row.interval_text = f"+{row.laps_behind_ahead}L"
                         continue
-                    if row.interval_s > 0 and official_lap_delta == 0:
+                    if (
+                        row.interval_s > 0
+                        and official_lap_delta == 0
+                        and not official_corrected
+                    ):
                         row.interval_text = f"+{_truncate_tenth(row.interval_s):.1f}"
                         continue
 
@@ -1766,7 +1826,25 @@ class StandingsLogic:
             # O jogador e a origem dos gaps da propria categoria.
             return "0.0" if row.is_player else "P1"
         track_length = float(getattr(session, "track_length_m", 0.0) or 0.0)
-        official_lap_relation = _official_lap_relation(row, reference)
+        # lapsBehindLeader é contra o líder GERAL. Quando ele
+        # ultrapassa um carro da categoria antes do outro, a relação
+        # oficial cria +1L/-1L fantasma dentro da categoria; a volta
+        # só vale confirmada pelo progresso entre os dois carros da
+        # categoria, com referência no líder/jogador da categoria.
+        official_lap_relation, official_corrected = (
+            _confirmed_class_lap_relation(row, reference, track_length)
+        )
+        if (
+            leader is not None
+            and row.slot_id == leader.slot_id
+            and official_corrected
+            and int(row.laps) > int(reference.laps)
+        ):
+            # O líder da categoria com mais voltas completadas que o
+            # jogador já está uma volta à frente na classificação da
+            # categoria, mesmo fisicamente perto dele na pista.
+            official_lap_relation = int(reference.laps) - int(row.laps)
+            official_corrected = False
         row_progress = _race_progress(row, track_length)
         reference_progress = _race_progress(reference, track_length)
         progress_delta = (
@@ -1774,16 +1852,7 @@ class StandingsLogic:
             if row_progress is not None and reference_progress is not None
             else None
         )
-        # lapsBehindLeader compara cada carro exclusivamente ao líder. Quando
-        # o líder ultrapassa o jogador, os outros carros ainda na volta dele
-        # aparentam -1L contra o jogador antes de ultrapassá-lo. No GAP
-        # individual de um carro à frente, a volta só é confirmada pelo
-        # progresso entre os pares. O líder e carros atrás preservam a volta
-        # oficial, pois nesses casos o dado não sofre esse efeito cascata.
-        if official_lap_relation and (
-            official_lap_relation > 0
-            or (leader is not None and row.slot_id == leader.slot_id)
-        ):
+        if official_lap_relation:
             return f"{official_lap_relation:+d}L"
         if progress_delta is not None:
             if abs(progress_delta) >= 1.0:
@@ -1798,9 +1867,16 @@ class StandingsLogic:
             return f"{relation:+d}L"
 
         # timeBehindLeader só possui uma base comparável quando o LMU confirma
-        # que os dois carros estão na mesma volta relativa ao líder.
+        # que os dois carros estão na mesma volta relativa ao líder. Se a
+        # relação oficial foi corrigida (líder geral ultrapassou um dos
+        # dois), a base do gap_leader também está deslocada de uma volta:
+        # vale o tempo calculado entre os carros da categoria.
         gap = 0.0
-        if official_lap_relation == 0:
+        if official_corrected:
+            calculated = _relative_time_seconds(row, reference, track_length)
+            if calculated is not None:
+                gap = calculated
+        if official_lap_relation == 0 and abs(gap) < 0.05 and not official_corrected:
             gap = row.gap_leader_s - reference.gap_leader_s
         if abs(gap) < 0.05:
             calculated = _relative_time_seconds(row, reference, track_length)
@@ -1835,18 +1911,12 @@ class StandingsLogic:
     ) -> int:
         """Voltas confirmadas do jogador atrás do líder da categoria.
 
-        Mesma confirmação da projeção: dado oficial de voltas atrás do
-        líder geral (diferença entre jogador e líder da classe) quando
-        ele existe; senão, a parte inteira da diferença de progresso.
+        Mesma confirmação da projeção: o dado oficial é contra o líder
+        geral e cria volta fantasma quando ele ultrapassa o jogador
+        antes do líder da classe; só conta a volta que o progresso
+        dentro da categoria confirma.
         """
         if player.slot_id == leader.slot_id:
-            return 0
-        official = player.laps_behind_leader - leader.laps_behind_leader
-        if official > 0:
-            return official
-        if official == 0 and (
-            player.laps_behind_leader or leader.laps_behind_leader
-        ):
             return 0
         def progress(row: StandingRow) -> float:
             fraction = (
@@ -1857,7 +1927,18 @@ class StandingsLogic:
             return max(0, row.laps) + fraction
 
         gap = progress(leader) - progress(player)
-        return max(0, math.floor(gap + 1e-6))
+        progress_down = max(
+            max(0, int(leader.laps) - int(player.laps)),
+            max(0, math.floor(gap + 1e-6)),
+        )
+        official = player.laps_behind_leader - leader.laps_behind_leader
+        if official > 0:
+            return min(official, progress_down)
+        if official == 0 and (
+            player.laps_behind_leader or leader.laps_behind_leader
+        ):
+            return 0
+        return progress_down
 
     @staticmethod
     def _total_laps_info(reference: StandingRow | None, session: Any, class_rows: list[StandingRow] | None = None, *, pit_loss_s: float = 0.0, reference_kind: str = "class_leader") -> tuple[str, str]:
