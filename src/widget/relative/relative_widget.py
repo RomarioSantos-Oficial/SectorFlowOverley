@@ -29,6 +29,7 @@ class RelativeWidget(StandingsWidget):
         ("energy", 105.0),
         ("damage", 80.0),
         ("track_limits", 88.0),
+        ("penalty", 90.0),
     )
 
     def __init__(self, widget_id: str, config: dict[str, Any], parent=None, **shared) -> None:

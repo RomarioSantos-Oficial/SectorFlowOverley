@@ -121,6 +121,7 @@ class StandingsWidget(QWidget):
         ("energy", 105.0),
         ("damage", 80.0),
         ("track_limits", 88.0),
+        ("penalty", 90.0),
     )
     # Nome e imagens podem ceder espaco. As demais colunas carregam dados
     # numericos e conservam a largura medida para a fonte uniforme da linha.
@@ -763,10 +764,11 @@ class StandingsWidget(QWidget):
 
     def _visible_column_keys(self) -> tuple[str, ...]:
         enabled = self._enabled_columns()
+        detach = self._bool("detach_penalty_column")
         return tuple(
             key
             for key, _width in self.BASE_COLUMNS
-            if key != "penalty" and enabled.get(key, True)
+            if enabled.get(key, True) and not (detach and key == "penalty")
         )
 
     @staticmethod
@@ -1513,7 +1515,37 @@ class StandingsWidget(QWidget):
         colors = self.config.get("colors", {})
         cells = self._column_rects(rect)
         draw_cells = type(self)._row_cells_with_pit_borrow(cells, row)
-        main_rect = QRectF(rect)
+        penalty_cell = next((cell for key, cell in cells if key == "penalty"), None)
+        detached_penalty = self._bool("detach_penalty_column")
+        penalty_gap = max(
+            0.0,
+            float(self.config.get("penalty_column_gap", 0.0)) * self._scale,
+        ) if detached_penalty else 0.0
+        main_right = (
+            max(rect.left(), penalty_cell.left() - penalty_gap)
+            if penalty_cell is not None and detached_penalty
+            else rect.right()
+        )
+        main_rect = QRectF(
+            rect.left(), rect.top(), main_right - rect.left(), rect.height()
+        )
+        if penalty_cell is not None and detached_penalty:
+            # A coluna STS/de avisos fica fora do corpo da classificacao.
+            # Limpa tambem o vao de separacao, inclusive sobre o fundo geral.
+            painter.save()
+            painter.setCompositionMode(
+                QPainter.CompositionMode.CompositionMode_Clear
+            )
+            painter.fillRect(
+                QRectF(
+                    main_right,
+                    rect.top(),
+                    rect.right() - main_right,
+                    rect.height(),
+                ),
+                Qt.GlobalColor.transparent,
+            )
+            painter.restore()
         painter.setPen(Qt.PenStyle.NoPen)
         base_color = (
             self._normal_row_surface_color(row, colors)
@@ -1544,6 +1576,37 @@ class StandingsWidget(QWidget):
                     )
                 )
                 painter.drawLine(cell.topLeft(), cell.bottomLeft())
+        if (
+            detached_penalty
+            and self._bool("show_penalty_column", True)
+        ):
+            popup_gap = max(
+                0.0,
+                float(self.config.get("penalty_column_gap", 0.0)) * self._scale,
+            )
+            popup_width = max(
+                18.0,
+                self._effective_column_width(
+                    "penalty",
+                    float(
+                        self.config.get("column_widths", {}).get(
+                            "penalty", dict(self.BASE_COLUMNS).get("penalty", 90.0)
+                        )
+                    ),
+                ) * self._scale,
+            )
+            popup = QRectF(
+                rect.right() + popup_gap,
+                rect.top(),
+                popup_width,
+                rect.height(),
+            )
+            painter.save()
+            painter.setClipRect(popup)
+            if row.is_player and self._highlight_player_cell("penalty"):
+                painter.fillRect(popup, self._row_surface_color(row, colors))
+            self._draw_cell(painter, "penalty", popup, row, category)
+            painter.restore()
         self._column_content_scale = 1.0
         row_color = self._row_class_color(row, category)
         draw_class_stripe(painter, main_rect, row_color.name(), scale=self._scale)
@@ -1565,7 +1628,10 @@ class StandingsWidget(QWidget):
                 max(0.7, 1.0 * self._scale),
             )
         )
-        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
+        if penalty_cell is None or not detached_penalty:
+            painter.drawLine(rect.bottomLeft(), rect.bottomRight())
+        else:
+            painter.drawLine(rect.bottomLeft(), QPointF(main_right, rect.bottom()))
 
     @classmethod
     def _row_cells_with_pit_borrow(
@@ -1922,7 +1988,8 @@ class StandingsWidget(QWidget):
             painter.restore()
             status = type(self)._automatic_status_kind(
                 row,
-                self._bool("show_invalid_lap_status", True),
+                self._bool("show_invalid_lap_status", True)
+                and not self._bool("detach_penalty_column"),
             )
             cell = rect.adjusted(
                 3 * self._scale,
@@ -2328,7 +2395,16 @@ class StandingsWidget(QWidget):
 
     def _column_rects(self, rect: QRectF) -> list[tuple[str, QRectF]]:
         columns = self._column_width_specs()
-        usable_width = max(1.0, rect.width())
+        penalty_gap = (
+            max(0.0, float(self.config.get("penalty_column_gap", 0.0)))
+            * self._scale
+            if (
+                self._bool("detach_penalty_column")
+                and any(key == "penalty" for key, _w, _m, _f in columns)
+            )
+            else 0.0
+        )
+        usable_width = max(1.0, rect.width() - penalty_gap)
         # Largura manual é a largura real da célula vezes a escala;
         # automáticas acompanham o texto medido. Só com painel mais
         # estreito que a soma (tela/arraste) entra a prioridade de
@@ -2351,6 +2427,8 @@ class StandingsWidget(QWidget):
         for index, ((key, _preferred, _minimum, _manual), actual) in enumerate(
             zip(columns, actual_widths)
         ):
+            if key == "penalty":
+                x += penalty_gap
             if index == len(columns) - 1:
                 actual = rect.right() - x
             result.append((key, QRectF(x, rect.top(), actual, rect.height())))
@@ -2380,7 +2458,11 @@ class StandingsWidget(QWidget):
             for key, default_width in self.BASE_COLUMNS
             if key not in self.FLEXIBLE_COLUMNS
         }
-        exclude = ("penalty",)
+        exclude = (
+            ("penalty",)
+            if self._bool("detach_penalty_column")
+            else ()
+        )
         specs = _layout_column_specs(
             self.BASE_COLUMNS,
             configured_widths,
@@ -2439,10 +2521,26 @@ class StandingsWidget(QWidget):
         )
 
     def _penalty_popup_reserve(self, scale: float | None = None) -> float:
-        del scale
-        # Coluna STS removida: nenhuma reserva externa, mesmo com
-        # config antiga ligando show/detach da coluna de informacao.
-        return 0.0
+        effective = self._scale if scale is None else scale
+        if not (
+            self._bool("detach_penalty_column")
+            and self._bool("show_penalty_column", True)
+        ):
+            return 0.0
+        configured = float(
+            self.config.get("column_widths", {}).get(
+                "penalty", dict(self.BASE_COLUMNS).get("penalty", 90.0)
+            )
+        )
+        width = max(
+            18.0,
+            self._effective_column_width("penalty", configured) * effective,
+        )
+        gap = max(
+            0.0,
+            float(self.config.get("penalty_column_gap", 0.0)) * effective,
+        )
+        return width + gap
 
     def _layout_cache_signature(self) -> Any:
         # Tupla barata so do que afeta specs/colunas (sem serializar a
@@ -2462,6 +2560,8 @@ class StandingsWidget(QWidget):
                     "show_interval", "show_delta", "show_gap",
                     "show_track_limits_column", "show_tyre", "show_energy",
                     "show_damage", "relative_mode",
+                    "show_penalty_column", "detach_penalty_column",
+                    "penalty_column_gap",
                 )
             ),
         )
@@ -2509,7 +2609,7 @@ class StandingsWidget(QWidget):
                 and self.view.session_type == "Race"
             ),
             "gap": self._bool("show_gap", True),
-            "penalty": False,
+            "penalty": self._bool("show_penalty_column", True),
             "track_limits": self._bool("show_track_limits_column", True),
             "tyre": self._bool("show_tyre", True),
             "energy": self._bool("show_energy", True),
