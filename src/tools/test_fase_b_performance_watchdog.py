@@ -272,6 +272,12 @@ class ErrorLogTests(unittest.TestCase):
                     for h in handlers
                 )
             )
+            # Fecha o arquivo antes de sair do TemporaryDirectory:
+            # no Windows arquivo aberto não pode ser apagado e a
+            # limpeza do diretório temporário falhava no CI.
+            for handler in list(handlers):
+                get_error_logger(path).removeHandler(handler)
+                handler.close()
 
     def test_log_failure_never_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

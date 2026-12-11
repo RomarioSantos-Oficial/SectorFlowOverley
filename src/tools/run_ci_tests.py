@@ -81,6 +81,7 @@ def main() -> int:
     for name, reason in sorted(EXCLUDED.items()):
         print(f"  fora: {name} -- {reason}")
     failures: list[str] = []
+    failure_details: dict[str, str] = {}
     for path in files:
         module = f"src.tools.{path.stem}"
         try:
@@ -102,6 +103,12 @@ def main() -> int:
         print(f"{status} {path.name}  {summary}")
         if result.returncode != 0:
             failures.append(path.name)
+            detail = [
+                line.strip()
+                for line in (result.stdout + result.stderr).splitlines()
+                if line.startswith(("FAIL:", "ERROR:", "AssertionError"))
+            ]
+            failure_details[path.name] = " | ".join(detail[:3])
             print(result.stdout)
             print(result.stderr)
     if failures:
@@ -111,7 +118,9 @@ def main() -> int:
         # falhou aparece na página da execução, sem precisar abrir
         # o log inteiro para saber onde quebrou.
         for name in failures:
-            print(f"::error title=Teste falhando::{name}")
+            detail = failure_details.get(name, "")
+            suffix = f" -- {detail}" if detail else ""
+            print(f"::error title=Teste falhando::{name}{suffix}")
         return 1
     print(f"\nTodos os {len(files)} arquivos da suíte pura passaram.")
     return 0
