@@ -166,6 +166,21 @@ def tyres_font_sizes(
     return sizes
 
 
+def _tyres_font_explicit(config: dict[str, Any], element: str) -> bool:
+    """True quando a pessoa escolheu fonte/tamanho deste texto.
+
+    Configuração antiga deriva os tamanhos secundários da fonte
+    base e eles eram ajustados para caber no cartão. Contar todos
+    no desenho de uma vez encolheria o painel inteiro de quem já
+    usa; contar só o texto editado faz a escolha valer sem mudar
+    o visual dos demais.
+    """
+    return (
+        f"{element}_font_size" in config
+        or f"{element}_font_name" in config
+    )
+
+
 def tyres_brake_temperature_models(
     config: dict[str, Any],
 ) -> tuple[str, str]:
@@ -227,11 +242,20 @@ def tyres_brake_design_width(config: dict[str, Any]) -> float:
             sizes["brake_temp"], model, 900)
         for model in tyres_brake_temperature_models(config)
     )
+    # Pressão do freio já entrava na largura antiga mesmo oculta;
+    # manter a derivação antiga quando oculta evita o painel mudar
+    # de escala só por abrir a versão nova. Visível, vale a fonte
+    # própria escolhida no editor.
+    brake_pressure_size = (
+        sizes["brake_pressure"]
+        if config_bool(config.get("show_brake_pressure", False), False)
+        else max(1, round(sizes["base"] * 0.55))
+    )
     need = max(
         need,
         _tyres_measured_width(
             tyres_font_name(config, "brake_pressure"),
-            sizes["brake_pressure"], "100%", 700),
+            brake_pressure_size, "100%", 700),
     )
     # Respiro (2px de cada lado na escala 1) + borda (1px de cada
     # lado) + folga para arredondamento em escalas pequenas, onde o
@@ -254,6 +278,39 @@ def tyres_tyre_temperature_models(
     return (f"888.8{suffix}", f"-88.8{suffix}")
 
 
+def _tyres_secondary_design_need(
+    config: dict[str, Any],
+    element: str,
+    models: tuple[str, ...],
+    weight: int,
+    baseline_width: float,
+) -> float:
+    """Largura pedida por um texto secundário editado no editor.
+
+    Esses textos nasciam ajustados para caber no cartão (o modelo
+    completo é bem mais largo que o cartão). Contar o modelo
+    inteiro ao primeiro toque no controle dobraria o painel e a
+    fonte saltaria; contar só o crescimento medido em relação ao
+    tamanho derivado antigo faz cada passo do editor mudar o texto
+    na tela, sem mexer nos demais.
+    """
+    legacy_config = {
+        key: value for key, value in config.items()
+        if key not in (f"{element}_font_size", f"{element}_font_name")
+    }
+    legacy_size = tyres_font_sizes(legacy_config, 1.0)[element]
+    chosen_size = tyres_font_sizes(config, 1.0)[element]
+    growth = max(
+        _tyres_measured_width(
+            tyres_font_name(config, element), chosen_size, model, weight)
+        - _tyres_measured_width(
+            tyres_font_name(legacy_config, element),
+            legacy_size, model, weight)
+        for model in models
+    )
+    return baseline_width + max(0.0, growth)
+
+
 def tyres_tyre_design_width(config: dict[str, Any]) -> float:
     """Largura de desenho (escala 1) do cartão do pneu.
 
@@ -269,21 +326,79 @@ def tyres_tyre_design_width(config: dict[str, Any]) -> float:
     except (TypeError, ValueError):
         configured = 70.0
     sizes = tyres_font_sizes(config, 1.0)
-    need = max(
+    unit = normalize_temperature_unit(config.get("temperature_unit", "C"))
+    suffix = {"C": "°", "K": "K", "F": "°F"}[unit]
+    needs = [
         _tyres_measured_width(
             tyres_font_name(config, "tyre_temp"),
             sizes["tyre_temp"], model, 900)
         for model in tyres_tyre_temperature_models(config)
+    ]
+    needs.append(_tyres_measured_width(
+        tyres_font_name(config, "wear"), sizes["wear"], "100%", 900))
+    # Textos secundários editados entram pelo crescimento medido.
+    # Antes só pneu/desgaste entravam: superfície, pressão,
+    # detalhes e status batiam no teto do ajuste e aumentar a fonte
+    # deles no editor não mudava nada na tela.
+    baseline = max(max(needs), configured - 10.0)
+    secondary = (
+        ("position", ("FL  W",), 900,
+         config_bool(config.get("show_position_labels", True), True)),
+        ("surface",
+         (f"L 888{suffix}  C 888{suffix}  R 888{suffix}",), 700,
+         config_bool(
+             config.get("show_surface_temperatures", True), True)),
+        ("pressure", ("8888 kPa",), 700,
+         config_bool(config.get("show_pressure", True), True)),
+        ("detail", (f"CAR -888{suffix}", f"OPT -888{suffix}"), 700,
+         any(config_bool(config.get(key, False), False) for key in (
+             "show_carcass_temperature", "show_optimal_temperature",
+             "show_tire_load", "show_grip_fraction", "show_camber",
+             "show_toe", "show_deflection",
+         ))),
+        # Status pode aparecer a qualquer momento (FLAT/DETACHED).
+        ("status", ("DETACHED",), 900, True),
     )
-    need = max(
-        need,
-        _tyres_measured_width(
-            tyres_font_name(config, "wear"),
-            sizes["wear"], "100%", 900),
-    )
+    for element, models, weight, visible in secondary:
+        if visible and _tyres_font_explicit(config, element):
+            needs.append(_tyres_secondary_design_need(
+                config, element, models, weight, baseline))
     # Respiro interno do cartão (2px de cada lado na escala 1) +
     # folga para arredondamento em escalas pequenas.
-    return max(36.0, configured, need + 10.0)
+    return max(36.0, configured, max(needs) + 10.0)
+
+
+def tyres_panel_design_width(config: dict[str, Any]) -> float:
+    """Largura de desenho (escala 1) do painel inteiro do Tyres.
+
+    É a referência que liga fonte e geometria: quando uma fonte
+    cresce, esta largura cresce junto e a janela acompanha na mesma
+    proporção (ver ``update_config``/``apply_normalized_geometry``),
+    mantendo a escala responsiva. Sem isso, o painel de largura
+    fixa dividia a escala pelo desenho maior e todos os outros
+    textos encolhiam — a fonte alterada quase não mudava e as
+    demais mudavam junto (relato repetido da Joana).
+    """
+    try:
+        panel_margin = max(0.0, float(config.get("panel_margin", 4.0)))
+    except (TypeError, ValueError):
+        panel_margin = 4.0
+    width = (
+        2.0 * (
+            tyres_tyre_design_width(config)
+            + tyres_brake_design_width(config)
+            + 2.0
+        )
+        + 5.0
+        + 2.0 * panel_margin
+        + 4.0
+    )
+    if config_bool(config.get("show_compound", False), False) and _tyres_font_explicit(config, "compound"):
+        width = _tyres_secondary_design_need(
+            config, "compound",
+            ("DIANTEIRO INTERMEDIATE  |  TRASEIRO INTERMEDIATE",),
+            900, width)
+    return max(1.0, width)
 
 
 def tyres_main_frame_style(
@@ -743,6 +858,11 @@ class WheelGroup(QWidget):
             element for label, element in tyre_rows
             if not label.isHidden()
         ]
+        # Status nasce escondido e aparece com FLAT/DETACHED sem
+        # mudar a config: reservar a linha dele mantém a fonte
+        # escolhida quando o aviso surgir.
+        if "status" not in visible_rows:
+            visible_rows.append("status")
         if visible_rows:
             tyre_height = max(tyre_height, round(
                 sum(line_height(element) for element in visible_rows)
@@ -1178,12 +1298,58 @@ class TyresWidget(QWidget):
         self._schedule_metrics()
         self._render()
 
+    def column_width_total(self) -> float:
+        """Largura de desenho atual, referência da geometria salva.
+
+        Mesmo contrato do Standings: o gerenciador grava esta
+        referência ao arrastar e ao editar, então a fração de
+        largura salva continua significando a mesma escala mesmo
+        quando uma fonte muda o desenho.
+        """
+        return tyres_panel_design_width(self.config)
+
+    @classmethod
+    def configured_flexible_width_delta(
+        cls,
+        previous: dict[str, Any],
+        current: dict[str, Any],
+    ) -> float:
+        """Quanto o desenho alargou/estreitou com a edição."""
+        return (
+            tyres_panel_design_width(current)
+            - tyres_panel_design_width(previous)
+        )
+
     def update_config(
         self,
         config: dict[str, Any],
     ) -> None:
+        # Fonte maior precisa de janela maior na mesma proporção:
+        # manter a largura antiga fazia a escala responsiva cair e
+        # encolher todos os outros textos (a fonte editada quase
+        # não mudava). A referência antiga fica gravada para a
+        # geometria normalizada reproduzir este tamanho ao reabrir.
+        old_design = tyres_panel_design_width(self.config)
+        old_width = self.width()
+        if "column_width_reference_total" not in config:
+            reference = self.config.get("column_width_reference_total")
+            config["column_width_reference_total"] = float(
+                reference or old_design
+            )
         self.config = config
         self.apply_config()
+        new_design = tyres_panel_design_width(self.config)
+        if old_design > 0 and old_width > 0 and abs(
+            new_design / old_design - 1.0
+        ) > 0.001:
+            self.resize(
+                max(
+                    self.minimumWidth(),
+                    round(old_width * new_design / old_design),
+                ),
+                self.height(),
+            )
+            self._schedule_metrics()
 
     def apply_normalized_geometry(
         self,
@@ -1206,6 +1372,20 @@ class TyresWidget(QWidget):
                 )
             ),
         )
+        # A fração salva foi medida com o desenho de referência:
+        # fonte maior desde então alarga a janela na proporção, em
+        # vez de espremer a escala e encolher os outros textos.
+        # Configuração antiga sem referência nasce com a atual.
+        design = tyres_panel_design_width(self.config)
+        try:
+            reference = float(
+                self.config.get("column_width_reference_total") or 0
+            )
+        except (TypeError, ValueError):
+            reference = 0.0
+        if reference <= 0:
+            reference = design
+            self.config["column_width_reference_total"] = reference
         width = max(
             self.minimumWidth(),
             int(
@@ -1217,6 +1397,8 @@ class TyresWidget(QWidget):
                     )
                 )
                 * scale
+                * design
+                / reference
             ),
         )
         x = int(
@@ -1388,18 +1570,7 @@ class TyresWidget(QWidget):
         # medido (fonte, tamanho, unidade, sinal/dígitos); a escala
         # do painel inteiro tem de contar essa largura real, senão
         # o conjunto estoura ou a fonte maior é espremida de volta.
-        tyre_base_width = tyres_tyre_design_width(self.config)
-        brake_base_width = tyres_brake_design_width(self.config)
-        panel_margin_base = max(
-            0.0,
-            float(self.config.get("panel_margin", 4.0)),
-        )
-        fit_denominator = (
-            2.0 * (tyre_base_width + brake_base_width + 2.0)
-            + 5.0
-            + 2.0 * panel_margin_base
-            + 4.0
-        )
+        fit_denominator = tyres_panel_design_width(self.config)
         fit_scale = max(
             0.05,
             self.width() / max(1.0, fit_denominator),

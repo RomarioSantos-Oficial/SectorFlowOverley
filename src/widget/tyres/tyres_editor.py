@@ -49,6 +49,7 @@ from .tyres_widget import (
     TYRES_FONT_ELEMENTS,
     tyres_font_name,
     tyres_font_sizes,
+    tyres_panel_design_width,
 )
 
 
@@ -66,10 +67,20 @@ class TyresEditor(QDialog):
         self.config = deepcopy(
             config
         )
+        # Referência do desenho antes da edição: sem ela, mudar a
+        # fonte com o widget ainda não criado (desativado) salvava
+        # a fonte mas a janela nascia na largura antiga e a escala
+        # espremia o texto de volta.
+        self.config.setdefault(
+            "column_width_reference_total",
+            tyres_panel_design_width(self.config),
+        )
         self.color_buttons: dict[
             str,
             QPushButton,
         ] = {}
+        self.font_name_controls: dict[str, QComboBox] = {}
+        self.font_size_controls: dict[str, QSpinBox] = {}
 
         self.setWindowTitle(
             "Editar Tyres"
@@ -1122,6 +1133,8 @@ class TyresEditor(QDialog):
         families = QFontDatabase.families()
         for element in TYRES_FONT_ELEMENTS:
             combo = QComboBox()
+            combo.setObjectName(f"{element}_font_name")
+            self.font_name_controls[element] = combo
             combo.addItems(families)
             prepare_font_combo(
                 combo,
@@ -1134,6 +1147,8 @@ class TyresEditor(QDialog):
                 )
             )
             size = QSpinBox()
+            size.setObjectName(f"{element}_font_size")
+            self.font_size_controls[element] = size
             size.setRange(6, 48)
             size.setSuffix(" px")
             size.setValue(sizes[element])

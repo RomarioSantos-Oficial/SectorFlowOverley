@@ -9,16 +9,20 @@ nem com valores de 3-4 dígitos em C/K/F.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
+import re
 import unittest
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QFontDatabase
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QRect
+from PySide6.QtWidgets import QApplication, QLabel, QTabWidget
 
+from src.widget.tyres.tyres_editor import TyresEditor
 from src.widget.tyres.tyres_widget import (
     TYRES_FONT_ELEMENTS,
     TyresWidget,
@@ -27,6 +31,7 @@ from src.widget.tyres.tyres_widget import (
     tyres_brake_temperature_models,
     tyres_font_name,
     tyres_font_sizes,
+    tyres_panel_design_width,
     tyres_tyre_design_width,
     tyres_tyre_temperature_models,
     _tyres_measured_width,
@@ -246,6 +251,139 @@ class SeparateFontSizeTests(unittest.TestCase):
                 self.assertIn(f'font-family: "{families[1]}"', sheet)
                 # Freio maior que o pneu, como a Joana pediu poder.
                 self.assertIn("QLabel#BrakeTempLabel", sheet)
+        finally:
+            widget.close()
+
+    def _old_config(self) -> dict:
+        config = {
+            key: value for key, value in _defaults().items()
+            if "_font_" not in key
+        }
+        config.update({
+            "font_size": 35,
+            "wear_font_scale": 0.850,
+            "show_compound": True,
+            "show_pressure": True,
+            "show_surface_temperatures": True,
+            "show_carcass_temperature": True,
+            "show_brake_pressure": True,
+            "position": {"x": 0.05, "y": 0.45},
+            "size": {"width": 330 / 2000, "height": 0.4},
+        })
+        return config
+
+    @staticmethod
+    def _fitted_sizes(widget: TyresWidget) -> dict[str, int]:
+        return {
+            match.group(1): int(match.group(2))
+            for match in re.finditer(
+                r"QLabel#(\w+)(?:,| \{)[^}]*?font-size: (\d+)px",
+                widget.styleSheet(), re.S,
+            )
+        }
+
+    def test_real_editor_has_fontes_tab_and_no_old_controls(self) -> None:
+        editor = TyresEditor(self._old_config())
+        try:
+            tabs = editor.findChild(QTabWidget)
+            self.assertEqual(
+                [tabs.tabText(index) for index in range(tabs.count())],
+                ["Geral", "Fontes", "Temperaturas", "Alertas",
+                 "Layout e aparência"],
+            )
+            labels = [label.text() for label in editor.findChildren(QLabel)]
+            self.assertNotIn("Fonte do desgaste:", labels)
+            self.assertNotIn("Fonte base:", labels)
+            self.assertEqual(
+                set(editor.font_size_controls), set(TYRES_FONT_ELEMENTS))
+        finally:
+            editor.close()
+
+    def test_real_editor_each_font_changes_only_its_element(self) -> None:
+        # Regressão repetida da Joana: aumentar uma fonte encolhia
+        # as outras (escala caía) ou batia no teto do ajuste e não
+        # mudava. Partindo da config antiga dela, cada controle do
+        # editor real precisa mudar visivelmente só o seu texto.
+        label_by_element = {
+            "tyre_temp": "MainTempLabel",
+            "brake_temp": "BrakeTempLabel",
+            "wear": "WearLabel",
+            "pressure": "PressureLabel",
+            "surface": "SurfaceLabel",
+            "position": "PositionLabel",
+            "detail": "DetailLabel",
+            "brake_pressure": "BrakePressureLabel",
+            "compound": "CompoundLabel",
+            "status": "StatusLabel",
+        }
+        watched = (
+            "MainTempLabel", "BrakeTempLabel", "WearLabel",
+            "PressureLabel",
+        )
+        for element in TYRES_FONT_ELEMENTS:
+            config = self._old_config()
+            widget = TyresWidget("tires", copy.deepcopy(config))
+            editor = TyresEditor(copy.deepcopy(config))
+            emitted = []
+            editor.config_changed.connect(emitted.append)
+            editor.config_changed.connect(widget.update_config)
+            try:
+                widget.resize(330, 420)
+                widget.show()
+                self.app.processEvents()
+                widget._apply_responsive_metrics()
+                self.app.processEvents()
+                before = self._fitted_sizes(widget)
+                before_width = widget.width()
+                control = editor.font_size_controls[element]
+                target = min(48, control.value() + 12)
+                control.setValue(target)
+                self.app.processEvents()
+                widget._apply_responsive_metrics()
+                self.app.processEvents()
+                after = self._fitted_sizes(widget)
+                label = label_by_element[element]
+                self.assertGreaterEqual(
+                    after[label], before[label] + 4, (element, before, after))
+                for other in watched:
+                    if other != label:
+                        self.assertLessEqual(
+                            abs(after[other] - before[other]), 2,
+                            (element, other, before, after))
+                self.assertGreater(widget.width(), before_width, element)
+                self.assertEqual(emitted[-1][f"{element}_font_size"], target)
+                reopened = TyresEditor(emitted[-1])
+                try:
+                    self.assertEqual(
+                        reopened.font_size_controls[element].value(), target)
+                finally:
+                    reopened.close()
+            finally:
+                editor.close()
+                widget.close()
+
+    def test_saved_geometry_grows_with_font_reference(self) -> None:
+        config = self._old_config()
+        config["column_width_reference_total"] = (
+            tyres_panel_design_width(config))
+        widget = TyresWidget("tires", copy.deepcopy(config))
+        try:
+            widget.apply_normalized_geometry(QRect(0, 0, 2000, 1000))
+            self.app.processEvents()
+            widget._apply_responsive_metrics()
+            before = self._fitted_sizes(widget)
+            changed = copy.deepcopy(config)
+            changed["brake_temp_font_size"] = 48
+            widget.update_config(changed)
+            widget.apply_normalized_geometry(QRect(0, 0, 2000, 1000))
+            self.app.processEvents()
+            widget._apply_responsive_metrics()
+            after = self._fitted_sizes(widget)
+            self.assertGreater(widget.width(), 330)
+            self.assertGreater(
+                after["BrakeTempLabel"], before["BrakeTempLabel"] + 4)
+            self.assertLessEqual(
+                abs(after["MainTempLabel"] - before["MainTempLabel"]), 2)
         finally:
             widget.close()
 
