@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QPushButton,
     QScrollArea,
@@ -44,6 +45,12 @@ from src.widget.base.editor_layout import (
 from src.widget.base.style import apply_editor_style, style_color_button
 from src.widget.base.config_defaults import TYRES_COLOR_DEFAULTS, config_bool
 from src.widget.base.config_defaults import config_bool
+from .tyres_widget import (
+    TYRES_FONT_ELEMENTS,
+    tyres_font_name,
+    tyres_font_sizes,
+    tyres_panel_design_width,
+)
 
 
 class TyresEditor(QDialog):
@@ -60,10 +67,20 @@ class TyresEditor(QDialog):
         self.config = deepcopy(
             config
         )
+        # Referência do desenho antes da edição: sem ela, mudar a
+        # fonte com o widget ainda não criado (desativado) salvava
+        # a fonte mas a janela nascia na largura antiga e a escala
+        # espremia o texto de volta.
+        self.config.setdefault(
+            "column_width_reference_total",
+            tyres_panel_design_width(self.config),
+        )
         self.color_buttons: dict[
             str,
             QPushButton,
         ] = {}
+        self.font_name_controls: dict[str, QComboBox] = {}
+        self.font_size_controls: dict[str, QSpinBox] = {}
 
         self.setWindowTitle(
             "Editar Tyres"
@@ -73,8 +90,13 @@ class TyresEditor(QDialog):
         root = QVBoxLayout(self)
         build_editor_tabs(root, self, (
             ("Geral", (self._build_data, self._build_units,)),
+            # Aba própria, logo após Geral para ser achada: cada
+            # texto tem fonte e tamanho próprios (temperatura do
+            # pneu e desgaste separados), sem controle antigo
+            # integrado de fonte base/desgaste confundindo.
+            ("Fontes", (self._build_fonts,)),
             ("Temperaturas", (self._build_lmp3_temperature, self._build_lmp2_temperature, self._build_gte_temperature, self._build_gt3_temperature, self._build_hyper_temperature,)),
-            ("Alertas", (self._build_thresholds,)),
+            ("Alertas", (self._build_thresholds, self._build_temperature_stale,)),
             ("Layout e aparência", (self._build_responsive, self._build_appearance,)),
         ))
 
@@ -273,6 +295,16 @@ class TyresEditor(QDialog):
             group
         )
 
+    def _keywords_row(self, form, key: str, default: str) -> None:
+        # Mesmo controle ja existente no GTE: palavras que identificam
+        # o carro quando a classe oficial nao decide sozinha.
+        keywords = QLineEdit(str(self.config.get(key, default)))
+        keywords.setPlaceholderText(default)
+        keywords.editingFinished.connect(
+            lambda: self._set(key, keywords.text())
+        )
+        form.addRow("Identificação do carro:", keywords)
+
     def _build_lmp3_temperature(self) -> None:
         group = QGroupBox("Temperatura especial — LMP3")
         form = QFormLayout(group)
@@ -302,6 +334,7 @@ class TyresEditor(QDialog):
 
         form.addRow("Ativar automaticamente no LMP3:", enabled)
         form.addRow("Leitura principal:", source)
+        self._keywords_row(form, "lmp3_detection_keywords", "lmp3")
         self.content_layout.addWidget(group)
 
     def _build_lmp2_temperature(self) -> None:
@@ -338,6 +371,7 @@ class TyresEditor(QDialog):
 
         form.addRow("Ativar automaticamente no LMP2:", enabled)
         form.addRow("Leitura principal:", source)
+        self._keywords_row(form, "lmp2_detection_keywords", "lmp2")
         self.content_layout.addWidget(group)
 
     def _build_gte_temperature(self) -> None:
@@ -426,6 +460,7 @@ class TyresEditor(QDialog):
 
         form.addRow("Ativar automaticamente no Hypercar:", enabled)
         form.addRow("Leitura principal:", source)
+        self._keywords_row(form, "hyper_detection_keywords", "hyper,hypercar,lmh,lmdh")
         self.content_layout.addWidget(group)
 
     def _build_gt3_temperature(self) -> None:
@@ -459,6 +494,7 @@ class TyresEditor(QDialog):
 
         form.addRow("Ativar automaticamente no GT3:", enabled)
         form.addRow("Leitura principal:", source)
+        self._keywords_row(form, "gt3_detection_keywords", "lmgt3,gt3")
         self.content_layout.addWidget(group)
 
     def _build_units(self) -> None:
@@ -602,6 +638,69 @@ class TyresEditor(QDialog):
                 100.0,
             ),
             (
+                "optimal_cold_delta_c",
+                "Ótimo (seco): margem fria (azul):",
+                0.0,
+                60.0,
+                15.0,
+            ),
+            (
+                "optimal_hot_delta_c",
+                "Ótimo (seco): margem quente (verde):",
+                0.0,
+                60.0,
+                15.0,
+            ),
+            (
+                "optimal_critical_delta_c",
+                "Ótimo (seco): margem crítica (amarelo):",
+                0.0,
+                80.0,
+                30.0,
+            ),
+            (
+                "wet_cold_delta_c",
+                "Ótimo (chuva/Wet): margem fria (azul):",
+                0.0,
+                60.0,
+                8.0,
+            ),
+            (
+                "wet_hot_delta_c",
+                "Ótimo (chuva/Wet): margem quente (verde):",
+                0.0,
+                60.0,
+                5.0,
+            ),
+            (
+                "wet_critical_delta_c",
+                "Ótimo (chuva/Wet): margem crítica (amarelo):",
+                0.0,
+                80.0,
+                12.0,
+            ),
+            (
+                "inter_cold_delta_c",
+                "Ótimo (intermediário): margem fria (azul):",
+                0.0,
+                60.0,
+                10.0,
+            ),
+            (
+                "inter_hot_delta_c",
+                "Ótimo (intermediário): margem quente (verde):",
+                0.0,
+                60.0,
+                7.0,
+            ),
+            (
+                "inter_critical_delta_c",
+                "Ótimo (intermediário): margem crítica (amarelo):",
+                0.0,
+                80.0,
+                16.0,
+            ),
+            (
                 "brake_cool_limit_c",
                 "Freio: fim do frio:",
                 0.0,
@@ -663,6 +762,61 @@ class TyresEditor(QDialog):
         self.content_layout.addWidget(
             group
         )
+
+    def _build_temperature_stale(self) -> None:
+        # Leitura interna travada (valor parado enquanto carcaça/
+        # superfície andam): troca para a leitura alternativa.
+        group = QGroupBox("Temperatura travada")
+        form = QFormLayout(group)
+
+        enabled = QCheckBox()
+        enabled.setChecked(
+            config_bool(
+                self.config.get("temperature_stale_fallback_enabled", True),
+                True,
+            )
+        )
+        enabled.toggled.connect(
+            lambda value: self._set(
+                "temperature_stale_fallback_enabled", value
+            )
+        )
+        form.addRow("Usar leitura alternativa se travar:", enabled)
+
+        for key, label, minimum, maximum, step, decimals, default, suffix in (
+            (
+                "temperature_stale_timeout_s",
+                "Tempo travada para trocar:",
+                1.0, 30.0, 0.5, 1, 3.0, " s",
+            ),
+            (
+                "temperature_stale_epsilon_c",
+                "Variação mínima da camada interna:",
+                0.001, 1.0, 0.01, 3, 0.02, " °C",
+            ),
+            (
+                "temperature_stale_aux_delta_c",
+                "Variação mínima da carcaça/superfície:",
+                0.05, 5.0, 0.05, 2, 0.35, " °C",
+            ),
+            (
+                "temperature_stale_min_speed_kmh",
+                "Velocidade mínima:",
+                0.0, 200.0, 5.0, 0, 20.0, " km/h",
+            ),
+        ):
+            spin = QDoubleSpinBox()
+            spin.setRange(minimum, maximum)
+            spin.setSingleStep(step)
+            spin.setDecimals(decimals)
+            spin.setSuffix(suffix)
+            spin.setValue(float(self.config.get(key, default)))
+            spin.valueChanged.connect(
+                lambda value, current=key: self._set(current, value)
+            )
+            form.addRow(label, spin)
+
+        self.content_layout.addWidget(group)
 
     def _build_responsive(self) -> None:
         group = QGroupBox(
@@ -776,6 +930,27 @@ class TyresEditor(QDialog):
             tyre_height,
         )
 
+        brake_width = QSpinBox()
+        brake_width.setRange(20, 100)
+        brake_width.setValue(
+            int(self.config.get("brake_base_width", 38))
+        )
+        brake_width.valueChanged.connect(
+            lambda value: self._set("brake_base_width", value)
+        )
+
+        brake_height = QSpinBox()
+        brake_height.setRange(20, 120)
+        brake_height.setValue(
+            int(self.config.get("brake_base_height", 40))
+        )
+        brake_height.valueChanged.connect(
+            lambda value: self._set("brake_base_height", value)
+        )
+
+        form.addRow("Largura base do freio:", brake_width)
+        form.addRow("Altura base do freio:", brake_height)
+
         self.content_layout.addWidget(
             group
         )
@@ -819,61 +994,6 @@ class TyresEditor(QDialog):
             )
         )
 
-        wear_font_scale = QDoubleSpinBox()
-        # 3 casas: o padrao 1.265 era arredondado para 1.27 ao abrir
-        # o editor (2 casas), mudando o valor salvo sem o usuario mexer.
-        wear_font_scale.setDecimals(3)
-        wear_font_scale.setRange(0.50, 2.00)
-        wear_font_scale.setSingleStep(0.05)
-        wear_font_scale.setValue(
-            float(
-                self.config.get(
-                    "wear_font_scale",
-                    1.265,
-                )
-            )
-        )
-        wear_font_scale.valueChanged.connect(
-            lambda value: self._set(
-                "wear_font_scale",
-                value,
-            )
-        )
-
-        font_name = QComboBox()
-        font_name.addItems(
-            QFontDatabase.families()
-        )
-        prepare_font_combo(
-            font_name,
-            self.config.get("font_name", "Segoe UI"),
-        )
-        font_name.currentTextChanged.connect(
-            lambda value:
-            self._set(
-                "font_name",
-                value,
-            )
-        )
-
-        font_size = QSpinBox()
-        font_size.setRange(8, 36)
-        font_size.setValue(
-            int(
-                self.config.get(
-                    "font_size",
-                    14,
-                )
-            )
-        )
-        font_size.valueChanged.connect(
-            lambda value:
-            self._set(
-                "font_size",
-                value,
-            )
-        )
-
         opacity = QDoubleSpinBox()
         opacity.setRange(0.10, 1.00)
         opacity.setSingleStep(0.05)
@@ -902,25 +1022,34 @@ class TyresEditor(QDialog):
             panel_margin,
         )
         form.addRow(
-            "Fonte do desgaste:",
-            wear_font_scale,
-        )
-        form.addRow(
-            "Fonte:",
-            font_name,
-        )
-        form.addRow(
-            "Fonte base:",
-            font_size,
-        )
-        form.addRow(
             "Opacidade:",
             opacity,
         )
 
+        # Piso de 0.88 = legible_panel_opacity do widget; sem a chave
+        # salva vale o mesmo 0.94 que o widget usa ao ler.
+        for key, label in (
+            ("background_opacity", "Opacidade do fundo:"),
+            ("panel_opacity", "Opacidade do fundo do painel:"),
+        ):
+            spin = QDoubleSpinBox()
+            spin.setRange(0.88, 1.00)
+            spin.setSingleStep(0.01)
+            spin.setDecimals(2)
+            spin.setValue(float(self.config.get(key, 0.94)))
+            spin.valueChanged.connect(
+                lambda value, current=key: self._set(current, value)
+            )
+            form.addRow(label, spin)
+
         labels = {
             "background": "Fundo",
+            "panel": "Fundo do painel",
+            "panel_border": "Borda do painel das rodas",
             "border": "Borda",
+            "tyre_border": "Borda do pneu",
+            "accent": "Destaque",
+            "title": "Título",
             "text": "Texto",
             "muted": "Texto secundário",
             "tyre_cold": "Pneu frio",
@@ -942,7 +1071,7 @@ class TyresEditor(QDialog):
         }
 
         for key, label in labels.items():
-            button = QPushButton(
+            value = (
                 self.config
                 .setdefault(
                     "colors",
@@ -953,6 +1082,8 @@ class TyresEditor(QDialog):
                     TYRES_COLOR_DEFAULTS.get(key, "#FFFFFF"),
                 )
             )
+            button = QPushButton(value)
+            style_color_button(button, value)
             button.clicked.connect(
                 lambda checked=False, current=key:
                 self._choose_color(
@@ -969,6 +1100,72 @@ class TyresEditor(QDialog):
             group
         )
         self.content_layout.addStretch()
+
+    def _build_fonts(self) -> None:
+        # Fonte e tamanho próprios de cada texto: aumentar o freio
+        # não mexe no pneu e vice-versa. Sem chave própria salva, o
+        # controle nasce no valor derivado da configuração antiga,
+        # então abrir o editor não muda o visual.
+        group = QGroupBox(
+            "Fontes e tamanhos separados"
+        )
+        form = QFormLayout(group)
+        hint = QLabel(
+            "Em cada linha: fonte à esquerda e tamanho em px à "
+            "direita. Temperatura do pneu e desgaste ajustam "
+            "separados."
+        )
+        hint.setWordWrap(True)
+        form.addRow(hint)
+        labels = {
+            "tyre_temp": "Temperatura do pneu:",
+            "brake_temp": "Temperatura do freio:",
+            "wear": "Desgaste (porcentagem):",
+            "pressure": "Pressão:",
+            "surface": "Superfície L/C/R:",
+            "position": "Posição da roda:",
+            "detail": "Detalhes (carcaça/ótima/extra):",
+            "brake_pressure": "Pressão do freio:",
+            "compound": "Composto:",
+            "status": "Avisos e status:",
+        }
+        sizes = tyres_font_sizes(self.config, 1.0)
+        families = QFontDatabase.families()
+        for element in TYRES_FONT_ELEMENTS:
+            combo = QComboBox()
+            combo.setObjectName(f"{element}_font_name")
+            self.font_name_controls[element] = combo
+            combo.addItems(families)
+            prepare_font_combo(
+                combo,
+                tyres_font_name(self.config, element),
+            )
+            combo.currentTextChanged.connect(
+                lambda value, current=element: self._set(
+                    f"{current}_font_name",
+                    value,
+                )
+            )
+            size = QSpinBox()
+            size.setObjectName(f"{element}_font_size")
+            self.font_size_controls[element] = size
+            size.setRange(6, 48)
+            size.setSuffix(" px")
+            size.setValue(sizes[element])
+            size.valueChanged.connect(
+                lambda value, current=element: self._set(
+                    f"{current}_font_size",
+                    value,
+                )
+            )
+            row = QHBoxLayout()
+            row.addWidget(combo, 1)
+            row.addWidget(size)
+            form.addRow(labels[element], row)
+
+        self.content_layout.addWidget(
+            group
+        )
 
     def _choose_color(
         self,

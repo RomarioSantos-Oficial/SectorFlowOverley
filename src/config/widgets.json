@@ -341,6 +341,26 @@
       "snap_to_edges": true,
       "font_name": "Segoe UI",
       "font_size": 14,
+      "tyre_temp_font_name": "Segoe UI",
+      "tyre_temp_font_size": 18,
+      "brake_temp_font_name": "Segoe UI",
+      "brake_temp_font_size": 10,
+      "wear_font_name": "Segoe UI",
+      "wear_font_size": 18,
+      "pressure_font_name": "Segoe UI",
+      "pressure_font_size": 8,
+      "surface_font_name": "Segoe UI",
+      "surface_font_size": 8,
+      "position_font_name": "Segoe UI",
+      "position_font_size": 8,
+      "detail_font_name": "Segoe UI",
+      "detail_font_size": 8,
+      "brake_pressure_font_name": "Segoe UI",
+      "brake_pressure_font_size": 8,
+      "compound_font_name": "Segoe UI",
+      "compound_font_size": 18,
+      "status_font_name": "Segoe UI",
+      "status_font_size": 18,
       "tyre_base_width": 70,
       "tyre_base_height": 105,
       "brake_base_width": 38,
@@ -418,7 +438,15 @@
         "panel_border": "#FFFFFF",
         "accent": "#FFD21F",
         "title": "#FFFFFF"
-      }
+      },
+      "wet_cold_delta_c": 8,
+      "wet_hot_delta_c": 5,
+      "wet_critical_delta_c": 12,
+      "inter_cold_delta_c": 10,
+      "inter_hot_delta_c": 7,
+      "inter_critical_delta_c": 16,
+      "background_opacity": 0.94,
+      "panel_opacity": 0.94
     },
     "battery": {
       "enabled": false,
@@ -508,7 +536,9 @@
       "gauge_show_delta": false,
       "gauge_show_laps_remaining": false,
       "gauge_show_motor_temperature": false,
-      "gauge_show_virtual_energy": false
+      "gauge_show_virtual_energy": false,
+      "background_opacity": 0.94,
+      "panel_opacity": 0.94
     },
     "map": {
       "enabled": false,
@@ -1658,6 +1688,26 @@
       "snap_to_edges": true,
       "font_name": "Segoe UI",
       "font_size": 14,
+      "tyre_temp_font_name": "Segoe UI",
+      "tyre_temp_font_size": 18,
+      "brake_temp_font_name": "Segoe UI",
+      "brake_temp_font_size": 10,
+      "wear_font_name": "Segoe UI",
+      "wear_font_size": 18,
+      "pressure_font_name": "Segoe UI",
+      "pressure_font_size": 8,
+      "surface_font_name": "Segoe UI",
+      "surface_font_size": 8,
+      "position_font_name": "Segoe UI",
+      "position_font_size": 8,
+      "detail_font_name": "Segoe UI",
+      "detail_font_size": 8,
+      "brake_pressure_font_name": "Segoe UI",
+      "brake_pressure_font_size": 8,
+      "compound_font_name": "Segoe UI",
+      "compound_font_size": 18,
+      "status_font_name": "Segoe UI",
+      "status_font_size": 18,
       "tyre_base_width": 70,
       "tyre_base_height": 105,
       "brake_base_width": 38,
@@ -1735,7 +1785,15 @@
         "panel_border": "#FFFFFF",
         "accent": "#FFD21F",
         "title": "#FFFFFF"
-      }
+      },
+      "wet_cold_delta_c": 8,
+      "wet_hot_delta_c": 5,
+      "wet_critical_delta_c": 12,
+      "inter_cold_delta_c": 10,
+      "inter_hot_delta_c": 7,
+      "inter_critical_delta_c": 16,
+      "background_opacity": 0.94,
+      "panel_opacity": 0.94
     },
     "battery": {
       "enabled": false,
@@ -1825,7 +1883,9 @@
       "gauge_show_delta": false,
       "gauge_show_laps_remaining": false,
       "gauge_show_motor_temperature": false,
-      "gauge_show_virtual_energy": false
+      "gauge_show_virtual_energy": false,
+      "background_opacity": 0.94,
+      "panel_opacity": 0.94
     },
     "map": {
       "enabled": false,
@@ -3056,7 +3116,15 @@
             "panel_border": "#FFFFFF",
             "accent": "#FFD21F",
             "title": "#FFFFFF"
-          }
+          },
+          "wet_cold_delta_c": 8,
+          "wet_hot_delta_c": 5,
+          "wet_critical_delta_c": 12,
+          "inter_cold_delta_c": 10,
+          "inter_hot_delta_c": 7,
+          "inter_critical_delta_c": 16,
+          "background_opacity": 0.94,
+          "panel_opacity": 0.94
         },
         "battery": {
           "enabled": false,
@@ -3139,7 +3207,9 @@
             "title": "#FFFFFF",
             "gauge_empty": "#1A1A1A"
           },
-          "temperature_unit": "C"
+          "temperature_unit": "C",
+          "background_opacity": 0.94,
+          "panel_opacity": 0.94
         },
         "map": {
           "enabled": false,
@@ -4368,7 +4438,15 @@
             "panel_border": "#FFFFFF",
             "accent": "#FFD21F",
             "title": "#FFFFFF"
-          }
+          },
+          "wet_cold_delta_c": 8,
+          "wet_hot_delta_c": 5,
+          "wet_critical_delta_c": 12,
+          "inter_cold_delta_c": 10,
+          "inter_hot_delta_c": 7,
+          "inter_critical_delta_c": 16,
+          "background_opacity": 0.94,
+          "panel_opacity": 0.94
         },
         "battery": {
           "enabled": false,
@@ -4451,7 +4529,9 @@
             "title": "#FFFFFF",
             "gauge_empty": "#1A1A1A"
           },
-          "temperature_unit": "C"
+          "temperature_unit": "C",
+          "background_opacity": 0.94,
+          "panel_opacity": 0.94
         },
         "map": {
           "enabled": false,

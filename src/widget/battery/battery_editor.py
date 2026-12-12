@@ -64,6 +64,7 @@ class BatteryEditor(QDialog):
             QPushButton,
         ] = {}
         self._toggles: dict[str, QCheckBox] = {}
+        self._toggle_controls: dict[str, list[QCheckBox]] = {}
 
         self.setWindowTitle(
             "Editar Battery"
@@ -104,7 +105,8 @@ class BatteryEditor(QDialog):
         check.setChecked(config_bool(self.config.get(key, default), default))
         check.toggled.connect(lambda value, current=key: self._set(current, value))
         form.addRow(label, check)
-        self._toggles[key] = check
+        self._toggles.setdefault(key, check)
+        self._toggle_controls.setdefault(key, []).append(check)
         return check
 
     def _group(self, title, options):
@@ -131,6 +133,8 @@ class BatteryEditor(QDialog):
         source.currentIndexChanged.connect(
             lambda: self._set("charge_source", source.currentData()))
         form.addRow("Fonte da carga:", source)
+        self._toggle(form, "allow_virtual_energy_fallback",
+                     "Usar Virtual Energy se faltar a carga:", False)
         temp_unit = QComboBox()
         for label, code in (("Celsius", "C"), ("Kelvin", "K"), ("Fahrenheit", "F")):
             temp_unit.addItem(label, code)
@@ -150,6 +154,10 @@ class BatteryEditor(QDialog):
         model.currentIndexChanged.connect(
             lambda: self._set_model(model.currentData()))
         form.addRow("Modelo de exibição:", model)
+        # Mesmo interruptor da aba Aparencia, aqui do lado do
+        # modelo: desligar deixa so a bateria e a porcentagem,
+        # transparente, sem a caixa preta ao redor.
+        self._toggle(form, "background_enabled", "Fundo do widget:", True)
         self._toggle(form, "show_section_titles",
                      "Títulos das seções:", True)
 
@@ -273,6 +281,16 @@ class BatteryEditor(QDialog):
                 label,
                 spin,
             )
+
+        minimum_samples = QSpinBox()
+        minimum_samples.setRange(2, 200)
+        minimum_samples.setValue(
+            int(self.config.get("minimum_lap_samples", 8))
+        )
+        minimum_samples.valueChanged.connect(
+            lambda value: self._set("minimum_lap_samples", value)
+        )
+        form.addRow("Amostras mínimas por volta:", minimum_samples)
 
         ignore_pit = QCheckBox()
         ignore_pit.setChecked(
@@ -486,6 +504,19 @@ class BatteryEditor(QDialog):
         opacity.setValue(float(self.config.get("opacity", 1.0)))
         opacity.valueChanged.connect(lambda v: self._set("opacity", v))
         form.addRow("Opacidade:", opacity)
+        # Piso de 0.88 = legible_panel_opacity do widget; sem a chave
+        # salva vale o mesmo 0.94 que o widget usa ao ler.
+        for key, label in (
+                ("background_opacity", "Opacidade do fundo:"),
+                ("panel_opacity", "Opacidade do fundo do painel:")):
+            spin = QDoubleSpinBox()
+            spin.setRange(0.88, 1.00)
+            spin.setSingleStep(0.01)
+            spin.setDecimals(2)
+            spin.setValue(float(self.config.get(key, 0.94)))
+            spin.valueChanged.connect(
+                lambda v, current=key: self._set(current, v))
+            form.addRow(label, spin)
         for key, label, lo, hi, default in (
                 ("gauge_border_width", "Espessura do contorno:", 1, 8, 3),
                 ("gauge_corner_radius", "Arredondamento dos cantos:", 0, 30, 10)):
@@ -598,8 +629,7 @@ class BatteryEditor(QDialog):
                         "show_motor_power", "show_regen_kw",
                         "show_motor_temperature"):
                 self.config[key] = True
-                toggle = self._toggles.get(key)
-                if toggle is not None:
+                for toggle in self._toggle_controls.get(key, []):
                     toggle.blockSignals(True)
                     toggle.setChecked(True)
                     toggle.blockSignals(False)
@@ -611,6 +641,13 @@ class BatteryEditor(QDialog):
         value: Any,
     ) -> None:
         self.config[key] = value
+        # Interruptor repetido em duas abas (fundo do widget):
+        # os dois mostram sempre o mesmo estado.
+        for toggle in self._toggle_controls.get(key, []):
+            if toggle.isChecked() != bool(value):
+                toggle.blockSignals(True)
+                toggle.setChecked(bool(value))
+                toggle.blockSignals(False)
         self._emit()
 
     def _emit(self) -> None:
