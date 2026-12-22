@@ -209,8 +209,8 @@ DIAGNOSTIC_STEPS = (
     "Desativado, o link não abre no celular nem no OBS.",
     "2. Se o Windows perguntar, permita o SectorFlow no firewall. "
     "Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.",
-    "3. Use o link/QR code desta tela, sempre o atual. "
-    "Link antigo salvo pode parar de funcionar com o tempo.",
+    "3. Use o link/QR code desta tela: ele usa o IP atual do PC. "
+    "Link antigo salvo pode apontar para um IP que o roteador já trocou.",
     "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis "
     "do celular desligados durante o teste.",
     "5. Se ainda não abrir, veja no roteador se o isolamento de "
@@ -758,6 +758,35 @@ def _number(value: Any) -> float:
         return 0.0
 
 
+def _stuck_garage_moving(session: Any) -> bool:
+    """Sinal de garagem/box travado com o carro andando na pista.
+
+    Print da Joana: imagem de protecao presa dirigindo. Velocidade
+    acima de 5 km/h com in_garage/in_pits, fora do monitor e fora
+    de application_location 2, e sinal preso e libera. No
+    endurance assistindo o colega (monitor/location 2 ou carro
+    fora da garagem) continua protegendo.
+    """
+    if session is None or getattr(session, "in_monitor", None) is True:
+        return False
+    try:
+        if int(getattr(session, "application_location", 0) or 0) == 2:
+            return False
+    except (TypeError, ValueError):
+        pass
+    driver = _player_driver(session)
+    if not driver or not (
+        getattr(driver, "in_garage", False)
+        or getattr(driver, "in_pits", False)
+    ):
+        return False
+    speeds = [
+        _number(getattr(driver, "speed_kmh", 0.0)),
+        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
+    ]
+    return max(speeds) > 5.0
+
+
 def player_driving_evidence(session: Any) -> bool:
     """Sinais de que ela pegou o carro: controle ou movimento.
 
@@ -771,6 +800,8 @@ def player_driving_evidence(session: Any) -> bool:
     if session is None:
         return False
     if getattr(session, "in_control_of_vehicle", None) is True:
+        return True
+    if _stuck_garage_moving(session):
         return True
     if getattr(session, "in_control_of_vehicle", None) is False:
         # Endurance: sem o controle, a velocidade e do colega de
@@ -994,6 +1025,8 @@ def privacy_status_reason(
         _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
         _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
     ]
+    if _stuck_garage_moving(session):
+        return "driving"
     if (
         explicit_garage_identified(session)
         and getattr(session, "in_control_of_vehicle", None) is False

@@ -308,8 +308,8 @@ STANDINGS_DEFAULTS: dict[str, Any] = {
     # voltas do cabeçalho da categoria do jogador. 0 = sem desconto
     # (comportamento anterior); config antiga sem a chave preservada.
     "planned_pit_loss_seconds": 0.0,
-    "position": {"x": 0.01, "y": 0.02},
-    "size": {"width": 0.74, "height": 0.72},
+    "position": {"x": 0.0, "y": 0.002777777777777778},
+    "size": {"width": 0.3046875, "height": 0.3925925925925926},
 }
 
 RELATIVE_DEFAULTS: dict[str, Any] = {
@@ -326,8 +326,8 @@ RELATIVE_DEFAULTS: dict[str, Any] = {
     "pit_font_size": 22,
     "show_global_header": False,
     "show_column_legend": False,
-    "position": {"x": 0.02, "y": 0.25},
-    "size": {"width": 0.58, "height": 0.5},
+    "position": {"x": 0.2994791666666667, "y": 0.6787037037037037},
+    "size": {"width": 0.275, "height": 0.2388888888888889},
 }
 
 # Cores de fábrica (iguais nos dois): o botão de cor do editor mostra
