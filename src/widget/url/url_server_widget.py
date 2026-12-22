@@ -238,7 +238,21 @@ class UrlServerWidget(QWidget):
                     self.frames.pop(widget_id, None)
                 continue
             if widget.width() <= 1 or widget.height() <= 1: continue
-            if not self.output_active:
+            # Regra do Romario (2026-12-22): o compartilhamento segue
+            # as regras de exibicao do proprio widget. Widget ativado
+            # mas oculto pela regra dele (ex.: Battery com "ocultar
+            # quando indisponivel" num carro sem bateria, Flags com
+            # pista limpa) nao e renderizado na rede: vai transparente,
+            # igual na tela local. Widget desativado localmente mas
+            # publicado continua renderizando para OBS/celular.
+            widget_config = getattr(widget, "config", {}) or {}
+            hidden_by_own_rule = (
+                self.output_active
+                and widget.isHidden()
+                and not widget.property("sectorflow_url_source")
+                and config_bool(widget_config.get("enabled", False), False)
+            )
+            if not self.output_active or hidden_by_own_rule:
                 # Saida inativa: PNG transparente pre-codificado por
                 # tamanho, sem renderizar/codificar a cada tick.
                 size_key = (widget.width(), widget.height())
