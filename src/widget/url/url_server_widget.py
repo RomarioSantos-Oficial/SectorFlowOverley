@@ -110,8 +110,8 @@ class UrlServerWidget(QWidget):
         if self.privacy_protected:
             with self._lock:
                 self.frames.clear()
-        fps = max(1, min(30, _safe_int(config.get("fps", 10), 10)))
-        interval = max(33, round(1000 / fps))
+        fps = max(1, min(120, _safe_int(config.get("fps", 10), 10)))
+        interval = max(8, round(1000 / fps))
         new = (config.get("bind_host"), config.get("port"))
         if self._server is not None and old != new: self.stop_server()
         if config_bool(config.get("enabled", False), False):
@@ -499,7 +499,7 @@ class UrlServerWidget(QWidget):
                 + html.escape(tr("Widget não publicado"))
                 + '</body>'
             )
-        safe=html.escape(widget_id, quote=True); fps=max(1,min(30,_safe_int(self.config.get("fps",10), 10))); delay=round(1000/fps)
+        safe=html.escape(widget_id, quote=True); fps=max(1,min(120,_safe_int(self.config.get("fps",10), 10))); delay=round(1000/fps)
         # Pre-carrega o proximo frame fora da tela e so troca depois
         # de carregado: trocar o src direto apagava a imagem a cada
         # tick enquanto o PNG baixava (piscando no OBS). Sem dados

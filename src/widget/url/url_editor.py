@@ -150,10 +150,23 @@ class UrlEditor(QDialog):
         port.valueChanged.connect(lambda value: self._set("port", value))
         form.addRow("Porta:", port)
         fps = QSpinBox()
-        fps.setRange(1, 30)
+        # Romario (2026-12-22): limite ate 120 para outro PC no cabo
+        # de rede; celular no Wi-Fi fica bem ate 30.
+        fps.setRange(1, 120)
         fps.setValue(_safe_int(self.config.get("fps", 10), 10))
-        fps.valueChanged.connect(lambda value: self._set("fps", value))
+        fps_warning = QLabel(
+            "Acima de 30: pensado para outro PC no cabo de rede. "
+            "Consome mais CPU e rede e pode haver travamentos no "
+            "compartilhamento. No Wi-Fi/celular, use ate 30."
+        )
+        fps_warning.setWordWrap(True)
+        fps_warning.setVisible(fps.value() > 30)
+        def _fps_changed(value: int) -> None:
+            fps_warning.setVisible(value > 30)
+            self._set("fps", value)
+        fps.valueChanged.connect(_fps_changed)
         form.addRow("Atualizações por segundo:", fps)
+        form.addRow("", fps_warning)
         connection_page.addWidget(connection)
 
         links = QGroupBox("Link para outros dispositivos")
