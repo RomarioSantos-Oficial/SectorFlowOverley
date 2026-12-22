@@ -48,7 +48,7 @@ class LapArchivePage(QWidget):
 
         headers = (
             "Escopo", "Pista", "Categoria", "Carro", "Nome", "Volta",
-            "S1", "S2", "S3", "N\u00ba carro",
+            "S1", "S2", "S3", "N\u00ba carro", "Excluir",
         )
         self.local_table = QTableWidget(0, len(headers))
         self.local_table.setHorizontalHeaderLabels([tr(value) for value in headers])
@@ -59,15 +59,12 @@ class LapArchivePage(QWidget):
         self.local_table.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeMode.ResizeToContents
         )
-        self.local_table.horizontalHeader().setStretchLastSection(True)
+        self.local_table.horizontalHeader().setStretchLastSection(False)
         self.local_table.setAlternatingRowColors(True)
-        self.local_table.itemSelectionChanged.connect(self._update_delete_button)
         root.addWidget(self.local_table, 1)
 
-        self.delete_lap_button = QPushButton(tr("Excluir volta selecionada"))
-        self.delete_lap_button.setEnabled(False)
-        self.delete_lap_button.clicked.connect(self._delete_selected_lap)
-        root.addWidget(self.delete_lap_button)
+        # Romario (2026-12-22): botao de excluir ao lado de cada
+        # volta, sem precisar rolar ate o fim da lista.
 
     @staticmethod
     def _format_time(seconds: float) -> str:
@@ -98,6 +95,11 @@ class LapArchivePage(QWidget):
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, record.record_id)
                 self.local_table.setItem(row, column, item)
+            delete_button = QPushButton(tr("Excluir"))
+            delete_button.clicked.connect(
+                lambda _checked=False, rid=record.record_id: self._delete_lap(rid)
+            )
+            self.local_table.setCellWidget(row, len(values), delete_button)
 
         if not records:
             self.archive_status.setText(
@@ -110,15 +112,7 @@ class LapArchivePage(QWidget):
                 )
             )
 
-    def _update_delete_button(self) -> None:
-        self.delete_lap_button.setEnabled(self.local_table.currentRow() >= 0)
-
-    def _delete_selected_lap(self) -> None:
-        row = self.local_table.currentRow()
-        if row < 0:
-            return
-        item = self.local_table.item(row, 0)
-        record_id = str(item.data(Qt.ItemDataRole.UserRole) or "") if item else ""
+    def _delete_lap(self, record_id: str) -> None:
         if not record_id:
             return
         answer = QMessageBox.question(
@@ -140,8 +134,7 @@ class LapArchivePage(QWidget):
     def retranslate(self) -> None:
         headers = (
             "Escopo", "Pista", "Categoria", "Carro", "Nome", "Volta",
-            "S1", "S2", "S3", "N\u00ba carro",
+            "S1", "S2", "S3", "N\u00ba carro", "Excluir",
         )
         self.local_table.setHorizontalHeaderLabels([tr(value) for value in headers])
-        self.delete_lap_button.setText(tr("Excluir volta selecionada"))
         self.refresh_local_records()
