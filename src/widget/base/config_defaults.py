@@ -271,6 +271,10 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "auto_fit_height": True,
     "logo_directory": "images/logos",
     "badge_directory": "images/badge",
+    # Badge maior por padrao (pedido da Joana, 2026-12-22): tamanho
+    # em px na escala do widget, editavel no editor; a coluna e a
+    # altura da linha acompanham para nao cortar nem sobrepor.
+    "badge_size": 56,
     "default_flag_mode": "program",
     "default_flag_image": "",
     # Fonte de dados (config única, a do Standings — ver abaixo).

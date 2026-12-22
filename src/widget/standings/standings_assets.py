@@ -25,7 +25,7 @@ from src.widget.base.config_defaults import config_bool, default_flag_mode
 from src.ui.performance import BoundedCache
 
 from PySide6.QtCore import QObject, QRectF, Qt, QUrl
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtNetwork import (
     QNetworkAccessManager,
     QNetworkReply,
@@ -223,6 +223,7 @@ class BadgeImageStore:
         self.config = dict(config)
         self._files: dict[str, Path] = {}
         self._pixmaps: BoundedCache = BoundedCache(128)
+        self._trimmed_sources: dict[str, QPixmap] = {}
         self.refresh()
 
     def update_config(self, config: dict[str, Any]) -> None:
@@ -239,6 +240,7 @@ class BadgeImageStore:
     def refresh(self) -> None:
         self._files = {}
         self._pixmaps.clear()
+        self._trimmed_sources = {}
         configured = str(
             self.config.get("badge_directory", "images/badge")
             or "images/badge"
@@ -269,6 +271,54 @@ class BadgeImageStore:
                     }:
                         self._files.setdefault("trusteddrive", path)
 
+    def _trimmed_source(self, path: Path) -> QPixmap:
+        """Badge sem a margem transparente em volta da arte.
+
+        As imagens oficiais tem respiro transparente (ate ~15% de
+        cada lado); sem aparar, a badge visivel fica bem menor que
+        a celula e ilegivel. Aparando uma vez por arquivo, o
+        tamanho escolhido no editor vale para a arte de verdade.
+        """
+        key = str(path)
+        cached = self._trimmed_sources.get(key)
+        if cached is not None:
+            return cached
+        source = QPixmap(key)
+        if not source.isNull():
+            image = source.toImage().convertToFormat(
+                QImage.Format.Format_ARGB32
+            )
+            width, height = image.width(), image.height()
+            bits = bytes(image.bits())
+            stride = image.bytesPerLine()
+            # ARGB32 em memoria little-endian: B, G, R, A por pixel.
+            def row_has_pixel(y: int) -> bool:
+                row = bits[y * stride:(y + 1) * stride]
+                return any(row[3:width * 4:4])
+
+            def column_has_pixel(x: int) -> bool:
+                offset = x * 4 + 3
+                return any(
+                    bits[y * stride + offset] for y in range(height)
+                )
+
+            top = next((y for y in range(height) if row_has_pixel(y)), 0)
+            bottom = next(
+                (y for y in range(height - 1, -1, -1) if row_has_pixel(y)),
+                height - 1,
+            )
+            left = next((x for x in range(width) if column_has_pixel(x)), 0)
+            right = next(
+                (x for x in range(width - 1, -1, -1) if column_has_pixel(x)),
+                width - 1,
+            )
+            if (left, top, right, bottom) != (0, 0, width - 1, height - 1):
+                source = source.copy(
+                    left, top, right - left + 1, bottom - top + 1
+                )
+        self._trimmed_sources[key] = source
+        return source
+
     def pixmap(
         self,
         badge: str,
@@ -288,7 +338,7 @@ class BadgeImageStore:
         cache_key = (str(path), width, height)
         cached = self._pixmaps.get(cache_key)
         if cached is None:
-            source = QPixmap(str(path))
+            source = self._trimmed_source(path)
             cached = source.scaled(
                 width,
                 height,

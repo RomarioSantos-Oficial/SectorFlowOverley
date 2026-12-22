@@ -52,6 +52,7 @@
   "show_badge": true,
   "use_badge_images": true,
   "badge_directory": "images/badge",
+  "badge_size": 56,
   "show_brand_logo": true,
   "show_car_number": true,
   "show_laps": false,

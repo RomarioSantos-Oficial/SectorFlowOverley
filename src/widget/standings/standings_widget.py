@@ -107,7 +107,7 @@ class StandingsWidget(QWidget):
         ("position", 46.0),
         ("change", 60.0),
         ("flag", 62.5),
-        ("badge", 60.0),
+        ("badge", 66.0),
         # Mesmo padrão do editor (180px): com 105 aqui, abrir o editor
         # e tocar no controle fazia a largura saltar da base para o
         # valor exibido, e o nome nascia truncado sem largura manual.
@@ -368,7 +368,11 @@ class StandingsWidget(QWidget):
 
     def _effective_column_width(self, key: str, configured_width: float) -> float:
         width = max(24.0, float(configured_width))
-        if key in {"driver", "flag", "tyre", "badge", "brand", "pit"}:
+        if key == "badge":
+            # A coluna acompanha o tamanho escolhido da badge: largura
+            # manual menor nao corta a imagem, maior continua valendo.
+            return max(width, self._badge_size() + 10.0)
+        if key in {"driver", "flag", "tyre", "brand", "pit"}:
             return width
 
         samples: dict[str, tuple[str, float]] = {
@@ -700,9 +704,30 @@ class StandingsWidget(QWidget):
             maximum_scale=maximum,
         )
 
+    def _badge_size(self) -> float:
+        """Tamanho da badge em px na escala do widget (editor)."""
+        try:
+            size = float(self._value("badge_size"))
+        except (TypeError, ValueError):
+            size = 56.0
+        return max(24.0, min(110.0, size))
+
+    def _design_row_height(self) -> float:
+        """Altura da linha na escala 1.0.
+
+        Com a coluna de badge ativa, a linha cresce junto do tamanho
+        escolhido para a badge caber inteira, sem cortar nem
+        sobrepor as linhas vizinhas. Sem badge, vale a altura
+        configurada como antes.
+        """
+        height = max(14.0, float(self._value("row_height")))
+        if self._enabled_columns().get("badge", False):
+            height = max(height, self._badge_size() + 8.0)
+        return height
+
     def _row_height(self) -> float:
         """Altura uniforme da linha (Standings e Relative)."""
-        return max(14.0, float(self._value("row_height")) * self._scale)
+        return self._design_row_height() * self._scale
 
     def _desired_content_height(self) -> int:
         margin = max(
@@ -718,10 +743,7 @@ class StandingsWidget(QWidget):
         if self._bool("show_column_legend") and not self.LEGEND_IN_CATEGORY_HEADER:
             height += self._legend_height()
         category_height = self._category_header_height()
-        row_height = max(
-            14.0,
-            float(self._value("row_height")) * self._scale,
-        )
+        row_height = self._row_height()
         for category in self.view.categories:
             height += category_height + len(category.rows) * row_height
             height += max(2.0, 7.0 * self._scale)
@@ -2084,10 +2106,11 @@ class StandingsWidget(QWidget):
                     flag_emoji(row.nationality, row.country_code),
                 )
         elif key == "badge":
+            badge_box = self._badge_size() * self._scale
             pixmap = self.badge_images.pixmap(
                 row.badge,
-                max(1, int(rect.width() * 0.90)),
-                max(1, int(rect.height() * 0.84)),
+                max(1, int(min(rect.width() - 4.0 * self._scale, badge_box))),
+                max(1, int(min(rect.height() - 4.0 * self._scale, badge_box))),
             )
             if pixmap is not None:
                 target = QRectF(
@@ -2101,7 +2124,16 @@ class StandingsWidget(QWidget):
                 label = badge_text(row.badge)
                 if not label:
                     return
-                target = rect.adjusted(5 * self._scale, 10 * self._scale, -5 * self._scale, -10 * self._scale)
+                pill_height = min(
+                    rect.height() - 8.0 * self._scale,
+                    self._badge_size() * self._scale,
+                )
+                target = QRectF(
+                    rect.left() + 5.0 * self._scale,
+                    rect.center().y() - pill_height / 2.0,
+                    max(1.0, rect.width() - 10.0 * self._scale),
+                    max(1.0, pill_height),
+                )
                 color = QColor(badge_color(row.badge, colors))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(color)
@@ -2758,6 +2790,16 @@ class StandingsWidget(QWidget):
             enabled=self._enabled_columns(),
             exclude=exclude,
         )
+        badge_floor = self._badge_size() + 10.0
+        specs = [
+            (
+                key,
+                max(preferred, badge_floor) if key == "badge" else preferred,
+                minimum,
+                manual,
+            )
+            for key, preferred, minimum, manual in specs
+        ]
         self._layout_cache_view = self.view
         self._layout_cache_key = cache_key
         self._layout_cache_specs = specs
@@ -2838,6 +2880,7 @@ class StandingsWidget(QWidget):
             self._value("font_name"),
             self._value("font_size"),
             self._value("row_height"),
+            self._value("badge_size"),
             tuple(
                 self.config.get(key)
                 for key in (

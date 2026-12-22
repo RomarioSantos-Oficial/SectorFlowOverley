@@ -17,7 +17,7 @@ class RelativeWidget(StandingsWidget):
         ("position", 46.0),
         ("change", 60.0),
         ("flag", 62.5),
-        ("badge", 60.0),
+        ("badge", 66.0),
         ("driver", 180.0),  # mesmo padrão do editor, como no Standings
         ("brand", 72.0),
         ("number", 58.0),

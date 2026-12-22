@@ -62,7 +62,7 @@ class StandingsEditor(QDialog):
         ("position", "Posição", 46.0),
         ("change", "Mudança de posição", 60.0),
         ("flag", "Bandeira", 62.5),
-        ("badge", "Badge", 60.0),
+        ("badge", "Badge", 66.0),
         ("driver", "Nome do piloto", 180.0),
         ("pit", "Tempo do pit", 124.0),
         ("brand", "Marca", 72.0),
@@ -185,6 +185,26 @@ class StandingsEditor(QDialog):
             form.addRow(label, check)
         self.layout_content.addWidget(group)
 
+    def _add_badge_size_row(self, form: QFormLayout) -> None:
+        """Tamanho da badge (px), logo abaixo das opcoes da badge.
+
+        A coluna e a altura da linha acompanham o tamanho escolhido
+        no widget, entao aumentar aqui nao corta nem sobrepoe.
+        """
+        control = QDoubleSpinBox()
+        control.setRange(24.0, 110.0)
+        control.setSingleStep(2.0)
+        control.setSuffix(" px")
+        try:
+            current = float(self._value("badge_size"))
+        except (TypeError, ValueError):
+            current = 56.0
+        control.setValue(max(24.0, min(110.0, current)))
+        control.valueChanged.connect(
+            lambda value: self._set("badge_size", value)
+        )
+        form.addRow("Tamanho da badge:", control)
+
     def _build_columns(self) -> None:
         group = QGroupBox("Colunas")
         form = QFormLayout(group)
@@ -217,6 +237,8 @@ class StandingsEditor(QDialog):
             check.setChecked(self._checked(key, default))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
+            if key == "use_badge_images":
+                self._add_badge_size_row(form)
 
         add_default_flag_rows(form, self.config, self._set, self)
 

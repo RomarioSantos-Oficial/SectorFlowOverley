@@ -15,7 +15,7 @@ class RelativeEditor(StandingsEditor):
         ("position", "Posição", 46.0),
         ("change", "Mudança de posição", 60.0),
         ("flag", "Bandeira", 62.5),
-        ("badge", "Badge", 60.0),
+        ("badge", "Badge", 66.0),
         ("driver", "Nome do piloto", 180.0),
         ("brand", "Marca", 72.0),
         ("number", "Número do carro", 58.0),
@@ -108,6 +108,8 @@ class RelativeEditor(StandingsEditor):
             check = QCheckBox(); check.setChecked(self._checked(key, default))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
+            if key == "use_badge_images":
+                self._add_badge_size_row(form)
         add_default_flag_rows(form, self.config, self._set, self)
         name_format = QComboBox()
         name_format.addItem("Nome completo (Romario Santos)", "full")

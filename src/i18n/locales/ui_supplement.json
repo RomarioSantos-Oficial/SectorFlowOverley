@@ -255,7 +255,8 @@
     "Cor do separador do pit:": "Pit separator color:",
     "Cor do tempo de pit:": "Pit time color:",
     "Volta da parada e tempo de pit lado a lado em corrida (ex.: L33 | 1:11); em practice/quali, só o tempo.": "Pit stop lap and pit time side by side in a race (e.g. L33 | 1:11); in practice/qualifying, time only.",
-    "LMGT4:": "LMGT4:"
+    "LMGT4:": "LMGT4:",
+    "Tamanho da badge:": "Badge size:"
   },
   "es": {
     "Quantidade de previsões:": "Cantidad de previsiones:",
@@ -513,7 +514,8 @@
     "Cor do separador do pit:": "Color del separador de pit:",
     "Cor do tempo de pit:": "Color del tiempo de pit:",
     "Volta da parada e tempo de pit lado a lado em corrida (ex.: L33 | 1:11); em practice/quali, só o tempo.": "Vuelta de parada y tiempo de pit lado a lado en carrera (ej.: L33 | 1:11); en práctica/clasificación, solo el tiempo.",
-    "LMGT4:": "LMGT4:"
+    "LMGT4:": "LMGT4:",
+    "Tamanho da badge:": "Tamaño de la insignia:"
   },
   "fr": {
     "Quantidade de previsões:": "Nombre de prévisions :",
@@ -771,7 +773,8 @@
     "Cor do separador do pit:": "Couleur du séparateur des stands :",
     "Cor do tempo de pit:": "Couleur du temps aux stands :",
     "Volta da parada e tempo de pit lado a lado em corrida (ex.: L33 | 1:11); em practice/quali, só o tempo.": "Tour d'arrêt et temps aux stands côte à côte en course (ex. L33 | 1:11) ; en essais/qualifications, le temps seulement.",
-    "LMGT4:": "LMGT4 :"
+    "LMGT4:": "LMGT4 :",
+    "Tamanho da badge:": "Taille du badge :"
   },
   "it": {
     "Quantidade de previsões:": "Numero di previsioni:",
@@ -1029,7 +1032,8 @@
     "Cor do separador do pit:": "Colore separatore box:",
     "Cor do tempo de pit:": "Colore tempo ai box:",
     "Volta da parada e tempo de pit lado a lado em corrida (ex.: L33 | 1:11); em practice/quali, só o tempo.": "Giro della sosta e tempo ai box affiancati in gara (es. L33 | 1:11); in prove/qualifiche, solo il tempo.",
-    "LMGT4:": "LMGT4:"
+    "LMGT4:": "LMGT4:",
+    "Tamanho da badge:": "Dimensione del badge:"
   },
   "de": {
     "Quantidade de previsões:": "Anzahl der Vorhersagen:",
@@ -1287,7 +1291,8 @@
     "Cor do separador do pit:": "Farbe des Boxentrennzeichens:",
     "Cor do tempo de pit:": "Farbe der Boxenzeit:",
     "Volta da parada e tempo de pit lado a lado em corrida (ex.: L33 | 1:11); em practice/quali, só o tempo.": "Boxenstopprunde und Boxenzeit nebeneinander im Rennen (z. B. L33 | 1:11); im Training/Qualifying nur die Zeit.",
-    "LMGT4:": "LMGT4:"
+    "LMGT4:": "LMGT4:",
+    "Tamanho da badge:": "Badge-Größe:"
   },
   "pl": {
     "Quantidade de previsões:": "Liczba prognoz:",
@@ -1545,7 +1550,8 @@
     "Cor do separador do pit:": "Kolor separatora pit stopu:",
     "Cor do tempo de pit:": "Kolor czasu pit stopu:",
     "Volta da parada e tempo de pit lado a lado em corrida (ex.: L33 | 1:11); em practice/quali, só o tempo.": "Okrążenie zjazdu i czas pit stopu obok siebie w wyścigu (np. L33 | 1:11); w treningu/kwalifikacjach tylko czas.",
-    "LMGT4:": "LMGT4:"
+    "LMGT4:": "LMGT4:",
+    "Tamanho da badge:": "Rozmiar odznaki:"
   },
   "ko": {
     "Quantidade de previsões:": "예보 개수:",
@@ -1803,7 +1809,8 @@
     "Cor do separador do pit:": "피트 구분선 색상:",
     "Cor do tempo de pit:": "피트 시간 색상:",
     "Volta da parada e tempo de pit lado a lado em corrida (ex.: L33 | 1:11); em practice/quali, só o tempo.": "레이스에서는 피트 스톱 랩과 피트 시간을 나란히 표시합니다(예: L33 | 1:11). 연습/예선에서는 시간만 표시합니다.",
-    "LMGT4:": "LMGT4:"
+    "LMGT4:": "LMGT4:",
+    "Tamanho da badge:": "배지 크기:"
   },
   "zh_CN": {
     "Quantidade de previsões:": "预报数量：",
@@ -2061,6 +2068,7 @@
     "Cor do separador do pit:": "进站分隔符颜色：",
     "Cor do tempo de pit:": "进站时间颜色：",
     "Volta da parada e tempo de pit lado a lado em corrida (ex.: L33 | 1:11); em practice/quali, só o tempo.": "比赛中并排显示进站圈数和进站时间（例如 L33 | 1:11）；练习/排位中仅显示时间。",
-    "LMGT4:": "LMGT4："
+    "LMGT4:": "LMGT4：",
+    "Tamanho da badge:": "徽章大小："
   }
 }
