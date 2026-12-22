@@ -1424,12 +1424,13 @@ class TyresWidget(QWidget):
         )
 
         self.setGeometry(*clamp_geometry(
-            x, y, width, max(100, self.height()),
+            x, y, width, max(1, int(screen_geometry.height() * float(size.get("height", 0.35)) * scale)),
             screen_geometry.left(), screen_geometry.top(),
             screen_geometry.width(), screen_geometry.height(),
             minimum_width=self.minimumWidth(), minimum_height=1,
         ))
         self._schedule_metrics()
+        QTimer.singleShot(0, self._fit_content)
 
     def update_telemetry(
         self,

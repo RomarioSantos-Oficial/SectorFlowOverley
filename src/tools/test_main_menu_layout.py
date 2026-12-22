@@ -58,8 +58,6 @@ class ToolbarGroupsTests(unittest.TestCase):
             "self._apply_preset",
             "self.edit_mode_button",
             "self._set_edit_mode",
-            "self.save_layout_button",
-            "self.overlay_manager.save_config",
             "self.demo_button",
             "self._toggle_demo",
             "self.performance_combo",

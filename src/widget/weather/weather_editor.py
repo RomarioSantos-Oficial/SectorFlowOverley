@@ -257,8 +257,8 @@ class WeatherEditor(QDialog):
                 )
             )
         )
-        icon_directory.editingFinished.connect(
-            lambda:
+        icon_directory.textChanged.connect(
+            lambda _text=None:
             self._set(
                 "icon_directory",
                 icon_directory.text().strip(),
@@ -289,8 +289,8 @@ class WeatherEditor(QDialog):
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(0, 0, 0, 0)
             path_edit = QLineEdit(str(self.config.get(key, default)))
-            path_edit.editingFinished.connect(
-                lambda current=key, edit=path_edit: self._set(
+            path_edit.textChanged.connect(
+                lambda _text=None, current=key, edit=path_edit: self._set(
                     current, edit.text().strip()
                 )
             )

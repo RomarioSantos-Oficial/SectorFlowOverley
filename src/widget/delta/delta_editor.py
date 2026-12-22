@@ -596,8 +596,8 @@ class DeltaEditor(QDialog):
                 )
             )
         )
-        self.logo_directory.editingFinished.connect(
-            lambda:
+        self.logo_directory.textChanged.connect(
+            lambda _text=None:
             self._set_root(
                 "logo_directory",
                 self.logo_directory.text().strip(),
@@ -755,8 +755,8 @@ class DeltaEditor(QDialog):
                 str(header_labels.get(key, default_label) or default_label)
             )
             label_edit.setMaxLength(18)
-            label_edit.editingFinished.connect(
-                lambda k=key, field=label_edit: self._set_nested(
+            label_edit.textChanged.connect(
+                lambda _text=None, k=key, field=label_edit: self._set_nested(
                     "header_labels", k, field.text().strip()
                 )
             )

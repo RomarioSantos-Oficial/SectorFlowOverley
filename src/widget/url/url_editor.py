@@ -140,8 +140,8 @@ class UrlEditor(QDialog):
         connection = QGroupBox("Servidor de compartilhamento")
         form = QFormLayout(connection)
         host = QLineEdit(str(self.config.get("bind_host", "0.0.0.0")))
-        host.editingFinished.connect(
-            lambda: self._set("bind_host", host.text().strip() or "0.0.0.0")
+        host.textChanged.connect(
+            lambda _text=None: self._set("bind_host", host.text().strip() or "0.0.0.0")
         )
         form.addRow("Endereço de escuta:", host)
         port = QSpinBox()

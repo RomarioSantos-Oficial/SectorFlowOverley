@@ -610,12 +610,8 @@ class MainMenuWindow(QMainWindow):
             or bool(getattr(self.overlay_manager, "edit_mode", False))
         )
         run_controls.addWidget(self._labeled_field("", self.edit_mode_button))
-        self.save_layout_button = QPushButton("Salvar layout")
-        self.save_layout_button.setObjectName("toolbarButton")
-        self.save_layout_button.clicked.connect(
-            self.overlay_manager.save_config
-        )
-        run_controls.addWidget(self._labeled_field("", self.save_layout_button))
+        # Sem botao "Salvar layout": qualquer mudanca (arrastar,
+        # tamanho, fonte, editor) grava no widgets.json na hora.
         self.demo_button = QPushButton(tr("Demonstração"))
         self.demo_button.setObjectName("toolbarButton")
         self.demo_button.setCheckable(True)

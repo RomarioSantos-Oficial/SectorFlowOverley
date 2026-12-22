@@ -64,6 +64,7 @@ from src.ui.config_io import (
     read_json_object,
     restored_widget_config,
 )
+from src.ui.geometry_autosave import GeometryAutosave
 from src.ui.performance import (
     Diagnostics,
     UpdateGate,
@@ -141,6 +142,7 @@ class OverlayManager(QObject):
         ):
             DeltaHistoryStore(self._delta_history_path).delete()
         self.widgets: dict[str, QWidget] = {}
+        self._geometry_autosaves: dict[str, GeometryAutosave] = {}
         # Timers parados de widgets desativados (Fase B): guardados
         # para religar exatamente os que estavam ativos ao reativar.
         self._stopped_timers: dict[int, list[tuple[QTimer, int]]] = {}
@@ -978,6 +980,16 @@ class OverlayManager(QObject):
             widget.apply_normalized_geometry(screen.geometry())
         if hasattr(widget, "geometry_changed"):
             widget.geometry_changed.connect(self._save_widget_geometry)
+        if widget_id != "url":
+            # Regra da Joana: arrastar/redimensionar ja grava no
+            # widgets.json, sem Salvar layout nem desligar a edicao.
+            self._geometry_autosaves[widget_id] = GeometryAutosave(
+                widget,
+                widget_id,
+                self._save_widget_geometry,
+                lambda: self.edit_mode,
+                parent=self,
+            )
 
         self.widgets[widget_id] = widget
         if config_bool(config.get("enabled", True), True) and (
@@ -1715,6 +1727,11 @@ class OverlayManager(QObject):
             elif hasattr(widget, "update_from_session"):
                 widget.update_from_session(session)
     def set_edit_mode(self, enabled: bool) -> None:
+        if not enabled:
+            # Desligar a edicao tambem grava o que estiver pendente
+            # do arraste (o salvamento ja e automatico durante ele).
+            for autosave in self._geometry_autosaves.values():
+                autosave.flush()
         changed = bool(enabled) != self.edit_mode
         self.edit_mode = bool(enabled)
         widgets = self.config_data.get("widgets", {})
@@ -2109,6 +2126,8 @@ class OverlayManager(QObject):
         self.config_saved.emit(self.config_path)
 
     def close_all(self) -> None:
+        for autosave in self._geometry_autosaves.values():
+            autosave.flush()
         for widget in self.widgets.values():
             widget.close()
         self.widgets.clear()

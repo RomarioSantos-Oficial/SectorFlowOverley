@@ -300,8 +300,8 @@ class TyresEditor(QDialog):
         # o carro quando a classe oficial nao decide sozinha.
         keywords = QLineEdit(str(self.config.get(key, default)))
         keywords.setPlaceholderText(default)
-        keywords.editingFinished.connect(
-            lambda: self._set(key, keywords.text())
+        keywords.textChanged.connect(
+            lambda _text=None: self._set(key, keywords.text())
         )
         form.addRow("Identificação do carro:", keywords)
 
@@ -415,8 +415,8 @@ class TyresEditor(QDialog):
             str(self.config.get("gte_profile_detection_keywords", "gte"))
         )
         keywords.setPlaceholderText("gte")
-        keywords.editingFinished.connect(
-            lambda: self._set(
+        keywords.textChanged.connect(
+            lambda _text=None: self._set(
                 "gte_profile_detection_keywords", keywords.text()
             )
         )

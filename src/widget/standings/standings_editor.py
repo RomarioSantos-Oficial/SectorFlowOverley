@@ -649,12 +649,12 @@ class StandingsEditor(QDialog):
             lambda value: self._set("standings_data_hold_seconds", value)
         )
         logo_dir = QLineEdit(str(self._value("logo_directory")))
-        logo_dir.editingFinished.connect(lambda: self._set("logo_directory", logo_dir.text().strip()))
+        logo_dir.textChanged.connect(lambda _text=None: self._set("logo_directory", logo_dir.text().strip()))
         badge_dir = QLineEdit(
             str(self._value("badge_directory"))
         )
-        badge_dir.editingFinished.connect(
-            lambda: self._set("badge_directory", badge_dir.text().strip())
+        badge_dir.textChanged.connect(
+            lambda _text=None: self._set("badge_directory", badge_dir.text().strip())
         )
         form.addRow("Fonte:", font)
         form.addRow("Tamanho da fonte das linhas:", size)

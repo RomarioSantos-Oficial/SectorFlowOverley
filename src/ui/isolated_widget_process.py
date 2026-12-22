@@ -21,6 +21,7 @@ from src.ui.config_io import (
     widget_config_from_root,
 )
 from src.ui.error_log import install_global_error_logging, log_error
+from src.ui.geometry_autosave import GeometryAutosave
 from src.ui.performance import budget_scaled_interval
 from src.widget.standings.standings_assets import (
     hydrate_session_driver_countries,
@@ -250,6 +251,14 @@ class _IsolatedWidgetHost:
         self.config = self._read_config() or {"enabled": False}
         self.widget = _create_widget(widget_id, deepcopy(self.config))
         self.widget.geometry_changed.connect(self._publish_geometry)
+        # Arrastar ja publica (o principal grava no widgets.json),
+        # sem esperar soltar, desligar a edicao ou fechar.
+        self._geometry_autosave = GeometryAutosave(
+            self.widget,
+            widget_id,
+            self._publish_geometry,
+            lambda: bool(self.edit_mode.value),
+        )
         self._last_sequence = -1
         self._pending_session: Any | None = None
         self._last_data_update = 0.0
@@ -414,6 +423,8 @@ class _IsolatedWidgetHost:
             self.widget.set_session_active(driving)
 
         if editing != self._last_edit_mode:
+            if not editing:
+                self._geometry_autosave.flush()
             self._last_edit_mode = editing
             if hasattr(self.widget, "set_edit_mode"):
                 self.widget.set_edit_mode(editing)

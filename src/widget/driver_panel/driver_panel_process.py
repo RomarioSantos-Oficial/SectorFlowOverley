@@ -20,6 +20,7 @@ from src.ui.config_io import (
     widget_config_from_root,
 )
 from src.ui.error_log import install_global_error_logging
+from src.ui.geometry_autosave import GeometryAutosave
 from src.ui.performance import budget_scaled_interval
 
 from .driver_panel_widget import DriverPanelWidget
@@ -123,6 +124,12 @@ class _DriverPanelHost:
             deepcopy(self.config),
         )
         self.widget.geometry_changed.connect(self._publish_geometry)
+        self._geometry_autosave = GeometryAutosave(
+            self.widget,
+            "driver_panel",
+            self._publish_geometry,
+            lambda: bool(self.edit_mode.value),
+        )
         self.fast_telemetry = FastTelemetryWorker(interval_s=0.016)
         self._last_fast_sequence = -1
         self._last_edit_mode = False
@@ -268,6 +275,8 @@ class _DriverPanelHost:
         self._reload_config_if_changed(now)
         editing = bool(self.edit_mode.value)
         if editing != self._last_edit_mode:
+            if not editing:
+                self._geometry_autosave.flush()
             self._last_edit_mode = editing
             self.widget.set_edit_mode(editing)
             self._apply_window_flags()

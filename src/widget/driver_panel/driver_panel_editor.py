@@ -472,8 +472,8 @@ class DriverPanelEditor(QDialog):
                 image_path.setText(path)
                 self._set_root("custom_wheel_image", path)
         choose.clicked.connect(choose_image)
-        image_path.editingFinished.connect(
-            lambda: self._set_root("custom_wheel_image", image_path.text().strip())
+        image_path.textChanged.connect(
+            lambda _text=None: self._set_root("custom_wheel_image", image_path.text().strip())
         )
         image_row.addWidget(image_path)
         image_row.addWidget(choose)
