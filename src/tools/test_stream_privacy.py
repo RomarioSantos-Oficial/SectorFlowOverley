@@ -401,15 +401,20 @@ class ProtectionPageTests(unittest.TestCase):
         self.assertNotIn("/frame/", page)
         self.assertNotIn("standings", page.lower())
 
-    def test_server_routes_protect_panel_widget_and_frame(self) -> None:
+    def test_widget_source_never_shows_protection_image(self) -> None:
+        # Regra da Joana (2026-12-22): fonte de widget (Standings e
+        # demais) nunca mostra a imagem de protecao; protegido ou
+        # sem dados = transparente, igual aos outros overlays. A
+        # imagem so aparece na tela propria /privacy-screen.
         root = os.path.join(os.path.dirname(__file__), "..", "..")
         with open(os.path.join(root, "src/widget/url/url_server_widget.py"),
                   encoding="utf-8") as handle:
             source = handle.read()
-        # Painel + widget individual + frame: nenhum dado no protegido.
-        self.assertIn("owner.privacy_protected and", source)
-        self.assertIn('path.startswith("/widget/")', source)
-        self.assertIn("if owner.privacy_protected:", source)
+        self.assertNotIn("_privacy_frame", source)
+        self.assertNotIn("privacy_screen_html(True", source)
+        frame = source.split('path.startswith("/frame/")', 1)[1][:1600]
+        self.assertIn("if owner.privacy_protected:", frame)
+        self.assertIn("_TRANSPARENT_PNG", frame)
         self.assertIn("self.frames.clear()", source)
 
     def test_direct_privacy_screen_route_always_only_image(self) -> None:

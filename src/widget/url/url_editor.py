@@ -229,7 +229,8 @@ class UrlEditor(QDialog):
         privacy_form = QFormLayout(privacy)
         privacy_hint = QLabel(tr(
             "Sempre que você estiver na sessão e na garagem, a tela "
-            "compartilhada (OBS/celular) mostra só uma imagem, "
+            "de proteção (OBS/celular) mostra só uma imagem e os "
+            "widgets compartilhados ficam transparentes, "
             "escondendo o setup da transmissão. Ao sair da garagem "
             "ou pegar o controle do carro, os widgets voltam "
             "sozinhos. Na sua tela nada muda. O jogo informa que o "

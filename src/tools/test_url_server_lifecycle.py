@@ -150,6 +150,54 @@ class UrlServerLifecycleTests(unittest.TestCase):
             widget.stop_server()
             widget.deleteLater()
 
+    def test_protected_widget_source_is_transparent_not_protection_image(
+        self,
+    ) -> None:
+        # Joana 2026-12-22: a fonte do Standings no pit mostrou a
+        # logo de protecao. Fonte de widget nunca mostra a imagem;
+        # protegido = transparente. Imagem so em /privacy-screen.
+        port = free_port()
+        config = {
+            "enabled": True,
+            "bind_host": "127.0.0.1",
+            "port": port,
+            "fps": 10,
+            "published_widgets": ["standings"],
+            "hide_setup_in_garage": True,
+        }
+        widget = UrlServerWidget("url", config)
+        source = QLabel("STANDINGS")
+        source.resize(272, 90)
+        try:
+            widget.set_sources({"standings": source})
+            widget.set_privacy_desired(True, "active_garage")
+            self.assertTrue(widget.privacy_protected)
+            with urlopen(
+                f"http://127.0.0.1:{port}/frame/standings.png",
+                timeout=1.0,
+            ) as response:
+                payload = response.read()
+                self.assertEqual(response.status, 200)
+                self.assertTrue(payload.startswith(b"\x89PNG"))
+                # PNG 1x1 transparente, nao a imagem de protecao.
+                self.assertLess(len(payload), 200)
+            with urlopen(
+                f"http://127.0.0.1:{port}/widget/standings", timeout=1.0
+            ) as response:
+                page = response.read().decode("utf-8")
+                self.assertIn("/frame/standings.png", page)
+                self.assertNotIn("privacy", page)
+            with urlopen(
+                f"http://127.0.0.1:{port}/privacy-screen", timeout=1.0
+            ) as response:
+                self.assertIn(
+                    "privacy-img", response.read().decode("utf-8")
+                )
+        finally:
+            widget.stop_server()
+            source.deleteLater()
+            widget.deleteLater()
+
     def test_published_widget_without_first_frame_returns_transparent(self) -> None:
         port = free_port()
         config = {

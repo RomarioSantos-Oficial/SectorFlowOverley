@@ -82,7 +82,6 @@ class UrlServerWidget(QWidget):
         self._privacy_state_version = 0
         self._privacy_route_last_response = "nenhuma"
         self._privacy_image_cache: tuple[bytes, str] | None = None
-        self._privacy_frame_cache: tuple[bytes, str] | None = None
         self._transparent_cache: dict[tuple[int, int], bytes] = {}
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
@@ -108,7 +107,6 @@ class UrlServerWidget(QWidget):
         old = (self.config.get("bind_host"), self.config.get("port")) if self.config else None
         self.config = config
         self._privacy_image_cache = None
-        self._privacy_frame_cache = None
         if self.privacy_protected:
             with self._lock:
                 self.frames.clear()
@@ -225,41 +223,6 @@ class UrlServerWidget(QWidget):
             self._privacy_image_cache = load_privacy_image(self.config)
         return self._privacy_image_cache
 
-    def _privacy_frame(self) -> tuple[bytes, str]:
-        # Frame do OBS no modo escolhido: tela cheia ou centralizada
-        # ocupando ~60%, sempre sem deformar (contain), fundo preto.
-        # Composto uma vez e cacheado: o OBS pede o frame varias vezes
-        # por segundo e a imagem nao muda entre pedidos.
-        if self._privacy_frame_cache is not None:
-            return self._privacy_frame_cache
-        data, mime = self._privacy_image()
-        mode = privacy_display_mode(self.config)
-        image = QImage.fromData(data)
-        if image.isNull():
-            self._privacy_frame_cache = (data, mime)
-            return data, mime
-        canvas = QImage(1280, 720, QImage.Format.Format_RGB32)
-        canvas.fill(QColor(0, 0, 0))
-        box_w = 1280 if mode == "fullscreen" else round(1280 * 0.6)
-        box_h = 720 if mode == "fullscreen" else round(720 * 0.6)
-        scaled = image.scaled(
-            box_w, box_h,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        painter = QPainter(canvas)
-        painter.drawImage(
-            (1280 - scaled.width()) // 2,
-            (720 - scaled.height()) // 2,
-            scaled,
-        )
-        painter.end()
-        out = QByteArray(); buffer = QBuffer(out)
-        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        canvas.save(buffer, "PNG", 1)
-        self._privacy_frame_cache = (bytes(out), "image/png")
-        return self._privacy_frame_cache
-
     def capture_frames(self) -> None:
         if self._server is None: return
         if self.privacy_protected:
@@ -348,10 +311,6 @@ class UrlServerWidget(QWidget):
                 elif path == "/privacy-image":
                     payload, mime = owner._privacy_image()
                     self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
-                elif owner.privacy_protected and (path == "/" or path == "/index.html" or path.startswith("/widget/")):
-                    # Painel e widgets individuais: so a imagem de
-                    # protecao, sem lista nem dado de setup/telemetria.
-                    self._send_html(privacy_screen_html(True, mode=privacy_display_mode(owner.config), version=owner._privacy_state_version))
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]
@@ -369,11 +328,13 @@ class UrlServerWidget(QWidget):
                         self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                         return
                     if owner.privacy_protected:
-                        # OBS/celular pedindo frame: recebe a imagem de
-                        # protecao composta no modo escolhido, nunca o
-                        # widget com setup/telemetria.
-                        payload, mime = owner._privacy_frame()
-                        self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                        # Fonte de widget nunca mostra a imagem de
+                        # protecao (print da Joana: logo no Standings
+                        # no pit). Protegido = transparente, igual
+                        # aos outros overlays sem dados; a imagem so
+                        # aparece na tela propria /privacy-screen.
+                        payload = _TRANSPARENT_PNG
+                        self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                         return
                     with owner._lock: payload = owner.frames.get(key)
                     if payload is None:
