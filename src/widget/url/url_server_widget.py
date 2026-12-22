@@ -286,7 +286,10 @@ class UrlServerWidget(QWidget):
               # Romario (2026-12-22): dentro do proprio PC/OBS ate
               # 120 quadros e com boa resolucao: renderiza em 2x
               # para o texto nao borrar ao ampliar a fonte.
-              render_scale = 2
+              # Acima de 60 quadros a resolucao 2x pesava e travava
+              # o PC (Romario, 2026-12-22): volta a 1x no ritmo alto.
+              _fps_now = max(1, min(120, _safe_int(self.config.get("fps", 10), 10)))
+              render_scale = 2 if _fps_now <= 60 else 1
               image = QImage(widget.width() * render_scale, widget.height() * render_scale, QImage.Format.Format_ARGB32_Premultiplied)
               image.fill(QColor(0, 0, 0, 0))
               if self.output_active:
