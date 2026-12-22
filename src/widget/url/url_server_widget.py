@@ -350,7 +350,7 @@ class UrlServerWidget(QWidget):
                     key = path.split("/", 2)[2]
                     if not owner._mark_client_active(key):
                         self._send_not_found(); return
-                    self._send_html(owner._widget_html(key))
+                    self._send_html(owner._widget_html(key, self.client_address[0]))
                 elif path.startswith("/frame/") and path.endswith(".png"):
                     key = path[len("/frame/"):-4]
                     if not owner._mark_client_active(key):
@@ -495,7 +495,7 @@ class UrlServerWidget(QWidget):
             labels,
         )
 
-    def _widget_html(self, widget_id: str) -> str:
+    def _widget_html(self, widget_id: str, client_ip: str = "") -> str:
         if widget_id not in self.sources:
             from src.i18n import tr
 
@@ -504,7 +504,14 @@ class UrlServerWidget(QWidget):
                 + html.escape(tr("Widget não publicado"))
                 + '</body>'
             )
-        safe=html.escape(widget_id, quote=True); fps=max(1,min(120,_safe_int(self.config.get("fps",10), 10))); delay=round(1000/fps)
+        safe=html.escape(widget_id, quote=True); fps=max(1,min(120,_safe_int(self.config.get("fps",10), 10)))
+        # Romario (2026-12-22): diferenciar quem assiste. Mesmo PC
+        # (127.0.0.1, OBS/navegador local) recebe ate 120; aparelho
+        # da rede (celular Wi-Fi/outro PC) fica limitado a 30 para
+        # nao engasgar. Cabo e Wi-Fi nao se distinguem pelo IP.
+        if client_ip not in ("127.0.0.1", "::1"):
+            fps = min(fps, 30)
+        delay=round(1000/fps)
         # Pre-carrega o proximo frame fora da tela e so troca depois
         # de carregado: trocar o src direto apagava a imagem a cada
         # tick enquanto o PNG baixava (piscando no OBS). Sem dados
