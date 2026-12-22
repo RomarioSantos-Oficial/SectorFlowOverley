@@ -2,12 +2,12 @@
   "enabled": false,
   "monitor": 0,
   "position": {
-    "x": 0.05,
-    "y": 0.18
+    "x": 0.39375,
+    "y": 0.475
   },
   "size": {
-    "width": 0.27,
-    "height": 0.18
+    "width": 0.034895833333333334,
+    "height": 0.11296296296296296
   },
   "scale": 1,
   "internal_scale": 1,
