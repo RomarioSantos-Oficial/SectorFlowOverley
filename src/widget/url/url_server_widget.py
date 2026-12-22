@@ -224,7 +224,14 @@ class UrlServerWidget(QWidget):
         return self._privacy_image_cache
 
     def capture_frames(self) -> None:
-        if self._server is None: return
+        if self._server is None:
+            # Romario (2026-12-22): ativar a telemetria no
+            # compartilhamento derrubou o servidor (celular deu
+            # ERR_CONNECTION_REFUSED). Se o servidor caiu mas o
+            # compartilhamento continua ligado, religa sozinho.
+            if config_bool(self.config.get("enabled", False), False):
+                self.start_server()
+            if self._server is None: return
         if self.privacy_protected:
             # Protegido: nao renderiza widget nenhum para a rede.
             with self._lock:
@@ -232,63 +239,69 @@ class UrlServerWidget(QWidget):
             return
         rendered: dict[str, bytes] = {}
         for widget_id, widget in list(self.sources.items()):
-            if not self.is_client_active(widget_id):
-                # Sem cliente assistindo: libera o frame retido.
-                with self._lock:
-                    self.frames.pop(widget_id, None)
-                continue
-            if widget.width() <= 1 or widget.height() <= 1: continue
-            # Regra do Romario (2026-12-22): o compartilhamento segue
-            # as regras de exibicao do proprio widget. Widget ativado
-            # mas oculto pela regra dele (ex.: Battery com "ocultar
-            # quando indisponivel" num carro sem bateria, Flags com
-            # pista limpa) nao e renderizado na rede: vai transparente,
-            # igual na tela local. Widget desativado localmente mas
-            # publicado continua renderizando para OBS/celular.
-            widget_config = getattr(widget, "config", {}) or {}
-            hidden_by_own_rule = self.output_active and (
-                bool(widget.property("sectorflow_hidden_by_rule"))
-                or (
-                    widget.isHidden()
-                    and not widget.property("sectorflow_url_source")
-                    and config_bool(widget_config.get("enabled", False), False)
-                )
-            )
-            if not self.output_active or hidden_by_own_rule:
-                # Saida inativa: PNG transparente pre-codificado por
-                # tamanho, sem renderizar/codificar a cada tick.
-                size_key = (widget.width(), widget.height())
-                cached = self._transparent_cache.get(size_key)
-                if cached is None:
-                    blank = QImage(
-                        widget.size(),
-                        QImage.Format.Format_ARGB32_Premultiplied,
-                    )
-                    blank.fill(QColor(0, 0, 0, 0))
-                    data = QByteArray()
-                    buffer = QBuffer(data)
-                    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-                    blank.save(buffer, "PNG", 1)
-                    cached = bytes(data)
-                    if len(self._transparent_cache) > 32:
-                        self._transparent_cache.clear()
-                    self._transparent_cache[size_key] = cached
-                rendered[widget_id] = cached
-                continue
-            image = QImage(widget.size(), QImage.Format.Format_ARGB32_Premultiplied)
-            image.fill(QColor(0, 0, 0, 0))
-            if self.output_active:
-                # Fonte oculta (so rede) nao ativa o layout sozinha:
-                # widgets de rotulos (clima) pintariam textos/geometria
-                # velhos. Ativar antes de fotografar mantem o frame
-                # igual ao widget local, inclusive no modo editar.
-                layout = widget.layout()
-                if layout is not None:
-                    layout.activate()
-                painter = QPainter(image)
-                widget.render(painter, QPoint()); painter.end()
-            data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG", 1)
-            rendered[widget_id] = bytes(data)
+          try:
+              if not self.is_client_active(widget_id):
+                  # Sem cliente assistindo: libera o frame retido.
+                  with self._lock:
+                      self.frames.pop(widget_id, None)
+                  continue
+              if widget.width() <= 1 or widget.height() <= 1: continue
+              # Regra do Romario (2026-12-22): o compartilhamento segue
+              # as regras de exibicao do proprio widget. Widget ativado
+              # mas oculto pela regra dele (ex.: Battery com "ocultar
+              # quando indisponivel" num carro sem bateria, Flags com
+              # pista limpa) nao e renderizado na rede: vai transparente,
+              # igual na tela local. Widget desativado localmente mas
+              # publicado continua renderizando para OBS/celular.
+              widget_config = getattr(widget, "config", {}) or {}
+              hidden_by_own_rule = self.output_active and (
+                  bool(widget.property("sectorflow_hidden_by_rule"))
+                  or (
+                      widget.isHidden()
+                      and not widget.property("sectorflow_url_source")
+                      and config_bool(widget_config.get("enabled", False), False)
+                  )
+              )
+              if not self.output_active or hidden_by_own_rule:
+                  # Saida inativa: PNG transparente pre-codificado por
+                  # tamanho, sem renderizar/codificar a cada tick.
+                  size_key = (widget.width(), widget.height())
+                  cached = self._transparent_cache.get(size_key)
+                  if cached is None:
+                      blank = QImage(
+                          widget.size(),
+                          QImage.Format.Format_ARGB32_Premultiplied,
+                      )
+                      blank.fill(QColor(0, 0, 0, 0))
+                      data = QByteArray()
+                      buffer = QBuffer(data)
+                      buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+                      blank.save(buffer, "PNG", 1)
+                      cached = bytes(data)
+                      if len(self._transparent_cache) > 32:
+                          self._transparent_cache.clear()
+                      self._transparent_cache[size_key] = cached
+                  rendered[widget_id] = cached
+                  continue
+              image = QImage(widget.size(), QImage.Format.Format_ARGB32_Premultiplied)
+              image.fill(QColor(0, 0, 0, 0))
+              if self.output_active:
+                  # Fonte oculta (so rede) nao ativa o layout sozinha:
+                  # widgets de rotulos (clima) pintariam textos/geometria
+                  # velhos. Ativar antes de fotografar mantem o frame
+                  # igual ao widget local, inclusive no modo editar.
+                  layout = widget.layout()
+                  if layout is not None:
+                      layout.activate()
+                  painter = QPainter(image)
+                  widget.render(painter, QPoint()); painter.end()
+              data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG", 1)
+              rendered[widget_id] = bytes(data)
+          except Exception as exc:
+            # Um widget que falha ao renderizar (ex.: telemetria)
+            # nao derruba o servidor nem os outros widgets.
+            self.last_error = f"{widget_id}: {exc}"
+            continue
         with self._lock: self.frames.update(rendered)
 
     def start_server(self) -> None:

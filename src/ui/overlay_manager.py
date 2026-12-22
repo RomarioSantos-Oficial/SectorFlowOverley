@@ -37,6 +37,7 @@ from src.widget.url.network_share import (
     sharing_enabled as _sharing_enabled,
 )
 from src.widget.url.url_server_widget import UrlServerWidget
+from src.ui.error_log import log_error
 from src.widget.radar.radar_widget import RadarWidget
 from src.ui.config_migration import migrate_saved_config
 from src.ui.layout_transfer import (
@@ -1976,12 +1977,17 @@ class OverlayManager(QObject):
             self._set_widget_timers_active(widget, True)
             if not is_due(widget_id, now):
                 continue
-            if widget_id in {"driver_panel", "tires", "damage"}:
-                player = getattr(session, "player", None)
-                if player is not None and hasattr(widget, "update_telemetry"):
-                    widget.update_telemetry(player)
-            elif hasattr(widget, "update_from_session"):
-                widget.update_from_session(session)
+            try:
+                if widget_id in {"driver_panel", "tires", "damage"}:
+                    player = getattr(session, "player", None)
+                    if player is not None and hasattr(widget, "update_telemetry"):
+                        widget.update_telemetry(player)
+                elif hasattr(widget, "update_from_session"):
+                    widget.update_from_session(session)
+            except Exception as exc:
+                # Fonte compartilhada que falha (ex.: telemetria ao
+                # ativar) nao pode derrubar o servidor de widgets.
+                log_error(f"atualizar fonte compartilhada {widget_id}", exc)
     def set_edit_mode(self, enabled: bool) -> None:
         if not enabled:
             # Desligar a edicao tambem grava o que estiver pendente
