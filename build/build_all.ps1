@@ -1,5 +1,5 @@
 # ============================================================
-#   Build Completo - SectorFlow Overley 1.3
+#   Build Completo - SectorFlow Overley 1.4
 #   Gera pacote portatil + instalador para Windows
 # ============================================================
 # Uso sem certificado (padrao atual): .\build\build_all.ps1
@@ -36,7 +36,7 @@ Set-Location $ProjectRoot
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  SectorFlow Overley 1.3 - Build Completo" -ForegroundColor Cyan
+Write-Host "  SectorFlow Overley 1.4 - Build Completo" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -126,7 +126,7 @@ foreach ($PrivateDirectory in $PrivateDataDirectories) {
 }
 Write-Host "  Distribuido em: $OutputDir" -ForegroundColor Green
 
-$PortableZip = Join-Path $ProjectRoot "app\SectorFlow_Portable_1.3.zip"
+$PortableZip = Join-Path $ProjectRoot "app\SectorFlow_Portable_1.4.zip"
 if (Test-Path $PortableZip) { Remove-Item -LiteralPath $PortableZip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
@@ -157,17 +157,17 @@ if (-not $InnoCompiler) {
 Write-Host "[7/7] Gerando instalador com Inno Setup 6..." -ForegroundColor Yellow
 & $InnoCompiler "/Q" "build\sectorflow_installer.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup falhou." }
-Invoke-Signing -Files @("app\SectorFlow_Setup_1.3.exe")
-Write-Host "  Instalador: app\SectorFlow_Setup_1.3.exe" -ForegroundColor Green
+Invoke-Signing -Files @("app\SectorFlow_Setup_1.4.exe")
+Write-Host "  Instalador: app\SectorFlow_Setup_1.4.exe" -ForegroundColor Green
 Write-Host ""
 Write-Host "  Para distribuir SEM instalador:" -ForegroundColor Yellow
-Write-Host "  Extraia SectorFlow_Portable_1.3.zip em uma pasta limpa e execute SectorFlow.exe" -ForegroundColor Yellow
+Write-Host "  Extraia SectorFlow_Portable_1.4.zip em uma pasta limpa e execute SectorFlow.exe" -ForegroundColor Yellow
 Write-Host ""
 
 # Hashes SHA256 dos artefatos finais (depois de assinar): publicar
 # junto da release para o usuario conferir o download.
-$HashFile = Join-Path $ProjectRoot "app\SHA256SUMS_1.3.txt"
-$Artifacts = @($PortableZip, (Join-Path $ProjectRoot "app\SectorFlow_Setup_1.3.exe"))
+$HashFile = Join-Path $ProjectRoot "app\SHA256SUMS_1.4.txt"
+$Artifacts = @($PortableZip, (Join-Path $ProjectRoot "app\SectorFlow_Setup_1.4.exe"))
 $HashLines = foreach ($Artifact in $Artifacts) {
     $Hash = (Get-FileHash -LiteralPath $Artifact -Algorithm SHA256).Hash.ToLower()
     $SizeMB = [math]::Round(((Get-Item $Artifact).Length / 1MB), 1)

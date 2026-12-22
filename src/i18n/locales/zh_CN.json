@@ -1051,5 +1051,12 @@
   "Voltas restantes dentro da bateria:": "电池内剩余圈数：",
   "Temperatura dentro da bateria:": "电池内温度：",
   "Virtual Energy dentro da bateria:": "电池内 Virtual Energy：",
-  "Parte vazia da bateria": "电池的空部分"
+  "Parte vazia da bateria": "电池的空部分",
+  "Editor ainda não criado": "编辑器尚不可用",
+  "Erro ao controlar widget": "控制小部件时出错",
+  "Erro ao criar perfil": "创建配置文件时出错",
+  "Erro ao excluir perfil": "删除配置文件时出错",
+  "Erro ao renomear perfil": "重命名配置文件时出错",
+  "Excluir perfil": "删除配置文件",
+  "Renomear perfil": "重命名配置文件"
 }

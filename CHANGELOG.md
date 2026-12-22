@@ -1,5 +1,29 @@
 # Histórico de versões do SectorFlow
 
+## 1.4
+
+Atualização com tudo que foi feito em 22/12/2026:
+
+- Perfis automáticos: preset unido ao perfil, presets próprios e
+  regra automática por carro/pista.
+- Relatório pós-corrida em aba própria, antes de Voltas.
+- Voltas: botão Excluir ao lado de cada volta, sem rolar até o fim.
+- Compartilhamento separado por widget: rede (celular/outro PC, até
+  30 quadros) e local OBS (mesmo PC, até 120), cada chave junto do
+  seu link, com botão de informação e separador entre widgets.
+- Widget ativado entra automaticamente no menu de compartilhamento.
+- Compartilhamento segue a regra de exibição do widget: Battery em
+  carro sem bateria não aparece no OBS/celular.
+- Telemetria compartilhada não derruba mais o servidor; se cair,
+  ele religa sozinho.
+- Senha opcional no compartilhamento; links copiados já levam a
+  chave. Ajuda da tela sem expor nome da rede nem dados do usuário.
+- Proteção da tela na garagem continua ativa assistindo o
+  companheiro pelo monitor (endurance).
+- Cronômetro de pit dos outros continua contando enquanto você
+  está no box/garagem, sem reiniciar ao voltar.
+- Posições atuais dos widgets como padrão de primeira instalação.
+
 ## 1.3
 
 Versão de profissionalização completa do programa: visual novo, menu

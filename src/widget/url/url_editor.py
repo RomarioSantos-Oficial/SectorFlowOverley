@@ -170,9 +170,9 @@ class UrlEditor(QDialog):
         form.addRow("Atualizações por segundo:", fps)
         password = QLineEdit(str(self.config.get("sharing_password", "") or ""))
         password.setEchoMode(QLineEdit.EchoMode.Password)
-        password.setPlaceholderText("Vazio = sem senha")
+        password.setPlaceholderText(tr("Vazio = sem senha"))
         password.textChanged.connect(lambda _t=None: self._set("sharing_password", password.text().strip()))
-        form.addRow("Senha do compartilhamento (opcional):", password)
+        form.addRow(tr("Senha do compartilhamento (opcional):"), password)
         form.addRow("", fps_warning)
         connection_page.addWidget(connection)
 
@@ -355,7 +355,7 @@ class UrlEditor(QDialog):
             AVAILABLE, {key: tr(WIDGET_LABELS.get(key, key)) for key in AVAILABLE}
         )
         for key in ordered:
-            box = QCheckBox("Compartilhar na rede")
+            box = QCheckBox(tr("Compartilhar na rede"))
             box.setChecked(key in chosen)
             box.toggled.connect(lambda value, current=key: self._toggle(current, value))
             info_net = QPushButton("i")
@@ -375,8 +375,8 @@ class UrlEditor(QDialog):
             row_layout.setContentsMargins(0, 0, 0, 6)
             row_layout.addWidget(url_line, 1)
             row_layout.addWidget(copy_button)
-            widgets_form.addRow("Link rede:", row)
-            box_local = QCheckBox("Compartilhar local (OBS)")
+            widgets_form.addRow(tr("Link rede:"), row)
+            box_local = QCheckBox(tr("Compartilhar local (OBS)"))
             box_local.setChecked(key in chosen_local)
             box_local.toggled.connect(lambda value, current=key: self._toggle_local(current, value))
             info_local = QPushButton("i")
@@ -399,7 +399,7 @@ class UrlEditor(QDialog):
             local_layout.setContentsMargins(0, 0, 0, 6)
             local_layout.addWidget(local_line, 1)
             local_layout.addWidget(local_copy)
-            widgets_form.addRow("Link local (OBS):", local_row)
+            widgets_form.addRow(tr("Link local (OBS):"), local_row)
             self.url_rows[key] = (url_line, copy_button, local_line, local_copy)
             # Espaco entre um widget e outro para nao confundir
             # onde termina Battery e comeca Damage (Romario).

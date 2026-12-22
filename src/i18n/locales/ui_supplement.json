@@ -308,7 +308,13 @@
     "Carro (ex.: Ferrari 296) — vazio = qualquer": "Car (e.g. Ferrari 296) — empty = any",
     "Pista (ex.: Le Mans) — vazio = qualquer": "Track (e.g. Le Mans) — empty = any",
     "Carro:": "Car:",
-    "Pista:": "Track:"
+    "Pista:": "Track:",
+    "Compartilhar na rede": "Share on network",
+    "Compartilhar local (OBS)": "Share locally (OBS)",
+    "Link rede:": "Network link:",
+    "Link local (OBS):": "Local link (OBS):",
+    "Vazio = sem senha": "Empty = no password",
+    "Senha do compartilhamento (opcional):": "Sharing password (optional):"
   },
   "es": {
     "Quantidade de previsões:": "Cantidad de previsiones:",
@@ -619,7 +625,13 @@
     "Carro (ex.: Ferrari 296) — vazio = qualquer": "Coche (ej.: Ferrari 296) — vacío = cualquiera",
     "Pista (ex.: Le Mans) — vazio = qualquer": "Pista (ej.: Le Mans) — vacío = cualquiera",
     "Carro:": "Coche:",
-    "Pista:": "Pista:"
+    "Pista:": "Pista:",
+    "Compartilhar na rede": "Compartir en red",
+    "Compartilhar local (OBS)": "Compartir localmente (OBS)",
+    "Link rede:": "Enlace de red:",
+    "Link local (OBS):": "Enlace local (OBS):",
+    "Vazio = sem senha": "Vacío = sin contraseña",
+    "Senha do compartilhamento (opcional):": "Contraseña de compartir (opcional):"
   },
   "fr": {
     "Quantidade de previsões:": "Nombre de prévisions :",
@@ -930,7 +942,13 @@
     "Carro (ex.: Ferrari 296) — vazio = qualquer": "Voiture (ex. : Ferrari 296) — vide = toutes",
     "Pista (ex.: Le Mans) — vazio = qualquer": "Circuit (ex. : Le Mans) — vide = tous",
     "Carro:": "Voiture :",
-    "Pista:": "Circuit :"
+    "Pista:": "Circuit :",
+    "Compartilhar na rede": "Partager sur le réseau",
+    "Compartilhar local (OBS)": "Partager localement (OBS)",
+    "Link rede:": "Lien réseau :",
+    "Link local (OBS):": "Lien local (OBS) :",
+    "Vazio = sem senha": "Vide = sans mot de passe",
+    "Senha do compartilhamento (opcional):": "Mot de passe de partage (optionnel) :"
   },
   "it": {
     "Quantidade de previsões:": "Numero di previsioni:",
@@ -1241,7 +1259,13 @@
     "Carro (ex.: Ferrari 296) — vazio = qualquer": "Auto (es.: Ferrari 296) — vuoto = qualsiasi",
     "Pista (ex.: Le Mans) — vazio = qualquer": "Pista (es.: Le Mans) — vuoto = qualsiasi",
     "Carro:": "Auto:",
-    "Pista:": "Pista:"
+    "Pista:": "Pista:",
+    "Compartilhar na rede": "Condividi in rete",
+    "Compartilhar local (OBS)": "Condividi localmente (OBS)",
+    "Link rede:": "Link di rete:",
+    "Link local (OBS):": "Link locale (OBS):",
+    "Vazio = sem senha": "Vuoto = nessuna password",
+    "Senha do compartilhamento (opcional):": "Password di condivisione (opzionale):"
   },
   "de": {
     "Quantidade de previsões:": "Anzahl der Vorhersagen:",
@@ -1552,7 +1576,13 @@
     "Carro (ex.: Ferrari 296) — vazio = qualquer": "Auto (z. B. Ferrari 296) — leer = beliebig",
     "Pista (ex.: Le Mans) — vazio = qualquer": "Strecke (z. B. Le Mans) — leer = beliebig",
     "Carro:": "Auto:",
-    "Pista:": "Strecke:"
+    "Pista:": "Strecke:",
+    "Compartilhar na rede": "Im Netzwerk teilen",
+    "Compartilhar local (OBS)": "Lokal teilen (OBS)",
+    "Link rede:": "Netzwerk-Link:",
+    "Link local (OBS):": "Lokaler Link (OBS):",
+    "Vazio = sem senha": "Leer = kein Passwort",
+    "Senha do compartilhamento (opcional):": "Passwort fürs Teilen (optional):"
   },
   "pl": {
     "Quantidade de previsões:": "Liczba prognoz:",
@@ -1863,7 +1893,13 @@
     "Carro (ex.: Ferrari 296) — vazio = qualquer": "Auto (np. Ferrari 296) — puste = dowolne",
     "Pista (ex.: Le Mans) — vazio = qualquer": "Tor (np. Le Mans) — puste = dowolny",
     "Carro:": "Auto:",
-    "Pista:": "Tor:"
+    "Pista:": "Tor:",
+    "Compartilhar na rede": "Udostępnij w sieci",
+    "Compartilhar local (OBS)": "Udostępnij lokalnie (OBS)",
+    "Link rede:": "Link sieciowy:",
+    "Link local (OBS):": "Link lokalny (OBS):",
+    "Vazio = sem senha": "Puste = bez hasła",
+    "Senha do compartilhamento (opcional):": "Hasło udostępniania (opcjonalne):"
   },
   "ko": {
     "Quantidade de previsões:": "예보 개수:",
@@ -2174,7 +2210,13 @@
     "Carro (ex.: Ferrari 296) — vazio = qualquer": "차량 (예: Ferrari 296) — 비우면 모두",
     "Pista (ex.: Le Mans) — vazio = qualquer": "트랙 (예: Le Mans) — 비우면 모두",
     "Carro:": "차량:",
-    "Pista:": "트랙:"
+    "Pista:": "트랙:",
+    "Compartilhar na rede": "네트워크에서 공유",
+    "Compartilhar local (OBS)": "로컬 공유 (OBS)",
+    "Link rede:": "네트워크 링크:",
+    "Link local (OBS):": "로컬 링크 (OBS):",
+    "Vazio = sem senha": "비어 있음 = 비밀번호 없음",
+    "Senha do compartilhamento (opcional):": "공유 비밀번호(선택):"
   },
   "zh_CN": {
     "Quantidade de previsões:": "预报数量：",
@@ -2485,6 +2527,12 @@
     "Carro (ex.: Ferrari 296) — vazio = qualquer": "车辆（例如 Ferrari 296）— 留空表示任意",
     "Pista (ex.: Le Mans) — vazio = qualquer": "赛道（例如 Le Mans）— 留空表示任意",
     "Carro:": "车辆：",
-    "Pista:": "赛道："
+    "Pista:": "赛道：",
+    "Compartilhar na rede": "在网络上共享",
+    "Compartilhar local (OBS)": "本地共享 (OBS)",
+    "Link rede:": "网络链接：",
+    "Link local (OBS):": "本地链接 (OBS)：",
+    "Vazio = sem senha": "留空 = 无密码",
+    "Senha do compartilhamento (opcional):": "共享密码（可选）："
   }
 }
