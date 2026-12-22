@@ -13,6 +13,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
 from src.telemetry.lmu_workers import FastTelemetryWorker
+from src.ui.app_icon import application_icon
 from src.ui.config_io import (
     drain_geometry_queue,
     geometry_affecting_changed,
@@ -337,6 +338,7 @@ def run_driver_panel_process(
 ) -> None:
     install_global_error_logging()
     app = QApplication([])
+    app.setWindowIcon(application_icon())
     app.setApplicationName("SectorFlow Telemetry")
     host = _DriverPanelHost(
         config_path,

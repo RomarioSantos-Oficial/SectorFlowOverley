@@ -14,6 +14,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 
 from src.telemetry.lmu_adapter import LMUAdapter
+from src.ui.app_icon import application_icon
 from src.ui.edit_mode_manager import EditModeManager
 from src.ui.overlay_manager import OverlayManager
 from src.widget.driver_panel.driver_panel_editor import DriverPanelEditor
@@ -162,6 +163,7 @@ class LMUDriverPanelWindow(QWidget):
 def main() -> None:
 
     app = QApplication(sys.argv)
+    app.setWindowIcon(application_icon())
 
     window = LMUDriverPanelWindow()
     window.show()

@@ -1,93 +1,86 @@
-"""
-Script para gerar assets do instalador a partir do logo PNG.
+"""Gera os assets visuais do aplicativo e do instalador.
+
+Fonte única: ``src/ui/app_icon_image.py`` — símbolo monocromático
+branco sobre fundo escuro, bordas arredondadas e cantos transparentes,
+escolhido por Joana em 2026-12-22.
+
 Gera:
+  - images/logo/AppIcon.png (mestre 512x512 do aplicativo)
+  - images/logo/Logo.ico (atalho, executável, instalador e
+    desinstalador; tamanhos Windows de 16 a 256 px)
   - images/logo/Logo.bmp (164x314 para Inno Setup small image)
-  - images/logo/Logo.ico (icone para o instalador)
 
 Executar: python build/create_installer_assets.py
 """
 
-from PIL import Image, ImageChops
-import sys
+from __future__ import annotations
+
+import importlib.util
+import io
 import os
+import sys
+
+from PIL import Image
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOGO_PNG = os.path.join(PROJECT_ROOT, "images", "logo", "Logo.png")
+LOGO_DIR = os.path.join(PROJECT_ROOT, "images", "logo")
 
-def create_bmp():
-    """Cria BMP 164x314 para Inno Setup WizardSmallImageFile"""
-    if not os.path.exists(LOGO_PNG):
-        print(f"[AVISO] Logo nao encontrado: {LOGO_PNG}")
-        return
-    
-    img = Image.open(LOGO_PNG)
-    
-    # Resize para 164x314 (Inno Setup small wizard image)
-    # Converter RGBA para RGB (BMP nao suporta alpha)
-    if img.mode == 'RGBA':
-        # Criar fundo branco
-        bg = Image.new('RGB', img.size, (255, 255, 255))
-        bg.paste(img, mask=img.split()[3])
-        img = bg
-    elif img.mode != 'RGB':
-        img = img.convert('RGB')
-    
-    img = img.resize((164, 314), Image.LANCZOS)
-    
-    output_path = os.path.join(PROJECT_ROOT, "images", "logo", "Logo.bmp")
-    img.save(output_path, 'BMP')
+
+def _load_app_icon_module():
+    path = os.path.join(PROJECT_ROOT, "src", "ui", "app_icon_image.py")
+    spec = importlib.util.spec_from_file_location("sectorflow_app_icon", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Não foi possível carregar o ícone: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_app_icon() -> Image.Image:
+    module = _load_app_icon_module()
+    icon = Image.open(io.BytesIO(module.app_icon_png_bytes())).convert("RGBA")
+    if icon.size != (512, 512):
+        raise RuntimeError(f"Ícone mestre deve ser 512x512, veio {icon.size}")
+    return icon
+
+
+def create_png(icon: Image.Image) -> str:
+    os.makedirs(LOGO_DIR, exist_ok=True)
+    output_path = os.path.join(LOGO_DIR, "AppIcon.png")
+    icon.save(output_path, format="PNG", optimize=True)
+    print(f"[OK] PNG do aplicativo criado: {output_path}")
+    return output_path
+
+
+def create_ico(icon: Image.Image) -> str:
+    """ICO multirresolução para atalho, exe, instalador e bandeja."""
+    module = _load_app_icon_module()
+    sizes = [(size, size) for size in module.APP_ICON_SIZES]
+    output_path = os.path.join(LOGO_DIR, "Logo.ico")
+    icon.save(output_path, format="ICO", sizes=sizes)
+    print(f"[OK] ICO multirresolução criado: {output_path} {sizes}")
+    return output_path
+
+
+def create_bmp(icon: Image.Image) -> str:
+    """BMP 164x314 do assistente, com o mesmo ícone sobre fundo escuro."""
+    canvas = Image.new("RGB", (164, 314), (35, 35, 35))
+    badge = icon.resize((132, 132), Image.LANCZOS)
+    canvas.paste(badge, ((164 - 132) // 2, 28), badge)
+    output_path = os.path.join(LOGO_DIR, "Logo.bmp")
+    canvas.save(output_path, format="BMP")
     print(f"[OK] BMP criado: {output_path}")
+    return output_path
 
-def create_ico():
-    """Cria um ICO multirresolução usando somente o símbolo da marca."""
-    if not os.path.exists(LOGO_PNG):
-        print(f"[AVISO] Logo nao encontrado: {LOGO_PNG}")
-        return
 
-    img = Image.open(LOGO_PNG).convert('RGBA')
-
-    # O texto completo da marca ficava ilegível nos atalhos de 16/32 px. O
-    # símbolo está na parte superior da arte; detectamos seus limites contra o
-    # fundo claro e o transformamos em uma imagem transparente e quadrada.
-    upper = img.crop((0, 0, img.width, round(img.height * 0.67)))
-    background = Image.new('RGBA', upper.size, upper.getpixel((0, 0)))
-    difference = ImageChops.difference(upper, background).convert('L')
-    solid_mask = difference.point(lambda value: 255 if value > 24 else 0)
-    bounds = solid_mask.getbbox()
-    if bounds is None:
-        raise RuntimeError("Não foi possível localizar o símbolo no logo.")
-
-    symbol = upper.crop(bounds)
-    symbol_difference = difference.crop(bounds)
-    # O PNG original possui uma textura muito suave no fundo. Descartar essa
-    # pequena variação evita pontos claros ao redor do símbolo nos atalhos.
-    alpha = symbol_difference.point(
-        lambda value: 0 if value <= 24 else min(255, (value - 24) * 6)
-    )
-    symbol.putalpha(alpha)
-
-    side = max(symbol.size)
-    padding = max(8, round(side * 0.08))
-    square = Image.new(
-        'RGBA',
-        (side + 2 * padding, side + 2 * padding),
-        (0, 0, 0, 0),
-    )
-    square.alpha_composite(
-        symbol,
-        (
-            (square.width - symbol.width) // 2,
-            (square.height - symbol.height) // 2,
-        ),
-    )
-
-    sizes = [(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-    output_path = os.path.join(PROJECT_ROOT, "images", "logo", "Logo.ico")
-    square.save(output_path, format='ICO', sizes=sizes)
-    print(f"[OK] ICO multirresolução criado: {output_path}")
+def create_installer_assets() -> None:
+    icon = load_app_icon()
+    create_png(icon)
+    create_ico(icon)
+    create_bmp(icon)
 
 
 if __name__ == "__main__":
-    create_bmp()
-    create_ico()
-    print("\nAssets do instalador gerados com sucesso!")
+    create_installer_assets()
+    print("\nAssets do aplicativo e do instalador gerados com sucesso!")

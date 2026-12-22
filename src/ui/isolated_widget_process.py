@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QWidget
 
+from src.ui.app_icon import application_icon
 from src.ui.config_io import (
     drain_geometry_queue,
     geometry_affecting_changed,
@@ -523,6 +524,7 @@ def run_isolated_widget_process(
 ) -> None:
     install_global_error_logging()
     app = QApplication([])
+    app.setWindowIcon(application_icon())
     app.setApplicationName(f"SectorFlow {widget_id}")
     app.setQuitOnLastWindowClosed(False)
     host = _IsolatedWidgetHost(

@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui.animated_toggle import AnimatedToggle as QCheckBox
+from src.ui.app_icon_image import app_icon_png_bytes
 from src.ui.flow_layout import FlowLayout
 from src.widget.base.editor_layout import fit_window_to_screen
 from src.ui.layout_logic import columns_for_width
@@ -240,11 +241,10 @@ class MainMenuWindow(QMainWindow):
         # (antes vinham da página): mesmo respiro de antes.
         layout.setContentsMargins(16, 16, 16, 12)
         layout.setSpacing(14)
-        logo_path = Path(__file__).resolve().parents[2] / "images" / "logo" / "Logo.png"
-        if logo_path.is_file():
-            logo = QLabel()
-            logo.setObjectName("headerLogo")
-            pixmap = QPixmap(str(logo_path))
+        logo = QLabel()
+        logo.setObjectName("headerLogo")
+        pixmap = QPixmap()
+        if pixmap.loadFromData(app_icon_png_bytes(), "PNG"):
             if not pixmap.isNull():
                 logo.setPixmap(pixmap.scaled(
                     48, 48,

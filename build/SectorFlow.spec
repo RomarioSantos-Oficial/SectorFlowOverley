@@ -7,9 +7,25 @@
 # Executar no Windows com Python 3.10+ e PySide6 instalado
 
 from pathlib import Path
+import importlib.util
+import sys
 
 block_cipher = None
 PROJECT_ROOT = Path(SPECPATH).parent
+
+# Regenera AppIcon.png/Logo.ico/Logo.bmp da fonte única embutida antes
+# de coletar dados e embutir o ícone no executável. Assim, mesmo um
+# PyInstaller direto (sem build_all.ps1) não usa o ícone antigo que
+# estiver na árvore: atalho, exe, instalador, janela, barra de tarefas
+# e bandeja saem com a mesma arte escolhida.
+_assets_spec = importlib.util.spec_from_file_location(
+    "sectorflow_installer_assets",
+    PROJECT_ROOT / "build" / "create_installer_assets.py",
+)
+_assets_module = importlib.util.module_from_spec(_assets_spec)
+sys.modules[_assets_spec.name] = _assets_module
+_assets_spec.loader.exec_module(_assets_module)
+_assets_module.create_installer_assets()
 
 a = Analysis(
     [str(PROJECT_ROOT / 'run.py')],
@@ -62,6 +78,8 @@ a = Analysis(
         'src.telemetry.models',
         'src.ui',
         'src.ui.main_menu_window',
+        'src.ui.app_icon',
+        'src.ui.app_icon_image',
         'src.ui.overlay_manager',
         'src.ui.edit_mode_manager',
         'src.tools',
