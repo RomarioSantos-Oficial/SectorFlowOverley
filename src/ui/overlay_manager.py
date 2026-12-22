@@ -65,6 +65,19 @@ from src.ui.config_io import (
     restored_widget_config,
 )
 from src.ui.geometry_autosave import GeometryAutosave
+from src.ui.presets import (
+    DEFAULT_PRESET_ID,
+    active_preset_id,
+    create_layout_preset,
+    delete_layout_preset,
+    ensure_layout_presets,
+    layout_preset_items,
+    match_auto_preset,
+    preset_snapshot,
+    rename_layout_preset,
+    set_preset_auto_rule,
+    sync_active_preset,
+)
 from src.ui.performance import (
     Diagnostics,
     UpdateGate,
@@ -79,6 +92,7 @@ class OverlayManager(QObject):
     config_saved = Signal(Path)
     widget_created = Signal(str, QWidget)
     profile_changed = Signal(str)
+    preset_changed = Signal(str)
     session_active_changed = Signal(bool)
     theme_changed = Signal(str)
     edit_mode_changed = Signal(bool)
@@ -122,6 +136,7 @@ class OverlayManager(QObject):
         self.config_data = self._load_config()
         migrated = bool(getattr(self, "_config_migrated", False))
         migrated = self._ensure_profiles() or migrated
+        migrated = ensure_layout_presets(self.config_data) or migrated
         migrated = self._reapply_current_theme_on_open() or migrated
         migrated = self._migrate_player_background() or migrated
         migrated = self._sync_linked_player_color() or migrated
@@ -165,6 +180,12 @@ class OverlayManager(QObject):
         self._last_privacy_session: Any = None
         self._last_privacy_overlays_active = False
         self._last_overlay_log_at = 0.0
+        # Preset automatico por carro/pista: identidade da sessao
+        # atual, sessao em que a escolha manual vence e preset que o
+        # automatico ligou (para voltar ao Geral quando nao casar).
+        self._auto_preset_identity: tuple[str, str, int] | None = None
+        self._auto_preset_manual_identity: tuple[str, str, int] | None = None
+        self._auto_preset_applied_id = ""
 
     def _theme_baselines_for(self, widgets: dict[str, Any]) -> dict[str, Any]:
         """Linha de base confiavel: salva, senao reconstruida dos defaults.
@@ -370,6 +391,26 @@ class OverlayManager(QObject):
         self.config_data["widgets"] = themed
         self.config_data["theme_baseline"] = baselines
         self._update_gate.clear()
+        # Escolha manual de perfil vence o preset automatico
+        # enquanto durar esta sessao/carro/pista.
+        self._auto_preset_manual_identity = self._auto_preset_identity
+        self._push_widgets_to_instances(themed)
+        self._configure_url_sources()
+        self.save_config()
+        self.profile_changed.emit(profile_id)
+        # Menu/editores reestilizam e o combo de tema confirma o tema
+        # que esta valendo de verdade apos a troca.
+        self.theme_changed.emit(self.theme_id)
+
+    def _push_widgets_to_instances(
+        self, themed: dict[str, Any]
+    ) -> None:
+        """Aplica um conjunto inteiro de widgets nas instancias vivas.
+
+        Compartilhado por troca de perfil e de preset: historicos
+        nao zeram no meio da corrida, widget desativado so oculta e
+        para os timers, a instancia continua viva para voltar.
+        """
         # Historicos nao zeram no meio da corrida: as instancias dos
         # widgets sao reusadas com a config do novo perfil
         # (update_config preserva historico de telemetria/delta/
@@ -426,12 +467,189 @@ class OverlayManager(QObject):
             else:
                 widget.hide()
             self._set_widget_timers_active(widget, enabled)
+
+    # -----------------------------------------------------------------
+    # Presets unidos ao perfil + automatico por carro/pista
+    # -----------------------------------------------------------------
+
+    @property
+    def active_preset_id(self) -> str:
+        return active_preset_id(self.config_data)
+
+    def preset_items(self) -> list[tuple[str, str, bool]]:
+        return layout_preset_items(self.config_data)
+
+    def preset_auto_rule(self, preset_id: str) -> dict[str, Any]:
+        presets = self.config_data.get("layout_presets", {})
+        entry = presets.get(str(preset_id), {})
+        rule = entry.get("auto", {}) if isinstance(entry, dict) else {}
+        return {
+            "enabled": bool(rule.get("enabled", False)),
+            "car": str(rule.get("car", "") or ""),
+            "track": str(rule.get("track", "") or ""),
+        } if isinstance(rule, dict) else {
+            "enabled": False, "car": "", "track": "",
+        }
+
+    def apply_layout_preset(
+        self, preset_id: str, *, automatic: bool = False
+    ) -> bool:
+        """Troca o conjunto inteiro de overlays pelo do preset.
+
+        Posicoes, tamanhos e opcoes vem do snapshot do preset; o
+        conjunto que sai fica gravado no preset anterior (e no
+        perfil). Manual vence o automatico nesta sessao.
+        """
+        ensure_layout_presets(self.config_data)
+        presets = self.config_data.get("layout_presets", {})
+        if preset_id not in presets:
+            return False
+        if not automatic:
+            self._auto_preset_manual_identity = (
+                self._auto_preset_identity
+            )
+            self._auto_preset_applied_id = ""
+        if preset_id == self.active_preset_id and not automatic:
+            # Reaplicar o ativo: snapshot ja e o conjunto atual.
+            self.save_config()
+            self.preset_changed.emit(preset_id)
+            return True
+        # Grava o conjunto que sai no preset/perfil atuais antes de
+        # trocar o ativo, senao o salvamento sincronizaria errado.
+        sync_active_preset(self.config_data)
+        self._sync_active_profile()
+        target = preset_snapshot(self.config_data, preset_id)
+        # Widget novo desde o snapshot nasce do conjunto atual.
+        current = self.config_data.get("widgets", {})
+        if isinstance(current, dict):
+            for widget_id, config in current.items():
+                target.setdefault(widget_id, deepcopy(config))
+        entry = presets.get(preset_id, {})
+        theme_id = str(entry.get("theme", "") or "") if isinstance(
+            entry, dict
+        ) else ""
+        baselines = self._theme_baselines_for(target)
+        themed, new_baselines = apply_theme_to_widgets(
+            target,
+            get_theme(theme_id or self.theme_id),
+            baselines=baselines,
+            explicit=False,
+        )
+        self.config_data["layout_preset"] = preset_id
+        if theme_id:
+            self.config_data["theme"] = theme_id
+        self.config_data["widgets"] = themed
+        self.config_data["theme_baseline"] = new_baselines
+        self._update_gate.clear()
+        self._push_widgets_to_instances(themed)
         self._configure_url_sources()
         self.save_config()
-        self.profile_changed.emit(profile_id)
-        # Menu/editores reestilizam e o combo de tema confirma o tema
-        # que esta valendo de verdade apos a troca.
+        self.preset_changed.emit(preset_id)
+        self.profile_changed.emit(self.active_profile_id)
         self.theme_changed.emit(self.theme_id)
+        return True
+
+    def create_preset(
+        self, name: str, *, duplicate_from: str = ""
+    ) -> str:
+        sync_active_preset(self.config_data)
+        preset_id = create_layout_preset(
+            self.config_data, name, duplicate_from=duplicate_from
+        )
+        self.save_config()
+        self.preset_changed.emit(self.active_preset_id)
+        return preset_id
+
+    def rename_preset(self, preset_id: str, name: str) -> None:
+        rename_layout_preset(self.config_data, preset_id, name)
+        self.save_config()
+        self.preset_changed.emit(self.active_preset_id)
+
+    def delete_preset(self, preset_id: str) -> None:
+        was_active = preset_id == self.active_preset_id
+        delete_layout_preset(self.config_data, preset_id)
+        self.save_config()
+        if was_active:
+            self.apply_layout_preset(DEFAULT_PRESET_ID)
+        else:
+            self.preset_changed.emit(self.active_preset_id)
+
+    def set_preset_auto(
+        self,
+        preset_id: str,
+        *,
+        enabled: bool,
+        car: str = "",
+        track: str = "",
+    ) -> None:
+        set_preset_auto_rule(
+            self.config_data, preset_id,
+            enabled=enabled, car=car, track=track,
+        )
+        self.save_config()
+        self.preset_changed.emit(self.active_preset_id)
+
+    def set_auto_presets_enabled(self, enabled: bool) -> None:
+        self.config_data["auto_presets_enabled"] = bool(enabled)
+        self.save_config()
+
+    def _maybe_apply_auto_preset(self, session: Any) -> None:
+        """Preset automatico por carro/pista, manual vencendo."""
+        if str(getattr(session, "error", "") or "") == "DEMO":
+            return
+        player = getattr(session, "player", None)
+        driver = next(
+            (
+                item
+                for item in (getattr(session, "drivers", []) or [])
+                if bool(getattr(item, "is_player", False))
+            ),
+            None,
+        )
+        car = ""
+        for source in (player, driver):
+            if source is None:
+                continue
+            car = str(
+                getattr(source, "vehicle_model", "")
+                or getattr(source, "vehicle_name", "")
+                or ""
+            ).strip()
+            if car:
+                break
+        track = str(getattr(session, "track_name", "") or "").strip()
+        if not car and not track:
+            return
+        try:
+            session_number = int(getattr(session, "session", 0) or 0)
+        except (TypeError, ValueError):
+            session_number = 0
+        identity = (track.casefold(), car.casefold(), session_number)
+        if identity != self._auto_preset_identity:
+            self._auto_preset_identity = identity
+            if self._auto_preset_manual_identity != identity:
+                self._auto_preset_manual_identity = None
+        if self._auto_preset_manual_identity == identity:
+            return
+        matched = match_auto_preset(
+            self.config_data, car=car, track=track
+        )
+        if matched:
+            if matched != self.active_preset_id:
+                if self.apply_layout_preset(matched, automatic=True):
+                    self._auto_preset_applied_id = matched
+            elif self._auto_preset_applied_id == matched:
+                pass
+            return
+        # Nao casou nada: se quem ligou o preset atual foi o
+        # automatico, volta ao Geral, que e o padrao.
+        if (
+            self._auto_preset_applied_id
+            and self.active_preset_id == self._auto_preset_applied_id
+            and self.active_preset_id != DEFAULT_PRESET_ID
+        ):
+            self._auto_preset_applied_id = ""
+            self.apply_layout_preset(DEFAULT_PRESET_ID, automatic=True)
 
     @staticmethod
     def _ensure_delta_personal_best_default(widget_configs: dict[str, Any]) -> bool:
@@ -1423,6 +1641,7 @@ class OverlayManager(QObject):
 
     def update_session_data(self, session: Any) -> None:
         self.diagnostics.record_session()
+        self._maybe_apply_auto_preset(session)
         self._update_split_server_lifecycle(session)
         standings = self.widgets.get("standings")
         if standings is not None and hasattr(
@@ -2136,6 +2355,9 @@ class OverlayManager(QObject):
 
     def save_config(self) -> None:
         self._sync_active_profile()
+        # O conjunto atual pertence ao preset ativo: arrastar,
+        # redimensionar e editar gravam no snapshot dele na hora.
+        sync_active_preset(self.config_data)
         # Atômico (temporário + os.replace): processos isolados relêem
         # este arquivo a cada 250 ms e nunca podem ver JSON truncado.
         atomic_write_json(self.config_path, self.config_data)

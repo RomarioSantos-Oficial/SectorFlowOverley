@@ -11,7 +11,7 @@ class PresetTests(unittest.TestCase):
     def test_presets_exist(self) -> None:
         self.assertEqual(
             [p for p, _ in preset_items()],
-            ["treino", "corrida", "streamer", "minimalista"],
+            ["geral", "treino", "corrida", "streamer", "minimalista"],
         )
 
     def test_preset_states_cover_all_widgets(self) -> None:
