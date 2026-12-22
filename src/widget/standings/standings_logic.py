@@ -229,6 +229,7 @@ class StandingsLogic:
         self._pit_was_inside: dict[int, bool] = {}
         self._pit_exit_lap: dict[int, int] = {}
         self._pit_stop_lap: dict[int, int] = {}
+        self._last_race_rows: dict[int, StandingRow] = {}
         self._previous_best_laps: dict[int, float] = {}
         self._personal_best_until: dict[int, float] = {}
         self._observed_laps_once = False
@@ -269,6 +270,7 @@ class StandingsLogic:
         self._pit_was_inside.clear()
         self._pit_exit_lap.clear()
         self._pit_stop_lap.clear()
+        self._last_race_rows.clear()
         self._previous_best_laps.clear()
         self._personal_best_until.clear()
         self._observed_laps_once = False
@@ -323,6 +325,7 @@ class StandingsLogic:
             )
             for driver in drivers
         ]
+        rows = self._retain_absent_race_rows(rows, session)
         self._identify_player_row(rows, session)
         self._apply_lap_states(rows, now)
         session_number = int(getattr(session, "session", 0) or 0)
@@ -372,6 +375,105 @@ class StandingsLogic:
             track_name=str(getattr(session, "track_name", "") or ""),
             categories=categories,
         )
+
+    def _retain_absent_race_rows(
+        self,
+        rows: list[StandingRow],
+        session: Any,
+    ) -> list[StandingRow]:
+        """Mantém quem saiu da lista sem inventar DNF antes do fim.
+
+        Regra da Joana: cruzar a linha e ir para a garagem nunca é
+        DNF (finalizado mostra a bandeira quadriculada; sem marca de
+        finalizado, GAR). Mas o carro que sai/desaparece sem ir para
+        a garagem e a corrida acaba é DNF mesmo, além do DNF/DQ que o
+        próprio jogo marca. Sem a linha retida, esse carro só sumia
+        da classificação e a célula de pit nunca mostrava o DNF.
+
+        A retenção vale só no Standings: o Relative mostra apenas
+        carros ativos fora da garagem, então DNF/GAR não entram lá.
+        """
+        session_number = int(getattr(session, "session", 0) or 0)
+        if not 10 <= session_number <= 13:
+            return rows
+        present = {row.slot_id for row in rows if row.slot_id > 0}
+        for row in rows:
+            if row.slot_id > 0:
+                self._last_race_rows[row.slot_id] = replace(row)
+        if config_bool(self.config.get("relative_mode", False), False):
+            return rows
+        if not bool(getattr(session, "connected", False)):
+            return rows
+        if not self._race_ended(session):
+            return rows
+        absent = [
+            replace(row)
+            for slot_id, row in self._last_race_rows.items()
+            if slot_id not in present
+        ]
+        if not absent:
+            return rows
+        absent.sort(
+            key=lambda row: (
+                row.overall_position or 9999,
+                row.class_position or 9999,
+                row.slot_id,
+            )
+        )
+        next_overall = max(
+            (row.overall_position or 0 for row in rows), default=0
+        )
+        next_class: dict[str, int] = {}
+        for row in rows:
+            next_class[row.class_key] = max(
+                next_class.get(row.class_key, 0), row.class_position or 0
+            )
+        for row in absent:
+            if row.pit_status_label not in {"FIN", "GAR", "DNF", "DQ"}:
+                # Saiu sem garagem e sem finalizar: com a corrida
+                # acabada, é DNF. A posição retida pode duplicar a de
+                # quem continuou, então o DNF entra depois dos carros
+                # ainda presentes na classificação.
+                next_overall += 1
+                next_class[row.class_key] = (
+                    next_class.get(row.class_key, 0) + 1
+                )
+                row.overall_position = next_overall
+                row.class_position = next_class[row.class_key]
+                row.finish_status = 2
+                row.finish_state = "DNF"
+                row.in_pits = False
+                row.in_garage = False
+                row.under_yellow = False
+                row.pit_status_label = "DNF"
+                row.pit_cell_text = "DNF"
+                row.pit_stop_lap_text = ""
+                row.pit_time_text = ""
+                row.pit_time_s = 0.0
+                row.pit_status_visible = config_bool(
+                    self.config.get("show_pit_status", True), True
+                )
+        return rows + absent
+
+    @staticmethod
+    def _race_ended(session: Any) -> bool:
+        """Corrida acabada de verdade, não só a bandeirada do líder.
+
+        ``race_finished``/fase 8 (sessão encerrada) valem; fase 9 é
+        jogo pausado e bandeira quadriculada do líder não encerra a
+        corrida de quem ainda está na última volta.
+        """
+        if bool(getattr(session, "race_finished", False)):
+            return True
+        try:
+            if int(getattr(session, "game_phase", 0) or 0) == 8:
+                return True
+        except (TypeError, ValueError):
+            pass
+        phase_name = normalize_identity(
+            getattr(session, "game_phase_name", "") or ""
+        )
+        return phase_name in {"sessionover", "raceover", "finished"}
 
     @staticmethod
     def _identify_player_row(rows: list[StandingRow], session: Any) -> None:
