@@ -246,11 +246,13 @@ class UrlServerWidget(QWidget):
             # igual na tela local. Widget desativado localmente mas
             # publicado continua renderizando para OBS/celular.
             widget_config = getattr(widget, "config", {}) or {}
-            hidden_by_own_rule = (
-                self.output_active
-                and widget.isHidden()
-                and not widget.property("sectorflow_url_source")
-                and config_bool(widget_config.get("enabled", False), False)
+            hidden_by_own_rule = self.output_active and (
+                bool(widget.property("sectorflow_hidden_by_rule"))
+                or (
+                    widget.isHidden()
+                    and not widget.property("sectorflow_url_source")
+                    and config_bool(widget_config.get("enabled", False), False)
+                )
             )
             if not self.output_active or hidden_by_own_rule:
                 # Saida inativa: PNG transparente pre-codificado por

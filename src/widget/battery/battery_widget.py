@@ -1139,6 +1139,15 @@ class BatteryWidget(QWidget):
                 True,
             ), True)
 
+        # Compartilhamento de rede segue esta regra (Romario,
+        # 2026-12-22): carro sem bateria = nao renderiza no
+        # OBS/celular, mesmo publicado com o widget desativado
+        # na tela local.
+        self.setProperty(
+            "sectorflow_hidden_by_rule",
+            bool(hide_unsupported and not self.view_data.available and not self.edit_mode),
+        )
+
         if (
             hide_unsupported
             and not self.view_data.available
