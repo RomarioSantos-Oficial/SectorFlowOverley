@@ -5,7 +5,13 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QPixmap
+from PySide6.QtGui import (
+    QCloseEvent,
+    QDesktopServices,
+    QFont,
+    QFontMetrics,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -702,6 +708,7 @@ class MainMenuWindow(QMainWindow):
             if self.edit_mode_button.isChecked()
             else tr("Modo edição: DESLIGADO")
         )
+        self._reserve_toolbar_toggle_widths()
         for row in self.rows.values():
             source_title = str(row.property("sectorflowTitle") or "")
             if source_title:
@@ -1535,6 +1542,48 @@ class MainMenuWindow(QMainWindow):
             tr("Modo edição: LIGADO") if enabled else tr("Modo edição: DESLIGADO")
         )
 
+    @staticmethod
+    def _reserve_toggle_button_width(button, texts) -> None:
+        """Reserva a largura do maior estado do botão alternável.
+
+        Ligado, o botão desenha em negrito 800 (QPushButton:checked),
+        mas o sizeHint do Qt mede o texto no peso normal: sem reserva,
+        "Modo edição: LIGADO" cortava nas pontas e, por ser mais curto
+        que DESLIGADO, o grupo Execução encolhia e o FlowLayout
+        rearranjava o menu inteiro ao ligar/desligar. Medir os dois
+        textos nos dois pesos e fixar o mínimo mantém a largura (e o
+        layout) idêntica nos dois estados, em qualquer idioma.
+        """
+        if button is None:
+            return
+        button.ensurePolished()
+        normal = button.font()
+        bold = QFont(normal)
+        bold.setWeight(QFont.Weight(800))
+        text_width = max(
+            max(
+                QFontMetrics(normal).horizontalAdvance(text),
+                QFontMetrics(bold).horizontalAdvance(text),
+            )
+            for text in texts
+            if text
+        )
+        # Folha de estilo do menu: padding 6px 12px + borda de 1px
+        # de cada lado, mais 2px de respiro contra arredondamento.
+        button.setMinimumWidth(text_width + 28)
+
+    def _reserve_toolbar_toggle_widths(self) -> None:
+        self._reserve_toggle_button_width(
+            getattr(self, "edit_mode_button", None),
+            (tr("Modo edição: LIGADO"), tr("Modo edição: DESLIGADO")),
+        )
+        # Demonstração é o outro botão alternável da barra: mesmo
+        # negrito ao ligar, mesmo risco de corte/rearranjo.
+        self._reserve_toggle_button_width(
+            getattr(self, "demo_button", None),
+            (tr("Demonstração"),),
+        )
+
     def _apply_style(self, theme_id: str | None = None) -> None:
         """Aplica ao menu (e aos editores abertos) o tema atual.
 
@@ -1553,6 +1602,7 @@ class MainMenuWindow(QMainWindow):
         except Exception:
             theme = get_theme()
         self.setStyleSheet(build_menu_stylesheet(theme))
+        self._reserve_toolbar_toggle_widths()
         for editor in list(getattr(self, "editors", {}).values()):
             # Editor já fechado/destruído não pode travar a troca.
             self._style_editor(editor, theme)
