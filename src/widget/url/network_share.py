@@ -749,6 +749,10 @@ def player_driving_evidence(session: Any) -> bool:
         return False
     if getattr(session, "in_control_of_vehicle", None) is True:
         return True
+    if getattr(session, "in_control_of_vehicle", None) is False:
+        # Endurance: sem o controle, a velocidade e do colega de
+        # equipe no carro, nao de quem assiste pelo monitor.
+        return False
     driver = _player_driver(session)
     speeds = [
         _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
@@ -967,6 +971,13 @@ def privacy_status_reason(
         _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
         _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
     ]
+    if (
+        explicit_garage_identified(session)
+        and getattr(session, "in_control_of_vehicle", None) is False
+    ):
+        # Endurance assistindo o colega: monitor/garagem explicitos
+        # vencem a velocidade do carro da equipe.
+        return "active_garage"
     if max(speeds) > 5.0:
         return "driving"
     if explicit_garage_identified(session):

@@ -541,6 +541,82 @@ class StandingsLogic:
         self._delta_history_store.delete()
         self._delta_store_empty = True
 
+    def observe_pit_timers(
+        self, session: Any, now: float | None = None
+    ) -> None:
+        """Continua os cronometros de pit com o overlay oculto.
+
+        Na garagem/monitor os widgets somem e build() nao roda;
+        sem esta observacao, quem entra no pit nesse intervalo so
+        comecava a contar quando o jogador voltava ao carro, como
+        se o tempo tivesse reiniciado na mesma sessao. So observa:
+        nao mostra tela nenhuma e nao apaga estado em quadro
+        transitorio de outra chave de sessao.
+        """
+        if session is None or not bool(
+            getattr(session, "connected", False)
+        ):
+            return
+        navigation_state = str(
+            getattr(session, "navigation_state", "") or ""
+        ).strip().upper()
+        if navigation_state in {"NAV_MAIN_MENU", "NAV_LOADING"}:
+            return
+        drivers = list(getattr(session, "drivers", []) or [])
+        if not drivers:
+            return
+        key = self._make_session_key(session)
+        if self._session_key and key != self._session_key:
+            return
+        if not self._session_key:
+            self._session_key = key
+        now = time.monotonic() if now is None else float(now)
+        session_number = int(getattr(session, "session", 0) or 0)
+        is_race = 10 <= session_number <= 13
+        for driver in drivers:
+            slot_id = int(getattr(driver, "slot_id", 0) or 0)
+            if slot_id <= 0:
+                continue
+            in_garage = bool(getattr(driver, "in_garage", False))
+            in_pits = bool(getattr(driver, "in_pits", False)) or bool(
+                getattr(driver, "pitting", False)
+            )
+            active_pit = in_pits and not in_garage
+            completed_laps = int(
+                _live_scoring_value(driver, "laps", 0) or 0
+            )
+            was_in_pits = self._pit_was_inside.get(slot_id, False)
+            if in_garage:
+                self._pit_started.pop(slot_id, None)
+                self._pit_elapsed.pop(slot_id, None)
+                self._pit_exit_lap.pop(slot_id, None)
+                self._pit_stop_lap.pop(slot_id, None)
+            elif active_pit:
+                if not was_in_pits:
+                    if is_race:
+                        self._pit_stop_lap[slot_id] = completed_laps + 1
+                    else:
+                        self._pit_stop_lap.pop(slot_id, None)
+                    self._pit_started[slot_id] = now
+                self._pit_started.setdefault(slot_id, now)
+                if is_race:
+                    self._pit_stop_lap.setdefault(
+                        slot_id, completed_laps + 1
+                    )
+                else:
+                    self._pit_stop_lap.pop(slot_id, None)
+                self._pit_elapsed[slot_id] = (
+                    now - self._pit_started[slot_id]
+                )
+                self._pit_exit_lap.pop(slot_id, None)
+            else:
+                if was_in_pits:
+                    self._pit_exit_lap[slot_id] = completed_laps
+                self._pit_started.pop(slot_id, None)
+            self._pit_was_inside[slot_id] = active_pit
+            if not is_race:
+                self._pit_stop_lap.pop(slot_id, None)
+
     def observe_session_lifecycle(self, session: Any) -> None:
         """Limpa no fim real sem confundir uma falha breve de telemetria."""
         if self._delta_history_store is None:

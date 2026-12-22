@@ -1449,6 +1449,22 @@ class OverlayManager(QObject):
         self.set_session_active(allowed)
         self.update_privacy_state(session, allowed)
         if not self.session_active:
+            # Telas continuam ocultas na garagem/monitor, mas os
+            # cronometros de pit dos outros carros seguem contando
+            # na mesma sessao, sem reiniciar ao voltar ao carro.
+            standings_config = self.config_data.get("widgets", {}).get(
+                "standings", {}
+            )
+            if (
+                standings is not None
+                and config_bool(
+                    standings_config.get("enabled", False), False
+                )
+                and not standings.property("sectorflow_url_source")
+                and hasattr(standings, "observe_pit_timers")
+                and self._update_due("standings", time.monotonic())
+            ):
+                standings.observe_pit_timers(session)
             return
 
         self._hydrate_split_label(session)

@@ -478,6 +478,9 @@ class StandingsWidget(QWidget):
     def observe_session_lifecycle(self, session: Any) -> None:
         self.logic.observe_session_lifecycle(session)
 
+    def observe_pit_timers(self, session: Any) -> None:
+        self.logic.observe_pit_timers(session)
+
     def set_preview_data(self, session: Any, metadata: list[DriverMetadata]) -> None:
         self.preview_mode = True
         self.session = session

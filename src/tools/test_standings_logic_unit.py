@@ -53,6 +53,32 @@ class StandingsLogicUnitTests(unittest.TestCase):
         row = logic.build(session, {}, "MEM").categories[0].rows[0]
         self.assertFalse(row.pit_status_visible)
 
+    def test_pit_timer_keeps_counting_while_overlay_hidden(self) -> None:
+        # Jogador na garagem/monitor: build() nao roda, mas a
+        # observacao mantem o cronometro de quem esta no pit.
+        driver = DriverData(
+            slot_id=7,
+            driver_name="Rival",
+            vehicle_class="LMGT3",
+            position=2,
+            laps=9,
+            in_pits=False,
+        )
+        session = SessionData(
+            connected=True,
+            session=10,
+            track_name="Silverstone",
+            drivers=[driver],
+        )
+        logic = StandingsLogic({"show_pit_status": True})
+        logic.observe_pit_timers(session, now=100.0)
+        driver.in_pits = True
+        logic.observe_pit_timers(session, now=110.0)
+        logic.observe_pit_timers(session, now=145.0)
+        self.assertEqual(logic._pit_elapsed[7], 35.0)
+        row = logic.build(session, {}, "MEM").categories[0].rows[0]
+        self.assertGreaterEqual(row.pit_time_s, 35.0)
+
     def test_practice_garage_hides_pit_time_then_shows_gar_after_pit(self) -> None:
         driver = DriverData(
             slot_id=1,

@@ -15,6 +15,7 @@ from src.widget.url.network_share import (
     detect_network_hosts,
     effective_bind_host,
     parse_network_profiles,
+    privacy_status_reason,
     privacy_url,
     probe_server,
     qr_matrix,
@@ -205,3 +206,47 @@ class WidgetLinkAndOrderTests(unittest.TestCase):
         self.assertLess(page.index("Delta"), page.index("Mapa"))
         self.assertLess(page.index("Mapa"), page.index("Standings"))
         self.assertIn('href="/widget/delta"', page)
+
+
+class PrivacyEnduranceTests(unittest.TestCase):
+    def _session(self, **overrides):
+        from types import SimpleNamespace as NS
+
+        values = dict(
+            connected=True,
+            navigation_state="NAV_EVENT",
+            session=10,
+            game_phase=5,
+            application_location=2,
+            in_monitor=True,
+            in_control_of_vehicle=False,
+            player_vehicle_loaded=True,
+            is_replay_active=False,
+            race_finished=False,
+            track_name="Silverstone",
+            drivers=[NS(is_player=True, in_garage=False, speed_kmh=180.0)],
+            player=NS(speed_kmh=180.0),
+        )
+        values.update(overrides)
+        return NS(**values)
+
+    def test_watching_teammate_fast_keeps_protection(self) -> None:
+        # Endurance: colega pilotando rapido, jogador no monitor.
+        reason = privacy_status_reason(
+            {"hide_setup_in_garage": True},
+            self._session(),
+            overlays_active=True,
+        )
+        self.assertEqual(reason, "active_garage")
+
+    def test_driving_fast_releases_protection(self) -> None:
+        reason = privacy_status_reason(
+            {"hide_setup_in_garage": True},
+            self._session(
+                application_location=3,
+                in_monitor=False,
+                in_control_of_vehicle=True,
+            ),
+            overlays_active=True,
+        )
+        self.assertEqual(reason, "driving")
