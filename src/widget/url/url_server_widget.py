@@ -361,7 +361,13 @@ class UrlServerWidget(QWidget):
                 elif path.startswith("/frame/") and path.endswith(".png"):
                     key = path[len("/frame/"):-4]
                     if not owner._mark_client_active(key):
-                        self._send_not_found(); return
+                        # Widget desativado/despublicado com a fonte
+                        # ainda aberta no OBS: transparente total,
+                        # nunca 404 -- o HTML de erro no <img> virava
+                        # icone quebrado piscando a cada tick.
+                        payload = _TRANSPARENT_PNG
+                        self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                        return
                     if owner.privacy_protected:
                         # OBS/celular pedindo frame: recebe a imagem de
                         # protecao composta no modo escolhido, nunca o
@@ -504,7 +510,13 @@ class UrlServerWidget(QWidget):
                 + '</body>'
             )
         safe=html.escape(widget_id, quote=True); fps=max(1,min(30,_safe_int(self.config.get("fps",10), 10))); delay=round(1000/fps)
-        return f'''<!doctype html><html><head><meta charset="utf-8"><style>html,body{{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}}img{{display:block;width:100%;height:100%;object-fit:contain}}</style></head><body><img id="w"><script>const i=document.getElementById('w');function tick(){{i.src='/frame/{safe}.png?t='+Date.now()}}tick();setInterval(tick,{delay});</script></body></html>'''
+        # Pre-carrega o proximo frame fora da tela e so troca depois
+        # de carregado: trocar o src direto apagava a imagem a cada
+        # tick enquanto o PNG baixava (piscando no OBS). Sem dados
+        # (compartilhamento desligado, servidor fora, erro), esconde
+        # uma vez e fica transparente e parado, tentando em silencio
+        # ate voltar -- nunca icone quebrado buscando atualizacao.
+        return f'''<!doctype html><html><head><meta charset="utf-8"><style>html,body{{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}}img{{display:block;width:100%;height:100%;object-fit:contain;opacity:0}}</style></head><body><img id="w"><script>const i=document.getElementById('w');function tick(){{const n=new Image();n.onload=function(){{i.src=n.src;i.style.opacity=1;setTimeout(tick,{delay})}};n.onerror=function(){{i.style.opacity=0;setTimeout(tick,1000)}};n.src='/frame/{safe}.png?t='+Date.now()}}tick();</script></body></html>'''
 
     def local_addresses(self) -> list[str]:
         port = _safe_int(self.config.get("port", 8765), 8765)
