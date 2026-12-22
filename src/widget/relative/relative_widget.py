@@ -21,7 +21,7 @@ class RelativeWidget(StandingsWidget):
         ("driver", 180.0),  # mesmo padrão do editor, como no Standings
         ("brand", 72.0),
         ("number", 58.0),
-        ("pit", 90.0),
+        ("pit", 118.0),
         ("interval", 100.0),
         ("delta", 90.0),
         ("gap", 100.0),

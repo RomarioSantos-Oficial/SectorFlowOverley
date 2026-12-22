@@ -64,7 +64,7 @@ class StandingsEditor(QDialog):
         ("flag", "Bandeira", 62.5),
         ("badge", "Badge", 60.0),
         ("driver", "Nome do piloto", 180.0),
-        ("pit", "Tempo do pit", 90.0),
+        ("pit", "Tempo do pit", 124.0),
         ("brand", "Marca", 72.0),
         ("number", "Número do carro", 58.0),
         ("laps", "Voltas", 70.0),
@@ -298,8 +298,8 @@ class StandingsEditor(QDialog):
         group = QGroupBox("Pit")
         form = QFormLayout(group)
         note = QLabel(
-            "Tempo de pit, volta da parada (só em corrida) e tamanho "
-            "da célula de pit."
+            "Volta da parada e tempo de pit lado a lado em corrida "
+            "(ex.: L33 | 1:11); em practice/quali, só o tempo."
         )
         note.setObjectName("mutedNote")
         note.setWordWrap(True)
@@ -315,7 +315,7 @@ class StandingsEditor(QDialog):
         pit_width.setRange(24.0, 600.0)
         pit_width.setSingleStep(2.0)
         pit_width.setSuffix(" px")
-        pit_width.setValue(float(widths.get("pit", 90.0)))
+        pit_width.setValue(float(widths.get("pit", 118.0 if self.IS_RELATIVE else 124.0)))
         pit_width.valueChanged.connect(
             lambda value: self._set_column_width("pit", value)
         )
@@ -340,16 +340,6 @@ class StandingsEditor(QDialog):
         show_pit_stop_lap.toggled.connect(
             lambda value: self._set("show_pit_stop_lap", value)
         )
-        pit_alternate_seconds = QDoubleSpinBox()
-        pit_alternate_seconds.setRange(0.5, 30.0)
-        pit_alternate_seconds.setSingleStep(0.5)
-        pit_alternate_seconds.setSuffix(" s")
-        pit_alternate_seconds.setValue(
-            float(self._value("pit_alternate_seconds"))
-        )
-        pit_alternate_seconds.valueChanged.connect(
-            lambda value: self._set("pit_alternate_seconds", value)
-        )
         pit_stop_lap_laps = QSpinBox()
         pit_stop_lap_laps.setRange(0, 10)
         pit_stop_lap_laps.setSuffix(" voltas")
@@ -360,10 +350,14 @@ class StandingsEditor(QDialog):
         form.addRow("Manter tempo do pit por:", pit_status_laps)
         form.addRow("Fonte da célula do pit:", pit_font_size)
         form.addRow("Mostrar volta da parada no pit:", show_pit_stop_lap)
-        form.addRow(
-            "Alternar tempo/volta do pit a cada:", pit_alternate_seconds
-        )
         form.addRow("Manter volta da parada por:", pit_stop_lap_laps)
+        for key, label in (
+            ("pit_background", "Fundo da célula de pit:"),
+            ("pit_stop_lap_text", "Cor da volta da parada:"),
+            ("pit_separator", "Cor do separador do pit:"),
+            ("pit_time_text", "Cor do tempo de pit:"),
+        ):
+            self._add_pit_color_row(form, key, label)
         if not self.IS_RELATIVE:
             # Relative não desenha o cabeçalho de categoria: o desconto
             # de pit das voltas do cabeçalho seria controle morto aqui.
@@ -385,6 +379,20 @@ class StandingsEditor(QDialog):
                 planned_pit_loss,
             )
         self.layout_content.addWidget(group)
+
+    def _add_pit_color_row(
+        self, form: QFormLayout, key: str, label: str
+    ) -> None:
+        """Botão de cor da célula de pit, na aba Pit (salva em colors)."""
+        colors = self.config.setdefault("colors", {})
+        value = str(colors.setdefault(key, STANDINGS_COLOR_DEFAULTS[key]))
+        button = QPushButton(value)
+        self._style_color_button(button, value)
+        button.clicked.connect(
+            lambda checked=False, current=key: self._choose_color(current)
+        )
+        self.color_buttons[key] = button
+        form.addRow(label, button)
 
     def _build_dimensions(self) -> None:
         group = QGroupBox("Tamanho e fonte")

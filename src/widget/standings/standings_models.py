@@ -107,6 +107,8 @@ class StandingRow:
     pit_status_label: str = ""
     pit_stop_lap: int = 0
     pit_cell_text: str = ""
+    pit_stop_lap_text: str = ""
+    pit_time_text: str = ""
 
 
 # Azul legível sobre os fundos escuros dos temas: marca somente a

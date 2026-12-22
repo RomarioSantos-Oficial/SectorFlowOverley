@@ -9,29 +9,22 @@
 
 """Regra pura da célula de pit do Standings/Relative.
 
-A célula mostra o tempo da parada e, só em sessão de corrida e se a
-pessoa ativar, a volta em que a parada aconteceu (``V 10``),
-alternando entre os dois a cada ``alternate_seconds``. Em practice e
-quali aparece apenas o tempo de pit, como antes. Tempo e volta da
-parada têm durações independentes em voltas depois da saída do pit:
-no exemplo da Joana,
-tempo por 2 voltas e volta da parada por 3 — alterna nas duas
-primeiras e na terceira fica só a volta da parada.
+Em corrida, a volta da parada e o tempo de pit aparecem juntos, lado
+a lado, no formato da referência da Joana (``L33 | 1:11``): a volta
+destacada à esquerda e o tempo à direita, sem alternar. Em practice e
+quali aparece apenas o tempo de pit.
+
+Tempo e volta da parada continuam com durações independentes em
+voltas depois da saída do pit. No exemplo anterior da Joana, tempo
+por 2 voltas e volta da parada por 3: nas duas primeiras os dois
+aparecem juntos e na terceira fica só a volta da parada. Se a volta
+expirar antes, fica só o tempo.
 """
 
 from __future__ import annotations
 
 import math
-
-
-def _clamp_seconds(value: object, default: float = 3.0) -> float:
-    try:
-        seconds = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return default
-    if not math.isfinite(seconds):
-        return default
-    return max(0.5, min(30.0, seconds))
+from dataclasses import dataclass
 
 
 def _laps(value: object, default: int) -> int:
@@ -41,10 +34,47 @@ def _laps(value: object, default: int) -> int:
         return default
 
 
-def pit_cell_text(
+def format_pit_time(pit_time_s: object) -> str:
+    """Tempo de pit como ``m:ss`` (ou ``h:mm:ss``), sem inventar sinal."""
+
+    try:
+        seconds = float(pit_time_s)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        seconds = 0.0
+    if not math.isfinite(seconds):
+        seconds = 0.0
+    total = int(round(max(0.0, seconds)))
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+@dataclass(frozen=True)
+class PitCellParts:
+    """Partes desenháveis da célula, já separadas por significado."""
+
+    label: str = ""
+    stop_lap_text: str = ""
+    pit_time_text: str = ""
+
+    @property
+    def text(self) -> str:
+        if self.label:
+            return self.label
+        return " | ".join(
+            part
+            for part in (self.stop_lap_text, self.pit_time_text)
+            if part
+        )
+
+    def __bool__(self) -> bool:
+        return bool(self.text)
+
+
+def pit_cell_parts(
     *,
-    now: float,
-    anchor: float | None,
     active_pit: bool,
     label: str,
     pit_time_s: float,
@@ -53,19 +83,19 @@ def pit_cell_text(
     completed_laps: int,
     show_stop_lap: bool,
     is_race: bool = True,
-    alternate_seconds: object = 3.0,
     pit_time_laps: object = 2,
     stop_lap_laps: object = 3,
-) -> str:
-    """Texto da célula de pit, ou ``""`` quando nada deve aparecer.
+) -> PitCellParts:
+    """Partes da célula de pit, vazias quando nada deve aparecer.
 
     ``label`` (GAR/DNF) tem prioridade, como sempre. Sem parada
     registrada, nenhum tempo/volta é inventado.
     """
+
     if label:
-        return label
+        return PitCellParts(label=label)
     if not active_pit and exit_lap is None:
-        return ""
+        return PitCellParts()
 
     # A volta da parada é só de corrida: em practice/quali a célula
     # mostra apenas o tempo de pit, mesmo com a opção ligada.
@@ -76,21 +106,29 @@ def pit_cell_text(
     else:
         elapsed_laps = int(completed_laps) - int(exit_lap)  # type: ignore[arg-type]
         if elapsed_laps < 0:
-            return ""
+            return PitCellParts()
         time_visible = elapsed_laps < _laps(pit_time_laps, 2)
         stop_visible = bool(
             stop_allowed and elapsed_laps < _laps(stop_lap_laps, 3)
         )
 
-    time_text = f"{max(0.0, float(pit_time_s or 0.0)):.0f} s"
-    stop_text = f"V {int(stop_lap)}" if stop_lap else ""
-    if time_visible and stop_visible:
-        interval = _clamp_seconds(alternate_seconds)
-        start = float(anchor) if anchor is not None else float(now)
-        phase = int(max(0.0, float(now) - start) // interval) % 2
-        return time_text if phase == 0 else stop_text
-    if time_visible:
-        return time_text
-    if stop_visible:
-        return stop_text
-    return ""
+    return PitCellParts(
+        stop_lap_text=(
+            f"L{int(stop_lap)}" if stop_visible and stop_lap else ""
+        ),
+        pit_time_text=format_pit_time(pit_time_s) if time_visible else "",
+    )
+
+
+def pit_cell_text(**kwargs: object) -> str:
+    """Texto completo da célula (``L33 | 1:11``).
+
+    Aceita e ignora os parâmetros antigos de alternância
+    (``now``/``anchor``/``alternate_seconds``) para configurações e
+    chamadores antigos não quebrarem: volta e tempo agora ficam
+    juntos, sem alternar.
+    """
+
+    for legacy in ("now", "anchor", "alternate_seconds"):
+        kwargs.pop(legacy, None)
+    return pit_cell_parts(**kwargs).text  # type: ignore[arg-type]

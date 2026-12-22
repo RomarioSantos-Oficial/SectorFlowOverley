@@ -256,7 +256,6 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "lap_highlight_seconds": 5,
     "pit_status_laps": 2,
     "show_pit_stop_lap": True,
-    "pit_alternate_seconds": 3.0,
     "pit_stop_lap_laps": 3,
     "maximum_categories": 3,
     "player_category_rows": 8,
@@ -366,6 +365,13 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     # receber a volta = azul) e editaveis no editor do Relative.
     "relative_lapping_name": "#F04452",
     "relative_lapped_name": "#268CFF",
+    # Célula de pit lado a lado (L33 | 1:11): fundo normal, volta
+    # destacada, separador e tempo. GAR/DNF e volta mais rápida no
+    # pit mantêm os fundos com significado no widget.
+    "pit_background": "#D95B00",
+    "pit_stop_lap_text": "#FFD21F",
+    "pit_separator": "#FFFFFF",
+    "pit_time_text": "#FFFFFF",
 }
 
 

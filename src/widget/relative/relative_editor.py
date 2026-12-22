@@ -19,7 +19,7 @@ class RelativeEditor(StandingsEditor):
         ("driver", "Nome do piloto", 180.0),
         ("brand", "Marca", 72.0),
         ("number", "Número do carro", 58.0),
-        ("pit", "Tempo do pit", 90.0),
+        ("pit", "Tempo do pit", 118.0),
         ("interval", "Intervalo da categoria", 100.0),
         ("delta", "Delta acumulado", 90.0),
         ("gap", "Gap", 100.0),

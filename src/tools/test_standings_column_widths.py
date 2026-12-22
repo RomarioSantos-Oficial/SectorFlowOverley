@@ -43,7 +43,7 @@ BASE_COLUMNS = (
     ("flag", 62.5),
     ("badge", 60.0),
     ("driver", 180.0),
-    ("pit", 90.0),
+    ("pit", 124.0),
     ("brand", 72.0),
     ("number", 58.0),
     ("laps", 70.0),
@@ -56,7 +56,7 @@ BASE_COLUMNS = (
 FLEXIBLE = {"driver", "flag", "tyre", "badge", "brand", "pit"}
 FLEXIBLE_MINIMUMS = {
     "driver": 72.0, "flag": 24.0, "tyre": 24.0, "badge": 24.0,
-    "brand": 24.0, "pit": 48.0,
+    "brand": 24.0, "pit": 72.0,
 }
 # Larguras automáticas medidas do texto/altura da linha (exemplo).
 MEASURED = {

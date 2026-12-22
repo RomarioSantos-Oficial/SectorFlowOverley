@@ -112,7 +112,7 @@ class StandingsWidget(QWidget):
         # e tocar no controle fazia a largura saltar da base para o
         # valor exibido, e o nome nascia truncado sem largura manual.
         ("driver", 180.0),
-        ("pit", 90.0),
+        ("pit", 124.0),
         ("brand", 72.0),
         ("number", 58.0),
         ("laps", 70.0),
@@ -136,7 +136,7 @@ class StandingsWidget(QWidget):
         "tyre": 24.0,
         "badge": 24.0,
         "brand": 24.0,
-        "pit": 48.0,
+        "pit": 72.0,
     }
 
     def __init__(
@@ -376,7 +376,7 @@ class StandingsWidget(QWidget):
             "change": ("99 ▲", .62),
             "number": ("999", .68),
             "laps": ("999", .70),
-            "pit": ("Pit 999s", .54),
+            "pit": ("L999 | 9:59", .54),
             "best": ("9:59.999", .68),
             "last": ("9:59.999", .56),
             # INT e DELTA usam sinal e uma casa decimal. +99.9 representa
@@ -418,7 +418,7 @@ class StandingsWidget(QWidget):
                     live_samples.append(
                         row.pit_status_label
                         if row.pit_status_label in {"GAR", "DNF"}
-                        else f"{float(row.pit_time_s or 0.0):.0f} s"
+                        else str(getattr(row, "pit_cell_text", "") or "0:00")
                     )
                 elif key == "track_limits":
                     live_samples.append(str(row.track_limits_text or "--"))
@@ -1784,6 +1784,122 @@ class StandingsWidget(QWidget):
         """Cor padrão do nome; widgets especializados podem sobrescrever."""
         return QColor(colors.get("text", "#FFFFFF"))
 
+    def _draw_pit_cell(
+        self,
+        painter: QPainter,
+        rect: QRectF,
+        row: StandingRow,
+        colors: dict[str, Any],
+    ) -> None:
+        """Volta e tempo de pit lado a lado (``L33 | 1:11``).
+
+        Cada parte é medida na fonte real escolhida e desenhada com a
+        sua cor; o conjunto é centrado e a fonte só encolhe até caber
+        na largura salva da coluna, sem cortar nem sobrepor ao
+        esticar, trocar a fonte ou mudar a largura no editor.
+        """
+        if not row.pit_status_visible:
+            return
+        cell = rect.adjusted(
+            3 * self._scale,
+            5 * self._scale,
+            -3 * self._scale,
+            -5 * self._scale,
+        )
+        label = str(getattr(row, "pit_status_label", "") or "")
+        stop_text = str(getattr(row, "pit_stop_lap_text", "") or "")
+        time_text = str(getattr(row, "pit_time_text", "") or "")
+        if not stop_text and not time_text and label not in {"GAR", "DNF"}:
+            # Linha antiga/prévia só com o texto completo.
+            legacy = str(getattr(row, "pit_cell_text", "") or "")
+            if " | " in legacy:
+                stop_text, time_text = (
+                    part.strip() for part in legacy.split(" | ", 1)
+                )
+            elif legacy:
+                time_text = legacy
+            else:
+                from src.widget.base.pit_cell import format_pit_time
+
+                time_text = format_pit_time(row.pit_time_s)
+        if label == "GAR":
+            background = QColor("#FF54B8")
+            segments = [
+                (label, QColor(colors.get("pit_time_text", "#FFFFFF")))
+            ]
+        elif label == "DNF":
+            background = QColor(colors.get("invalid_lap", "#FF3B45"))
+            segments = [
+                (label, QColor(colors.get("pit_time_text", "#FFFFFF")))
+            ]
+        else:
+            # Volta mais rápida no pit mantém o fundo rosa com
+            # significado; o fundo normal é personalizável.
+            background = QColor(
+                "#FF54B8"
+                if row.is_class_fastest and row.in_pits
+                else colors.get("pit_background", "#D95B00")
+            )
+            segments = []
+            if stop_text:
+                segments.append(
+                    (
+                        stop_text,
+                        QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
+                    )
+                )
+            if stop_text and time_text:
+                segments.append(
+                    ("|", QColor(colors.get("pit_separator", "#FFFFFF")))
+                )
+            if time_text:
+                segments.append(
+                    (
+                        time_text,
+                        QColor(colors.get("pit_time_text", "#FFFFFF")),
+                    )
+                )
+        if not segments:
+            return
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(background)
+        painter.drawRoundedRect(
+            cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+        )
+        # Fonte própria da célula de pit (editor), sem depender do
+        # tamanho uniforme das linhas.
+        font = self._section_font("pit_font_size", 24.0, cell)
+        horizontal_padding = max(2.0, 5.0 * self._scale)
+        available = max(1.0, cell.width() - 2.0 * horizontal_padding)
+
+        def measured(candidate: QFont) -> tuple[list[float], float, float]:
+            metrics = QFontMetrics(candidate)
+            widths = [
+                float(metrics.horizontalAdvance(text))
+                for text, _color in segments
+            ]
+            gap = (
+                max(2.0 * self._scale, candidate.pixelSize() * 0.22)
+                if len(segments) > 1
+                else 0.0
+            )
+            return widths, gap, sum(widths) + gap * (len(segments) - 1)
+
+        widths, gap, total = measured(font)
+        while font.pixelSize() > 6 and total > available:
+            font.setPixelSize(font.pixelSize() - 1)
+            widths, gap, total = measured(font)
+        painter.setFont(font)
+        x = cell.center().x() - total / 2.0
+        for (text, color), width in zip(segments, widths):
+            painter.setPen(color)
+            painter.drawText(
+                QRectF(x, cell.top(), width, cell.height()),
+                Qt.AlignmentFlag.AlignCenter,
+                text,
+            )
+            x += width + gap
+
     def _draw_cell(self, painter: QPainter, key: str, rect: QRectF, row: StandingRow, category: CategoryBlock) -> None:
         colors = self.config.get("colors", {})
         row_color = self._row_class_color(row, category)
@@ -1973,46 +2089,7 @@ class StandingsWidget(QWidget):
         elif key == "laps":
             self._text(painter, rect, f"{row.display_lap:02d}", 0.70, True, alignment=Qt.AlignmentFlag.AlignCenter)
         elif key == "pit":
-            if not row.pit_status_visible:
-                return
-            cell = rect.adjusted(
-                3 * self._scale,
-                5 * self._scale,
-                -3 * self._scale,
-                -5 * self._scale,
-            )
-            painter.setPen(Qt.PenStyle.NoPen)
-            text = str(getattr(row, "pit_cell_text", "") or "")
-            if not text:
-                text = (
-                    row.pit_status_label
-                    if row.pit_status_label in {"GAR", "DNF"}
-                    else f"{row.pit_time_s:.0f} s"
-                )
-            if row.pit_status_label == "GAR":
-                background = QColor("#FF54B8")
-            elif row.pit_status_label == "DNF":
-                background = QColor(colors.get("invalid_lap", "#FF3B45"))
-            else:
-                background = QColor(
-                    "#FF54B8" if row.is_class_fastest and row.in_pits else "#D95B00"
-                )
-            painter.setBrush(background)
-            painter.drawRoundedRect(
-                cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
-            )
-            # Fonte própria da célula de pit (editor), sem depender do
-            # tamanho uniforme das linhas; encolhe só para não cortar.
-            font = self._section_font("pit_font_size", 24.0, cell)
-            while (
-                font.pixelSize() > 6
-                and QFontMetrics(font).horizontalAdvance(text)
-                > max(1.0, cell.width())
-            ):
-                font.setPixelSize(font.pixelSize() - 1)
-            painter.setFont(font)
-            painter.setPen(QColor("#FFFFFF"))
-            painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, text)
+            self._draw_pit_cell(painter, rect, row, colors)
         elif key == "best":
             # Só as letras desta célula: azul para a volta mais rápida
             # da categoria; nenhuma outra célula/piloto é pintado.

@@ -674,7 +674,6 @@
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
       "show_pit_stop_lap": true,
-      "pit_alternate_seconds": 3.0,
       "pit_stop_lap_laps": 3,
       "pit_font_size": 24,
       "maximum_categories": 3,
@@ -768,7 +767,11 @@
         "delta_gain": "#55D98A",
         "delta_loss": "#FF5E6B",
         "relative_lapping_name": "#F04452",
-        "relative_lapped_name": "#268CFF"
+        "relative_lapped_name": "#268CFF",
+        "pit_background": "#D95B00",
+        "pit_stop_lap_text": "#FFD21F",
+        "pit_separator": "#FFFFFF",
+        "pit_time_text": "#FFFFFF"
       },
       "global_header_font_size": 20,
       "category_header_font_size": 18,
@@ -938,7 +941,6 @@
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
       "show_pit_stop_lap": true,
-      "pit_alternate_seconds": 3.0,
       "pit_stop_lap_laps": 3,
       "pit_font_size": 22,
       "maximum_categories": 3,
@@ -1044,7 +1046,11 @@
         "delta_gain": "#55D98A",
         "delta_loss": "#FF5E6B",
         "relative_lapping_name": "#F04452",
-        "relative_lapped_name": "#268CFF"
+        "relative_lapped_name": "#268CFF",
+        "pit_background": "#D95B00",
+        "pit_stop_lap_text": "#FFD21F",
+        "pit_separator": "#FFFFFF",
+        "pit_time_text": "#FFFFFF"
       },
       "relative_mode": true,
       "relative_cars_ahead": 5,
@@ -1964,7 +1970,6 @@
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
       "show_pit_stop_lap": true,
-      "pit_alternate_seconds": 3.0,
       "pit_stop_lap_laps": 3,
       "pit_font_size": 24,
       "maximum_categories": 3,
@@ -2058,7 +2063,11 @@
         "delta_gain": "#55D98A",
         "delta_loss": "#FF5E6B",
         "relative_lapping_name": "#F04452",
-        "relative_lapped_name": "#268CFF"
+        "relative_lapped_name": "#268CFF",
+        "pit_background": "#D95B00",
+        "pit_stop_lap_text": "#FFD21F",
+        "pit_separator": "#FFFFFF",
+        "pit_time_text": "#FFFFFF"
       },
       "global_header_font_size": 20,
       "category_header_font_size": 18,
@@ -2228,7 +2237,6 @@
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
       "show_pit_stop_lap": true,
-      "pit_alternate_seconds": 3.0,
       "pit_stop_lap_laps": 3,
       "pit_font_size": 22,
       "maximum_categories": 3,
@@ -2334,7 +2342,11 @@
         "delta_gain": "#55D98A",
         "delta_loss": "#FF5E6B",
         "relative_lapping_name": "#F04452",
-        "relative_lapped_name": "#268CFF"
+        "relative_lapped_name": "#268CFF",
+        "pit_background": "#D95B00",
+        "pit_stop_lap_text": "#FFD21F",
+        "pit_separator": "#FFFFFF",
+        "pit_time_text": "#FFFFFF"
       },
       "relative_mode": true,
       "relative_cars_ahead": 5,
