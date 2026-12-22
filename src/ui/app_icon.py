@@ -11,19 +11,20 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPixmap
 
-from src.ui.app_icon_image import (
-    APP_ICON_SIZES,
-    app_icon_png_bytes,
-    taskbar_icon_png_bytes,
-)
+try:
+    from src.ui.app_icon_image import (
+        APP_ICON_SIZES,
+        app_icon_png_bytes,
+        taskbar_icon_png_bytes,
+    )
+except Exception:  # modulo de arte ainda nao chegou nesta copia
+    APP_ICON_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+    app_icon_png_bytes = None
+    taskbar_icon_png_bytes = None
 
 
 def _icon_from_png_bytes(data: bytes, fallback_path: str | Path | None) -> QIcon:
-    """Mesma arte em todos os tamanhos usados pelo Windows.
-
-    Os tamanhos pequenos são pré-renderizados para o Windows não
-    ampliar um único bitmap e borrar o símbolo na bandeja.
-    """
+    """Mesma arte em todos os tamanhos usados pelo Windows."""
     pixmap = QPixmap()
     if not pixmap.loadFromData(data, "PNG"):
         if fallback_path is not None and Path(fallback_path).is_file():
@@ -43,10 +44,14 @@ def _icon_from_png_bytes(data: bytes, fallback_path: str | Path | None) -> QIcon
 
 
 def application_icon(fallback_path: str | Path | None = None) -> QIcon:
-    """Bandeja (e arte do atalho/exe/instalador): fundo escuro arredondado."""
-    return _icon_from_png_bytes(app_icon_png_bytes(), fallback_path)
+    if app_icon_png_bytes is not None:
+        return _icon_from_png_bytes(app_icon_png_bytes(), fallback_path)
+    if fallback_path is not None and Path(fallback_path).is_file():
+        return QIcon(str(fallback_path))
+    return QIcon()
 
 
 def taskbar_icon(fallback_path: str | Path | None = None) -> QIcon:
-    """Janela/barra de tarefas: só o símbolo branco, sem fundo."""
-    return _icon_from_png_bytes(taskbar_icon_png_bytes(), fallback_path)
+    if taskbar_icon_png_bytes is not None:
+        return _icon_from_png_bytes(taskbar_icon_png_bytes(), fallback_path)
+    return application_icon(fallback_path)
