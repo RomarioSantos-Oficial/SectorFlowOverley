@@ -1864,7 +1864,7 @@ class StandingsWidget(QWidget):
         row: StandingRow,
         colors: dict[str, Any],
     ) -> None:
-        """Volta e tempo de pit numa celula so (``L33`` dentro de ``1:11``).
+        """Volta e tempo de pit numa celula grande dividida (``L33`` e ``1:11``).
 
         Cada parte é medida na fonte real escolhida e desenhada com a
         sua cor; o conjunto é centrado e a fonte só encolhe até caber
@@ -1928,13 +1928,12 @@ class StandingsWidget(QWidget):
                 (label, QColor(colors.get("pit_time_text", "#FFFFFF")), None)
             ]
         else:
-            # Uma celula so, separada por dentro: o fundo do tempo
-            # preenche a celula inteira e a volta fica numa
-            # caixinha propria dentro dela, a esquerda, com o
-            # fundo dela completo (azul dentro do laranja, como no
-            # exemplo da Joana), sem separador. Volta mais rapida
-            # no pit mantem o fundo da celula na cor vinculada do
-            # piloto.
+            # Uma celula grande dividida em duas partes coladas,
+            # sem separador e sem margem de uma ao redor da outra:
+            # a volta a esquerda ocupa 100% dos seus 40% com o
+            # fundo dela e o tempo na frente ocupa 100% dos seus
+            # 60% com o fundo dele. Volta mais rapida no pit
+            # mantem o fundo do tempo na cor vinculada do piloto.
             time_background = QColor(
                 colors.get("player_background", "#B51B69")
                 if row.is_class_fastest and row.in_pits
@@ -1979,31 +1978,38 @@ class StandingsWidget(QWidget):
                 )
 
             if stop_text and time_text:
-                # Fundo do tempo na celula inteira; caixinha da
-                # volta dentro, com respiro do fundo ao redor.
-                fill(cell, time_background)
-                margin = max(2.0, 3.0 * self._scale)
-                # Proporcao fixa da Joana: a volta ocupa no maximo
-                # 40% da celula geral e o tempo os outros 60%.
-                lap_segment = cell.width() * 0.40
-                gap = max(1.5, 2.0 * self._scale)
+                # Proporcao fixa da Joana: volta com 40% e tempo
+                # com 60% da celula grande, partes coladas e cada
+                # fundo ocupando 100% do seu espaco (altura e
+                # largura), sem fundo do tempo ao redor da volta.
+                # O recorte arredondado e so da celula grande.
                 lap_rect = QRectF(
-                    cell.left() + margin,
-                    cell.top() + margin,
-                    max(1.0, lap_segment - margin - gap),
-                    max(1.0, cell.height() - 2.0 * margin),
+                    cell.left(),
+                    cell.top(),
+                    cell.width() * 0.40,
+                    cell.height(),
                 )
-                fill(lap_rect, lap_background)
+                time_rect = QRectF(
+                    cell.left() + cell.width() * 0.40,
+                    cell.top(),
+                    cell.width() * 0.60,
+                    cell.height(),
+                )
+                clip = QPainterPath()
+                clip.addRoundedRect(
+                    cell,
+                    BADGE_RADIUS * self._scale,
+                    BADGE_RADIUS * self._scale,
+                )
+                painter.save()
+                painter.setClipPath(clip)
+                painter.fillRect(lap_rect, lap_background)
+                painter.fillRect(time_rect, time_background)
+                painter.restore()
                 draw_text(
                     lap_rect,
                     stop_text,
                     QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
-                )
-                time_rect = QRectF(
-                    cell.left() + lap_segment,
-                    cell.top(),
-                    cell.width() * 0.60,
-                    cell.height(),
                 )
                 draw_text(
                     time_rect,

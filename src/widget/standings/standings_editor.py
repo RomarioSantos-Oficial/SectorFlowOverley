@@ -320,8 +320,8 @@ class StandingsEditor(QDialog):
         group = QGroupBox("Pit")
         form = QFormLayout(group)
         note = QLabel(
-            "Volta da parada numa caixinha dentro da célula do tempo "
-            "em corrida (ex.: L33 e 1:11); em practice/quali, só o tempo. "
+            "Volta da parada e tempo de pit em duas partes coladas "
+            "na mesma célula grande em corrida (ex.: L33 e 1:11); em practice/quali, só o tempo. "
             "As larguras crescem juntas: aumentar uma aumenta a célula "
             "inteira, sem roubar espaço da outra: a volta ocupa 40% "
             "e o tempo 60% da célula."
@@ -350,13 +350,13 @@ class StandingsEditor(QDialog):
             float(self._value("pit_stop_lap_width") or 52.0)
         )
         form.addRow(
-            "Largura da caixinha da volta da parada:", pit_stop_lap_width
+            "Largura da célula da volta da parada:", pit_stop_lap_width
         )
         # As duas larguras crescem juntas na proporcao 40/60 da
         # Joana: a volta ocupa 40% da celula geral e o tempo os
-        # outros 60%, sem uma roubar da outra. Editar a caixinha
-        # define a coluna (caixinha / 0,4) e editar a coluna
-        # define a caixinha (40% da coluna).
+        # outros 60%, sem uma roubar da outra. Editar a parte da volta
+        # define a coluna (volta / 0,4) e editar a coluna
+        # define a volta (40% da coluna).
         pit_stop_lap_width.blockSignals(True)
         pit_stop_lap_width.setValue(pit_width.value() * 0.40)
         pit_stop_lap_width.blockSignals(False)
@@ -422,7 +422,7 @@ class StandingsEditor(QDialog):
         form.addRow("Manter volta da parada por:", pit_stop_lap_laps)
         for key, label in (
             ("pit_background", "Fundo da célula de pit:"),
-            ("pit_stop_lap_background", "Fundo da caixinha da volta da parada:"),
+            ("pit_stop_lap_background", "Fundo da célula da volta da parada:"),
             ("pit_stop_lap_text", "Cor da volta da parada:"),
             ("pit_time_text", "Cor do tempo de pit:"),
         ):

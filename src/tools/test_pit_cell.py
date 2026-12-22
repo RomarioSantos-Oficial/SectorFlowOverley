@@ -242,8 +242,8 @@ class PitCellTests(unittest.TestCase):
             "Manter volta da parada por:",
             "Fundo da célula de pit:",
             "Cor da volta da parada:",
-            "Largura da caixinha da volta da parada:",
-            "Fundo da caixinha da volta da parada:",
+            "Largura da célula da volta da parada:",
+            "Fundo da célula da volta da parada:",
             "Cor do tempo de pit:",
         ):
             self.assertIn(label, editor)
@@ -264,9 +264,9 @@ class PitCellTests(unittest.TestCase):
         ):
             self.assertIn(f'self._set("{key}"', editor)
         self.assertIn('self._section_font("pit_font_size"', widget)
-        # Sem alternância e sem separador: uma célula só, fundo do
-        # tempo preenchendo tudo e a volta numa caixinha dentro
-        # dela, cores e largura da caixinha editáveis na aba Pit.
+        # Sem alternância e sem separador: célula grande dividida
+        # em duas partes coladas 40/60, cada fundo ocupando 100%
+        # do seu espaço, cores e larguras editáveis na aba Pit.
         self.assertNotIn("pit_alternate_seconds", editor)
         self.assertNotIn("pit_alternate_seconds", widget)
         for key in (

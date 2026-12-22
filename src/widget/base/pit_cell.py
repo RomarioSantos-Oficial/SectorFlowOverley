@@ -10,9 +10,10 @@
 """Regra pura da célula de pit do Standings/Relative.
 
 Em corrida, a volta da parada e o tempo de pit aparecem juntos numa
-célula só, separados por dentro (``L33`` e ``1:11``): o fundo do
-tempo preenche a célula inteira e a volta fica numa caixinha própria
-dentro dela, à esquerda, com o fundo dela completo e sem separador,
+célula grande dividida em duas partes coladas (``L33`` e ``1:11``):
+a volta à esquerda ocupa 100% dos seus 40% com o fundo dela e o
+tempo na frente ocupa 100% dos seus 60% com o fundo dele, sem
+separador e sem margem de um ao redor do outro,
 sem alternar. Em practice e
 quali aparece apenas o tempo de pit.
 

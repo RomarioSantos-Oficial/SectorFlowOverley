@@ -176,11 +176,11 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 # Fundo da celula (fora das letras) na cor vinculada.
                 self.assertEqual(image.pixelColor(6, 15).name(), expected_color)
 
-    def test_pit_lap_box_inside_single_time_cell(self) -> None:
-        # Uma celula so: fundo do tempo preenchendo tudo e a volta
-        # (L4) numa caixinha propria dentro dela, a esquerda, com
-        # o fundo dela completo e sem separador; cores e largura
-        # da caixinha editaveis na aba Pit.
+    def test_pit_lap_and_time_joined_40_60_each_full(self) -> None:
+        # Celula grande dividida em duas partes coladas: volta
+        # (L4) ocupando 100% dos seus 40% e tempo 100% dos seus
+        # 60%, sem fundo do tempo ao redor da volta e sem
+        # separador; cores e larguras editaveis na aba Pit.
         class PitWidgetProbe:
             config = {
                 "colors": {
@@ -221,13 +221,14 @@ class StandingsLayoutUnitTests(unittest.TestCase):
         }
         self.assertIn("#123a8f", names)
         self.assertIn("#d95b00", names)
-        # Fundo do tempo ao redor da caixinha (acima dela) e no
-        # lado do tempo; caixinha azul completa dentro da celula.
         # Proporcao 40/60: celula de 134px a partir de x=3, a
         # volta fica nos primeiros 40% (ate ~x=57) e o tempo nos
-        # outros 60%.
-        self.assertEqual(image.pixelColor(10, 6).name(), "#d95b00")
+        # outros 60%. Cada fundo ocupa 100% do seu espaco: azul
+        # tambem no topo da parte da volta, sem laranja ao redor.
+        self.assertEqual(image.pixelColor(10, 6).name(), "#123a8f")
         self.assertEqual(image.pixelColor(10, 17).name(), "#123a8f")
+        self.assertEqual(image.pixelColor(55, 6).name(), "#123a8f")
+        self.assertEqual(image.pixelColor(60, 6).name(), "#d95b00")
         self.assertEqual(image.pixelColor(60, 17).name(), "#d95b00")
         self.assertEqual(image.pixelColor(130, 17).name(), "#d95b00")
 
