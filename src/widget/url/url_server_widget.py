@@ -283,7 +283,11 @@ class UrlServerWidget(QWidget):
                       self._transparent_cache[size_key] = cached
                   rendered[widget_id] = cached
                   continue
-              image = QImage(widget.size(), QImage.Format.Format_ARGB32_Premultiplied)
+              # Romario (2026-12-22): dentro do proprio PC/OBS ate
+              # 120 quadros e com boa resolucao: renderiza em 2x
+              # para o texto nao borrar ao ampliar a fonte.
+              render_scale = 2
+              image = QImage(widget.width() * render_scale, widget.height() * render_scale, QImage.Format.Format_ARGB32_Premultiplied)
               image.fill(QColor(0, 0, 0, 0))
               if self.output_active:
                   # Fonte oculta (so rede) nao ativa o layout sozinha:
@@ -294,6 +298,7 @@ class UrlServerWidget(QWidget):
                   if layout is not None:
                       layout.activate()
                   painter = QPainter(image)
+                  painter.scale(render_scale, render_scale)
                   widget.render(painter, QPoint()); painter.end()
               data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.OpenModeFlag.WriteOnly); image.save(buffer, "PNG", 1)
               rendered[widget_id] = bytes(data)
