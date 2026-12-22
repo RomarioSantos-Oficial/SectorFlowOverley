@@ -19,7 +19,7 @@ from src.widget.flags.flags_widget import FlagsWidget
 from src.widget.battery.battery_widget import BatteryWidget
 from src.widget.damage.damage_widget import DamageWidget
 from src.widget.relative.relative_widget import RelativeWidget
-from src.widget.tyres.tyres_widget import TyresWidget
+from src.widget.tyres.tyres_widget import TyresWidget, tyres_panel_design_width
 from src.widget.weather.weather_widget import WeatherWidget
 from src.widget.map.map_widget import TrackMapWidget
 from src.widget.standings.delta_history_store import DeltaHistoryStore
@@ -2373,6 +2373,16 @@ class OverlayManager(QObject):
             config["column_width_reference_total"] = reference_total
             if hasattr(widget, "config"):
                 widget.config["column_width_reference_total"] = reference_total
+        elif widget_id == "tires":
+            # Tyres roda isolado: sem widget local, a referencia
+            # ficava antiga e reaplicar a geometria salva
+            # multiplicava a largura de novo a cada clique/arraste,
+            # fazendo o painel crescer do nada. A largura salva ja
+            # e a atual, entao a referencia passa a ser o desenho
+            # atual (fator 1 ao reaplicar).
+            config["column_width_reference_total"] = float(
+                tyres_panel_design_width(config)
+            )
         self.save_config()
 
     @staticmethod

@@ -1141,6 +1141,7 @@ class TyresWidget(QWidget):
         self._resize_start_global = QPoint()
         self._resize_start_width = 0
         self._resize_start_height = 0
+        self._press_geometry: tuple[int, int, int, int] | None = None
         self._responsive_scale = 1.0
         self._metrics_pending = False
         self._metrics_gate = StructuralGate()
@@ -2063,6 +2064,12 @@ class TyresWidget(QWidget):
         self.selected.emit(
             self.widget_id
         )
+        # Clique sem arrastar nao pode mudar tamanho nem emitir
+        # geometria: era isso que fazia o Tyres crescer do nada
+        # ao clicar para mover (fit + geometria salva e reaplicada).
+        self._press_geometry = (
+            self.x(), self.y(), self.width(), self.height(),
+        )
 
         if self._resize_handle_rect().contains(
             event.position()
@@ -2149,9 +2156,14 @@ class TyresWidget(QWidget):
             event.ignore()
             return
 
-        changed = (
-            self._dragging
-            or self._resizing
+        press = self._press_geometry
+        self._press_geometry = None
+        changed = (self._dragging or self._resizing) and (
+            press is None
+            or abs(self.x() - press[0]) > 1
+            or abs(self.y() - press[1]) > 1
+            or abs(self.width() - press[2]) > 1
+            or abs(self.height() - press[3]) > 1
         )
         self._dragging = False
         self._resizing = False
