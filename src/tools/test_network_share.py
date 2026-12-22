@@ -79,7 +79,7 @@ class DiagnosticTests(unittest.TestCase):
         positions = [
             joined.index("ative o compartilhamento"),
             joined.index("firewall"),
-            joined.index("sempre o atual"),
+            joined.index("ip atual"),
             joined.index("mesma rede"),
             joined.index("isolamento de clientes"),
         ]
