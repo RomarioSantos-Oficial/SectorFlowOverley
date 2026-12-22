@@ -320,6 +320,43 @@ def centered_position(
 
 # --------------------------------------------------------------- Qt
 
+def bounded_text_width(
+    advance: float,
+    bounds_left: float,
+    bounds_right: float,
+    bounds_width: float,
+    pixel_size: float,
+) -> float:
+    """Largura medida com overhang real, sem métrica absurda.
+
+    No Windows/offscreen, algumas combinações de fonte/peso/recurso
+    OpenType fazem o ``boundingRect`` devolver coordenadas enormes
+    ou não finitas mesmo com ``horizontalAdvance`` normal. Usar esse
+    valor cru fazia o ajuste de fonte descer até 1px em todos os
+    textos do Tyres. O overhang legítimo de um glifo é da ordem do
+    tamanho da fonte; qualquer coisa muito além disso é métrica
+    quebrada e cai para o avanço, que continua sendo a largura real
+    de desenho do texto.
+    """
+    advance = max(0.0, _finite(advance))
+    if advance <= 0.0:
+        return 0.0
+    size = max(1.0, _finite(pixel_size, 1.0))
+    # Folga generosa para itálico/negrito pesado sem aceitar
+    # coordenadas absurdas: no máximo um tamanho de fonte de
+    # overhang total e 25% além do avanço na largura da caixa.
+    overhang = min(
+        size,
+        max(0.0, -_finite(bounds_left))
+        + max(0.0, _finite(bounds_right) - advance),
+    )
+    width = min(
+        max(advance, _finite(bounds_width)),
+        advance + max(size, advance * 0.25),
+    )
+    return width + overhang
+
+
 def measure_text_width(font, text: str) -> float:
     """Largura real do texto, incluindo o overhang (boundingRect).
 
@@ -333,12 +370,17 @@ def measure_text_width(font, text: str) -> float:
     value = str(text or "")
     if not value:
         return 0.0
-    advance = metrics.horizontalAdvance(value)
     bounds = metrics.boundingRect(value)
-    overhang = max(0.0, -bounds.left()) + max(
-        0.0, bounds.right() - advance
+    pixel_size = font.pixelSize() if font is not None else 0
+    if pixel_size <= 0 and font is not None:
+        pixel_size = round(font.pointSizeF() * 96.0 / 72.0)
+    return bounded_text_width(
+        metrics.horizontalAdvance(value),
+        bounds.left(),
+        bounds.right(),
+        bounds.width(),
+        pixel_size,
     )
-    return max(advance, bounds.width()) + overhang
 
 
 def measure_text_height(font) -> float:

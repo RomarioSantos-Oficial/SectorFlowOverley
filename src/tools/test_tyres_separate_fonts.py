@@ -335,6 +335,7 @@ class SeparateFontSizeTests(unittest.TestCase):
                 self.app.processEvents()
                 before = self._fitted_sizes(widget)
                 before_width = widget.width()
+                before_scale = widget._responsive_scale
                 control = editor.font_size_controls[element]
                 target = min(48, control.value() + 12)
                 control.setValue(target)
@@ -351,6 +352,12 @@ class SeparateFontSizeTests(unittest.TestCase):
                             abs(after[other] - before[other]), 2,
                             (element, other, before, after))
                 self.assertGreater(widget.width(), before_width, element)
+                # Escala ancorada na referência: editar uma fonte
+                # não pode trocar o regime de escala e mexer nas
+                # outras (Segoe UI real, mais estreita, no Windows).
+                self.assertAlmostEqual(
+                    widget._responsive_scale, before_scale,
+                    delta=0.02, msg=element)
                 self.assertEqual(emitted[-1][f"{element}_font_size"], target)
                 reopened = TyresEditor(emitted[-1])
                 try:
