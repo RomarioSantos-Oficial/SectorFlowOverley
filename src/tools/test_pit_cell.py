@@ -69,6 +69,11 @@ class PitCellTests(unittest.TestCase):
             "1:11",
         )
 
+    def test_single_digit_stop_lap_has_space(self) -> None:
+        # "L 6" com espaco, alinhando com "L33".
+        self.assertEqual(cell(stop_lap=6), "L 6 1:11")
+        self.assertEqual(cell(stop_lap=33), "L33 1:11")
+
     def test_stop_lap_can_be_disabled(self) -> None:
         self.assertEqual(cell(show_stop_lap=False), "1:11")
         self.assertEqual(
@@ -237,11 +242,16 @@ class PitCellTests(unittest.TestCase):
             "Manter volta da parada por:",
             "Fundo da célula de pit:",
             "Cor da volta da parada:",
-            "Largura da célula da volta da parada:",
+            "Largura da caixinha da volta da parada:",
+            "Fundo da caixinha da volta da parada:",
             "Cor do tempo de pit:",
         ):
             self.assertIn(label, editor)
-        self.assertIn('self._set_column_width("pit", value)', editor)
+        # Larguras crescem juntas: caixinha maior aumenta a coluna
+        # no mesmo tanto e coluna maior escala a caixinha.
+        self.assertIn("on_pit_column_width", editor)
+        self.assertIn("on_pit_lap_width", editor)
+        self.assertIn("pit_widths_state", editor)
         self.assertIn('"brand", "pit"}', widget)
         # Fonte própria + controles da volta da parada salvam pelas
         # chaves lidas pela lógica/widget.
@@ -254,9 +264,9 @@ class PitCellTests(unittest.TestCase):
         ):
             self.assertIn(f'self._set("{key}"', editor)
         self.assertIn('self._section_font("pit_font_size"', widget)
-        # Sem alternância e sem separador: volta e tempo em duas
-        # células separadas, fundo completo e cor personalizável,
-        # largura da célula da volta editável na aba Pit.
+        # Sem alternância e sem separador: uma célula só, fundo do
+        # tempo preenchendo tudo e a volta numa caixinha dentro
+        # dela, cores e largura da caixinha editáveis na aba Pit.
         self.assertNotIn("pit_alternate_seconds", editor)
         self.assertNotIn("pit_alternate_seconds", widget)
         for key in (
@@ -269,7 +279,7 @@ class PitCellTests(unittest.TestCase):
             self.assertIn(f'colors.get("{key}"', widget)
         self.assertNotIn("pit_separator", editor)
         self.assertNotIn("pit_separator", widget)
-        self.assertIn('self._set("pit_stop_lap_width", value)', editor)
+        self.assertIn('self.config["pit_stop_lap_width"] = lap', editor)
         self.assertIn('"pit_stop_lap_width"', widget)
         self.assertIn("pit_stop_lap_text", widget)
         self.assertIn("pit_time_text", widget)

@@ -176,9 +176,11 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 # Fundo da celula (fora das letras) na cor vinculada.
                 self.assertEqual(image.pixelColor(6, 15).name(), expected_color)
 
-    def test_pit_lap_background_differs_from_time_background(self) -> None:
-        # Fundo proprio da volta (L4) bem diferente do fundo do
-        # tempo, que fica como esta; os dois editaveis na aba Pit.
+    def test_pit_lap_box_inside_single_time_cell(self) -> None:
+        # Uma celula so: fundo do tempo preenchendo tudo e a volta
+        # (L4) numa caixinha propria dentro dela, a esquerda, com
+        # o fundo dela completo e sem separador; cores e largura
+        # da caixinha editaveis na aba Pit.
         class PitWidgetProbe:
             config = {
                 "colors": {
@@ -219,6 +221,11 @@ class StandingsLayoutUnitTests(unittest.TestCase):
         }
         self.assertIn("#123a8f", names)
         self.assertIn("#d95b00", names)
+        # Fundo do tempo ao redor da caixinha (acima dela) e no
+        # lado do tempo; caixinha azul completa dentro da celula.
+        self.assertEqual(image.pixelColor(10, 6).name(), "#d95b00")
+        self.assertEqual(image.pixelColor(10, 17).name(), "#123a8f")
+        self.assertEqual(image.pixelColor(130, 17).name(), "#d95b00")
 
     def test_large_grids_use_adaptive_render_interval(self) -> None:
         self.assertEqual(

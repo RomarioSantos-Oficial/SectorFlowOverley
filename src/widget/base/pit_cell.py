@@ -9,10 +9,11 @@
 
 """Regra pura da célula de pit do Standings/Relative.
 
-Em corrida, a volta da parada e o tempo de pit aparecem juntos, lado
-a lado, em duas células separadas (``L33`` e ``1:11``), cada uma
-com o fundo completo na sua cor e sem separador: a volta à
-esquerda e o tempo à direita, sem alternar. Em practice e
+Em corrida, a volta da parada e o tempo de pit aparecem juntos numa
+célula só, separados por dentro (``L33`` e ``1:11``): o fundo do
+tempo preenche a célula inteira e a volta fica numa caixinha própria
+dentro dela, à esquerda, com o fundo dela completo e sem separador,
+sem alternar. Em practice e
 quali aparece apenas o tempo de pit.
 
 Tempo e volta da parada continuam com durações independentes em
@@ -113,10 +114,13 @@ def pit_cell_parts(
             stop_allowed and elapsed_laps < _laps(stop_lap_laps, 3)
         )
 
+    # Um digito ganha espaco ("L 6") para alinhar com "L33".
+    stop_text = ""
+    if stop_visible and stop_lap:
+        lap_number = int(stop_lap)
+        stop_text = f"L{lap_number}" if lap_number >= 10 else f"L {lap_number}"
     return PitCellParts(
-        stop_lap_text=(
-            f"L{int(stop_lap)}" if stop_visible and stop_lap else ""
-        ),
+        stop_lap_text=stop_text,
         pit_time_text=format_pit_time(pit_time_s) if time_visible else "",
     )
 
