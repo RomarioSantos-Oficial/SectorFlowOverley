@@ -97,7 +97,7 @@ from src.telemetry.session_state import SessionActivityTracker
 from src.i18n import install_translator, tr
 from src.private_data import clear_online_debug, ensure_private_data_directories
 from src.laps.archive import set_active_owner_key
-from src.ui.app_icon import application_icon
+from src.ui.app_icon import application_icon, taskbar_icon
 from src.ui.edit_mode_manager import EditModeManager
 from src.ui.main_menu_window import MainMenuWindow
 from src.ui.isolated_widget_process import (
@@ -675,7 +675,7 @@ def main() -> None:
     instance_guard = SingleInstanceGuard()
     if not instance_guard.is_primary:
         return
-    app.setWindowIcon(application_icon(APPLICATION_ICON))
+    app.setWindowIcon(taskbar_icon(APPLICATION_ICON))
     program = SectorFlowApplication()
     instance_guard.set_show_callback(program.show_menu)
     app.aboutToQuit.connect(instance_guard.close)
