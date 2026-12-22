@@ -417,7 +417,7 @@ class StandingsWidget(QWidget):
                 elif key == "pit":
                     live_samples.append(
                         row.pit_status_label
-                        if row.pit_status_label in {"GAR", "DNF"}
+                        if row.pit_status_label in {"GAR", "DNF", "DQ", "FIN"}
                         else str(getattr(row, "pit_cell_text", "") or "0:00")
                     )
                 elif key == "track_limits":
@@ -1189,6 +1189,22 @@ class StandingsWidget(QWidget):
                 break
         return counts
 
+    def _row_animation_offset(
+        self, row: StandingRow, row_height: float
+    ) -> float:
+        """Deslocamento vertical (px) da escadinha de troca de posição."""
+        tracker = getattr(self, "_position_animation", None)
+        if tracker is None or not config_bool(
+            self.config.get("position_animation_enabled", True), True
+        ):
+            return 0.0
+        return (
+            tracker.row_offset(
+                self._position_identity(row), time.monotonic()
+            )
+            * row_height
+        )
+
     def _draw_categories(self, painter: QPainter, rect: QRectF) -> float:
         categories = self.view.categories
         if not categories:
@@ -1279,16 +1295,51 @@ class StandingsWidget(QWidget):
             )
             y += category_height
 
+            # Escadinha: a linha inteira desliza da posição antiga
+            # para a nova. Linhas animando desenham por cima das
+            # demais, recortadas na faixa das linhas da categoria
+            # para não cobrir cabeçalho nem a categoria seguinte.
+            rows_top = y
+            placed: list[tuple[StandingRow, float, float]] = []
             for row in category.rows[:visible_count]:
                 if y + row_height > rect.bottom() + 1.0:
                     break
-                self._draw_row(
-                    painter,
-                    QRectF(rect.left(), y, rect.width(), row_height),
-                    row,
-                    category,
+                placed.append(
+                    (row, y, self._row_animation_offset(row, row_height))
                 )
                 y += row_height
+            rows_bottom = y
+            for row, row_y, offset in placed:
+                if offset == 0.0:
+                    self._draw_row(
+                        painter,
+                        QRectF(rect.left(), row_y, rect.width(), row_height),
+                        row,
+                        category,
+                    )
+            for row, row_y, offset in placed:
+                if offset != 0.0:
+                    painter.save()
+                    painter.setClipRect(
+                        QRectF(
+                            0.0,
+                            rows_top,
+                            float(self.width()),
+                            max(0.0, rows_bottom - rows_top),
+                        )
+                    )
+                    self._draw_row(
+                        painter,
+                        QRectF(
+                            rect.left(),
+                            row_y + offset,
+                            rect.width(),
+                            row_height,
+                        ),
+                        row,
+                        category,
+                    )
+                    painter.restore()
             y += category_gap
 
         self._scale = original_scale
@@ -1809,7 +1860,7 @@ class StandingsWidget(QWidget):
         label = str(getattr(row, "pit_status_label", "") or "")
         stop_text = str(getattr(row, "pit_stop_lap_text", "") or "")
         time_text = str(getattr(row, "pit_time_text", "") or "")
-        if not stop_text and not time_text and label not in {"GAR", "DNF"}:
+        if not stop_text and not time_text and label not in {"GAR", "DNF", "DQ", "FIN"}:
             # Linha antiga/prévia só com o texto completo.
             legacy = str(getattr(row, "pit_cell_text", "") or "")
             if " | " in legacy:
@@ -1822,12 +1873,27 @@ class StandingsWidget(QWidget):
                 from src.widget.base.pit_cell import format_pit_time
 
                 time_text = format_pit_time(row.pit_time_s)
-        if label == "GAR":
+        if label == "FIN":
+            # Bandeira quadriculada de volta finalizada, ocupando a
+            # celula; sem o arquivo da imagem, texto FIN legivel.
+            pixmap = self._finish_flag_pixmap(
+                max(1, int(cell.width())), max(1, int(cell.height()))
+            )
+            if pixmap is not None:
+                painter.drawPixmap(
+                    int(cell.center().x() - pixmap.width() / 2),
+                    int(cell.center().y() - pixmap.height() / 2),
+                    pixmap,
+                )
+                return
+            background = QColor("#F4F4F4")
+            segments = [("FIN", QColor("#101010"))]
+        elif label == "GAR":
             background = QColor("#FF54B8")
             segments = [
                 (label, QColor(colors.get("pit_time_text", "#FFFFFF")))
             ]
-        elif label == "DNF":
+        elif label in {"DNF", "DQ"}:
             background = QColor(colors.get("invalid_lap", "#FF3B45"))
             segments = [
                 (label, QColor(colors.get("pit_time_text", "#FFFFFF")))
@@ -1836,7 +1902,7 @@ class StandingsWidget(QWidget):
             # Volta mais rápida no pit mantém o fundo rosa com
             # significado; o fundo normal é personalizável.
             background = QColor(
-                "#FF54B8"
+                colors.get("player_background", "#B51B69")
                 if row.is_class_fastest and row.in_pits
                 else colors.get("pit_background", "#D95B00")
             )
@@ -2201,13 +2267,17 @@ class StandingsWidget(QWidget):
             elif status == "pit":
                 text = "PIT"
                 background = QColor(
-                    "#FF54B8"
+                    colors.get("player_background", "#B51B69")
                     if row.is_class_fastest and row.in_pits
                     else colors.get("pit", "#F97316")
                 )
                 foreground = QColor("#FFFFFF")
             elif status == "fastest":
-                background = QColor("#FF54B8")
+                # Cronômetro de volta mais rápida na cor vinculada
+                # do piloto (a mesma da linha dele).
+                background = QColor(
+                    colors.get("player_background", "#B51B69")
+                )
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(background)
                 painter.drawRoundedRect(
@@ -2368,7 +2438,7 @@ class StandingsWidget(QWidget):
         height = max(1, int(height))
         if not self._finish_flag_loaded:
             self._finish_flag_loaded = True
-            candidate = PROJECT_ROOT / "images" / "Flags" / "bandeira_chegada.png"
+            candidate = PROJECT_ROOT / "images" / "flags" / "bandeira_chegada.png"
             if candidate.is_file():
                 source = QPixmap(str(candidate))
                 if not source.isNull():

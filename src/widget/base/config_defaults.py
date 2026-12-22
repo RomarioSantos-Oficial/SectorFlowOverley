@@ -155,12 +155,12 @@ DELTA_COLOR_DEFAULTS: dict[str, str] = {
     "muted": "#E8E8E8",
     "background": "#000000",
     "panel": "#1A1A1A",
-    "fastest_panel": "#6036AE",
+    "fastest_panel": "#B51B69",
     "grid": "#FFFFFF",
     "gain": "#00FF88",
     "loss": "#FF3B45",
     "neutral": "#E8E8E8",
-    "fastest": "#6036AE",
+    "fastest": "#B51B69",
     "warning": "#FFD21F",
     "sector_neutral": "#E8E8E8",
     "border": "#FFFFFF",
@@ -210,7 +210,7 @@ DELTA_SECTION_STYLE_DEFAULTS: dict[str, dict[str, Any]] = {
     },
     "fastest_lap": {
         "enabled": True, "background": "#0E1319", "opacity": 0.96,
-        "border_enabled": True, "border": "#6036AE",
+        "border_enabled": True, "border": "#B51B69",
         "border_width": 1.2, "radius": 8,
     },
     "sectors": {

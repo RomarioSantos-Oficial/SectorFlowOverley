@@ -123,6 +123,7 @@ class OverlayManager(QObject):
         migrated = self._ensure_profiles() or migrated
         migrated = self._reapply_current_theme_on_open() or migrated
         migrated = self._migrate_player_background() or migrated
+        migrated = self._sync_linked_player_color() or migrated
         migrated = self._migrate_race_widget_visual_theme() or migrated
         if migrated:
             self.save_config()
@@ -157,6 +158,7 @@ class OverlayManager(QObject):
         project_root = Path(__file__).resolve().parents[2]
         self._overlay_check_log = project_root / "data" / "online_debug" / "overlay_checks.log"
         self._last_overlay_log_signature: tuple[Any, ...] | None = None
+        self._syncing_linked_color = False
         self._privacy_status: dict[str, Any] = {"reason": "waiting_garage"}
         self._last_privacy_session: Any = None
         self._last_privacy_overlays_active = False
@@ -508,6 +510,109 @@ class OverlayManager(QObject):
                     colors["player_background"] = "#B51B69"
                     migrated = True
         return migrated
+
+
+    # Cor vinculada do piloto: fundo da linha do piloto no
+    # Standings/Relative e aviso/faixa de volta mais rapida no
+    # Delta sao a mesma cor (rosa por padrao). Mudar em qualquer
+    # editor muda todos, num lugar so.
+    _LINKED_COLOR_TARGETS = {
+        "standings": (("relative", "player_background"),
+                      ("delta", "fastest"), ("delta", "fastest_panel")),
+        "relative": (("standings", "player_background"),
+                     ("delta", "fastest"), ("delta", "fastest_panel")),
+        "delta": (("standings", "player_background"),
+                  ("relative", "player_background"),
+                  ("delta", "fastest_panel")),
+    }
+
+    @staticmethod
+    def _linked_color_source(widget_id: str) -> str | None:
+        if widget_id in {"standings", "relative"}:
+            return "player_background"
+        if widget_id == "delta":
+            return "fastest"
+        return None
+
+    def _sync_linked_player_color(self) -> bool:
+        """Na abertura, a cor do piloto manda nos tres widgets."""
+        changed = False
+        configurations = [
+            self.config_data.get("widgets"),
+            self.config_data.get("defaults"),
+        ]
+        configurations.extend(
+            profile.get("widgets")
+            for profile in self.config_data.get("profiles", {}).values()
+            if isinstance(profile, dict)
+        )
+        for configuration in configurations:
+            if not isinstance(configuration, dict):
+                continue
+            source = None
+            for widget_id in ("standings", "relative"):
+                colors = (configuration.get(widget_id) or {}).get("colors")
+                if isinstance(colors, dict) and colors.get("player_background"):
+                    source = str(colors["player_background"])
+                    break
+            if not source:
+                continue
+            for widget_id, key in (
+                ("standings", "player_background"),
+                ("relative", "player_background"),
+                ("delta", "fastest"),
+                ("delta", "fastest_panel"),
+            ):
+                widget_config = configuration.get(widget_id)
+                if not isinstance(widget_config, dict):
+                    continue
+                colors = widget_config.setdefault("colors", {})
+                if isinstance(colors, dict) and colors.get(key) != source:
+                    colors[key] = source
+                    changed = True
+        return changed
+
+    def _propagate_linked_player_color(
+        self, widget_id: str, previous: dict[str, Any], config: dict[str, Any]
+    ) -> None:
+        if getattr(self, "_syncing_linked_color", False):
+            return
+        source_key = self._linked_color_source(widget_id)
+        if source_key is None:
+            return
+        new_value = str((config.get("colors") or {}).get(source_key, "") or "")
+        old_value = str((previous.get("colors") or {}).get(source_key, "") or "")
+        if not new_value or new_value == old_value:
+            return
+        widgets = self.config_data.get("widgets", {})
+        if not isinstance(widgets, dict):
+            return
+        self._syncing_linked_color = True
+        try:
+            for target_id, target_key in self._LINKED_COLOR_TARGETS[widget_id]:
+                if target_id == widget_id:
+                    colors = config.setdefault("colors", {})
+                    if isinstance(colors, dict):
+                        colors[target_key] = new_value
+                    continue
+                target = widgets.get(target_id)
+                if not isinstance(target, dict):
+                    continue
+                updated = deepcopy(target)
+                colors = updated.setdefault("colors", {})
+                if not isinstance(colors, dict):
+                    continue
+                # delta recebe fastest e fastest_panel na mesma config
+                if target_id == "delta":
+                    colors["fastest"] = new_value
+                    colors["fastest_panel"] = new_value
+                else:
+                    colors[target_key] = new_value
+                if updated == target:
+                    continue
+                self.update_widget_config(target_id, updated)
+        finally:
+            self._syncing_linked_color = False
 
     def _migrate_race_widget_visual_theme(self) -> bool:
         """Migrate exact legacy defaults while leaving customized values alone."""
@@ -1022,6 +1127,8 @@ class OverlayManager(QObject):
 
         if not isinstance(self.config_data.get("widgets"), dict):
             self.config_data["widgets"] = {}
+        self.config_data["widgets"][widget_id] = deepcopy(config)
+        self._propagate_linked_player_color(widget_id, previous, config)
         self.config_data["widgets"][widget_id] = deepcopy(config)
 
         if widget_id in {"standings", "relative"}:

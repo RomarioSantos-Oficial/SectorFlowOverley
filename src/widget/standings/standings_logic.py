@@ -1243,13 +1243,34 @@ class StandingsLogic:
             # Practice/quali nunca exibem volta da parada, mesmo que
             # um estado anterior tenha registrado uma.
             self._pit_stop_lap.pop(slot_id, None)
-        pit_status_label = (
-            "DNF"
-            if in_garage and is_race
-            else "GAR"
-            if in_garage
-            else ""
+        # DNF/DQ só quando o jogo realmente marca abandono ou
+        # desclassificação (finish_status 2/3 ou nome equivalente).
+        # Cruzar a linha e ir para o box/garagem em corrida não é
+        # DNF: sem marca oficial, garagem é só GAR.
+        finish_name = normalize_identity(
+            extra.finish_state
+            or str(getattr(driver, "finish_status_name", "") or "")
         )
+        if finish_status == 1 or finish_name in {
+            "finished", "finish", "fstatfinished",
+        }:
+            # Volta finalizada: bandeira quadriculada na celula, em
+            # corrida, treino e quali, quando o jogo der o alerta.
+            # Tem prioridade sobre GAR: cruzar a linha e ir ao box
+            # continua finalizado, nunca DNF.
+            pit_status_label = "FIN"
+        elif finish_status == 2 or finish_name in {
+            "dnf", "didnotfinish", "fstatdnf", "2",
+        }:
+            pit_status_label = "DNF"
+        elif finish_status == 3 or finish_name in {
+            "dq", "disqualified", "fstatdq", "3",
+        }:
+            pit_status_label = "DQ"
+        elif in_garage:
+            pit_status_label = "GAR"
+        else:
+            pit_status_label = ""
         pit_stop_lap = self._pit_stop_lap.get(slot_id)
         pit_parts = pit_cell_parts(
             active_pit=active_pit,

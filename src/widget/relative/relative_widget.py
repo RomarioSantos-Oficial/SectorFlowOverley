@@ -223,13 +223,53 @@ class RelativeWidget(StandingsWidget):
                     break
                 self._draw_legend(painter, QRectF(rect.left(), y, rect.width(), legend_height))
                 y += legend_height
+            rows_top = y
+            placed = []
+            clipped = False
             for row in category.rows:
                 if y + row_height > rect.bottom():
-                    self._draw_clipped_notice(
-                        painter,
-                        QRectF(rect.left(), max(rect.top(), rect.bottom()-row_height), rect.width(), row_height),
-                    )
-                    return y - rect.top()
-                self._draw_row(painter, QRectF(rect.left(), y, rect.width(), row_height), row, category)
+                    clipped = True
+                    break
+                placed.append(
+                    (row, y, self._row_animation_offset(row, row_height))
+                )
                 y += row_height
+            rows_bottom = y
+            for row, row_y, offset in placed:
+                if offset == 0.0:
+                    self._draw_row(
+                        painter,
+                        QRectF(rect.left(), row_y, rect.width(), row_height),
+                        row,
+                        category,
+                    )
+            for row, row_y, offset in placed:
+                if offset != 0.0:
+                    painter.save()
+                    painter.setClipRect(
+                        QRectF(
+                            0.0,
+                            rows_top,
+                            float(self.width()),
+                            max(0.0, rows_bottom - rows_top),
+                        )
+                    )
+                    self._draw_row(
+                        painter,
+                        QRectF(
+                            rect.left(),
+                            row_y + offset,
+                            rect.width(),
+                            row_height,
+                        ),
+                        row,
+                        category,
+                    )
+                    painter.restore()
+            if clipped:
+                self._draw_clipped_notice(
+                    painter,
+                    QRectF(rect.left(), max(rect.top(), rect.bottom()-row_height), rect.width(), row_height),
+                )
+                return y - rect.top()
         return y - rect.top()

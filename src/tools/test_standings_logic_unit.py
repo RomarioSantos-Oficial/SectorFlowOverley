@@ -81,6 +81,38 @@ class StandingsLogicUnitTests(unittest.TestCase):
         self.assertEqual(row.pit_status_label, "GAR")
         self.assertEqual(row.pit_time_s, 0.0)
 
+    def test_finished_shows_flag_label_not_dnf_any_session(self) -> None:
+        # Cruzar a linha (finish_status=1) e ir para o box/garagem
+        # não é DNF: sem marca oficial de abandono, mostra GAR.
+        driver = DriverData(
+            slot_id=1,
+            driver_name="Finished Driver",
+            vehicle_class="LMGT3",
+            position=1,
+            laps=20,
+            in_pits=True,
+            finish_status=1,
+            finish_status_name="Finished",
+        )
+        session = SessionData(connected=True, session=10, drivers=[driver])
+        logic = StandingsLogic({"show_pit_status": True})
+        row = logic.build(session, {}, "MEM").categories[0].rows[0]
+        self.assertNotEqual(row.pit_status_label, "DNF")
+
+        driver.in_garage = True
+        for session_number in (10, 1, 5):  # corrida, treino, quali
+            session.session = session_number
+            row = logic.build(session, {}, "MEM").categories[0].rows[0]
+            self.assertTrue(row.pit_status_visible)
+            self.assertEqual(row.pit_status_label, "FIN")
+        session.session = 10
+
+        # DNF de verdade: só com a marca oficial do jogo.
+        driver.finish_status = 2
+        driver.finish_status_name = "DNF"
+        row = logic.build(session, {}, "MEM").categories[0].rows[0]
+        self.assertEqual(row.pit_status_label, "DNF")
+
     def test_race_garage_replaces_pit_time_with_dnf(self) -> None:
         driver = DriverData(
             slot_id=1,
@@ -98,7 +130,7 @@ class StandingsLogicUnitTests(unittest.TestCase):
         driver.in_garage = True
         row = logic.build(session, {}, "MEM").categories[0].rows[0]
         self.assertTrue(row.pit_status_visible)
-        self.assertEqual(row.pit_status_label, "DNF")
+        self.assertEqual(row.pit_status_label, "GAR")
         self.assertEqual(row.pit_time_s, 0.0)
 
     def test_driver_name_display_formats(self) -> None:
