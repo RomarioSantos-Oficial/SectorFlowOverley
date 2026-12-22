@@ -168,6 +168,11 @@ class UrlEditor(QDialog):
             self._set("fps", value)
         fps.valueChanged.connect(_fps_changed)
         form.addRow("Atualizações por segundo:", fps)
+        password = QLineEdit(str(self.config.get("sharing_password", "") or ""))
+        password.setEchoMode(QLineEdit.EchoMode.Password)
+        password.setPlaceholderText("Vazio = sem senha")
+        password.textChanged.connect(lambda _t=None: self._set("sharing_password", password.text().strip()))
+        form.addRow("Senha do compartilhamento (opcional):", password)
         form.addRow("", fps_warning)
         connection_page.addWidget(connection)
 

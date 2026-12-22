@@ -223,6 +223,19 @@ class UrlServerWidget(QWidget):
             self._privacy_image_cache = load_privacy_image(self.config)
         return self._privacy_image_cache
 
+    def _client_allowed(self, widget_id: str, client_ip: str) -> bool:
+        # Romario (2026-12-22): compartilhamento separado por tipo.
+        # Rede (celular/outro PC) e local (OBS no mesmo PC) ligam e
+        # desligam independentes, por widget.
+        if client_ip in ("127.0.0.1", "::1"):
+            published = self.config.get(
+                "published_local_widgets",
+                self.config.get("published_widgets", []),
+            )
+        else:
+            published = self.config.get("published_widgets", [])
+        return widget_id in (published or [])
+
     def capture_frames(self) -> None:
         if self._server is None:
             # Romario (2026-12-22): ativar a telemetria no
@@ -286,7 +299,10 @@ class UrlServerWidget(QWidget):
               # Romario (2026-12-22): dentro do proprio PC/OBS ate
               # 120 quadros e com boa resolucao: renderiza em 2x
               # para o texto nao borrar ao ampliar a fonte.
-              render_scale = 2
+              # Acima de 60 quadros a resolucao 2x pesava e travava
+              # o PC (Romario, 2026-12-22): volta a 1x no ritmo alto.
+              _fps_now = max(1, min(120, _safe_int(self.config.get("fps", 10), 10)))
+              render_scale = 2 if _fps_now <= 60 else 1
               image = QImage(widget.width() * render_scale, widget.height() * render_scale, QImage.Format.Format_ARGB32_Premultiplied)
               image.fill(QColor(0, 0, 0, 0))
               if self.output_active:
@@ -318,6 +334,15 @@ class UrlServerWidget(QWidget):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 path = unquote(urlparse(self.path).path)
+                _password = str(owner.config.get("sharing_password", "") or "").strip()
+                if _password and path != "/health":
+                    from urllib.parse import parse_qs
+                    _query = parse_qs(urlparse(self.path).query)
+                    _given = (_query.get("key") or [""])[0]
+                    _cookie = self.headers.get("Cookie", "")
+                    if _given != _password and f"sf_key={_password}" not in _cookie:
+                        payload = b"Senha necessaria: use o link copiado da tela de compartilhamento."
+                        self.send_response(401); self.send_header("Content-Type", "text/plain; charset=utf-8"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload); return
                 if path == "/health":
                     # Resposta imediata para testar se o servidor subiu
                     # (ativar no menu/editor) sem depender de widget.
@@ -348,12 +373,14 @@ class UrlServerWidget(QWidget):
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]
+                    if not owner._client_allowed(key, self.client_address[0]):
+                        self._send_not_found(); return
                     if not owner._mark_client_active(key):
                         self._send_not_found(); return
-                    self._send_html(owner._widget_html(key))
+                    self._send_html(owner._widget_html(key, self.client_address[0]))
                 elif path.startswith("/frame/") and path.endswith(".png"):
                     key = path[len("/frame/"):-4]
-                    if not owner._mark_client_active(key):
+                    if not owner._client_allowed(key, self.client_address[0]) or not owner._mark_client_active(key):
                         # Widget desativado/despublicado com a fonte
                         # ainda aberta no OBS: transparente total,
                         # nunca 404 -- o HTML de erro no <img> virava
@@ -495,7 +522,7 @@ class UrlServerWidget(QWidget):
             labels,
         )
 
-    def _widget_html(self, widget_id: str) -> str:
+    def _widget_html(self, widget_id: str, client_ip: str = "") -> str:
         if widget_id not in self.sources:
             from src.i18n import tr
 
@@ -504,7 +531,14 @@ class UrlServerWidget(QWidget):
                 + html.escape(tr("Widget não publicado"))
                 + '</body>'
             )
-        safe=html.escape(widget_id, quote=True); fps=max(1,min(120,_safe_int(self.config.get("fps",10), 10))); delay=round(1000/fps)
+        safe=html.escape(widget_id, quote=True); fps=max(1,min(120,_safe_int(self.config.get("fps",10), 10)))
+        # Romario (2026-12-22): diferenciar quem assiste. Mesmo PC
+        # (127.0.0.1, OBS/navegador local) recebe ate 120; aparelho
+        # da rede (celular Wi-Fi/outro PC) fica limitado a 30 para
+        # nao engasgar. Cabo e Wi-Fi nao se distinguem pelo IP.
+        if client_ip not in ("127.0.0.1", "::1"):
+            fps = min(fps, 30)
+        delay=round(1000/fps)
         # Pre-carrega o proximo frame fora da tela e so troca depois
         # de carregado: trocar o src direto apagava a imagem a cada
         # tick enquanto o PNG baixava (piscando no OBS). Sem dados

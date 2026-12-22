@@ -127,10 +127,19 @@ def detect_network_hosts(
     return ranked
 
 
+def _key_suffix(config: dict[str, Any]) -> str:
+    # Senha opcional do compartilhamento (Romario, 2026-12-22):
+    # vazia = sem senha, como antes. Com senha, o link ja leva a
+    # chave para colar no OBS/celular sem digitar nada.
+    from urllib.parse import quote
+    password = str(config.get("sharing_password", "") or "").strip()
+    return f"?key={quote(password)}" if password else ""
+
+
 def dashboard_url(config: dict[str, Any], hosts: list[str] | None = None) -> str:
     port = _safe_port(config.get("port", DEFAULT_PORT))
     candidates = hosts if hosts else detect_network_hosts()
-    return f"http://{candidates[0]}:{port}/"
+    return f"http://{candidates[0]}:{port}/{_key_suffix(config)}"
 
 
 def widget_url(
@@ -143,7 +152,7 @@ def widget_url(
     """
     port = _safe_port(config.get("port", DEFAULT_PORT))
     candidates = hosts if hosts else detect_network_hosts()
-    return f"http://{candidates[0]}:{port}/widget/{widget_id}"
+    return f"http://{candidates[0]}:{port}/widget/{widget_id}{_key_suffix(config)}"
 
 
 PRIVACY_SCREEN_PATH = "/privacy-screen"
@@ -158,7 +167,7 @@ def privacy_url(config: dict[str, Any], hosts: list[str] | None = None) -> str:
     """
     port = _safe_port(config.get("port", DEFAULT_PORT))
     candidates = hosts if hosts else detect_network_hosts()
-    return f"http://{candidates[0]}:{port}{PRIVACY_SCREEN_PATH}"
+    return f"http://{candidates[0]}:{port}{PRIVACY_SCREEN_PATH}{_key_suffix(config)}"
 
 
 def _alphabetical_key(name: str) -> str:
@@ -749,39 +758,6 @@ def _number(value: Any) -> float:
         return 0.0
 
 
-def _stuck_garage_moving(session: Any) -> bool:
-    """Garagem/box afirmados com o carro rapido: sinal preso.
-
-    Print da Joana: ela ja estava na pista dirigindo e o sinal de
-    garagem continuava ligado, segurando a imagem. Isso e diferente
-    do endurance assistindo o colega no monitor (in_monitor ou
-    location 2, carro da equipe fora da garagem): la a velocidade
-    nao libera a protecao.
-    """
-    if session is None:
-        return False
-    if getattr(session, "in_monitor", None) is True:
-        return False
-    try:
-        if int(getattr(session, "application_location", 0) or 0) == 2:
-            return False
-    except (TypeError, ValueError):
-        pass
-    driver = _player_driver(session)
-    if driver is None:
-        return False
-    if not (
-        bool(getattr(driver, "in_garage", False))
-        or bool(getattr(driver, "in_pits", False))
-    ):
-        return False
-    speeds = [
-        _number(getattr(driver, "speed_kmh", 0.0)),
-        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
-    ]
-    return max(speeds) > 5.0
-
-
 def player_driving_evidence(session: Any) -> bool:
     """Sinais de que ela pegou o carro: controle ou movimento.
 
@@ -798,10 +774,8 @@ def player_driving_evidence(session: Any) -> bool:
         return True
     if getattr(session, "in_control_of_vehicle", None) is False:
         # Endurance: sem o controle, a velocidade e do colega de
-        # equipe no carro, nao de quem assiste pelo monitor. So
-        # libera se o sinal de garagem/box estiver preso com o
-        # carro rapido fora do monitor (print da Joana).
-        return _stuck_garage_moving(session)
+        # equipe no carro, nao de quem assiste pelo monitor.
+        return False
     driver = _player_driver(session)
     speeds = [
         _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
@@ -1023,11 +997,9 @@ def privacy_status_reason(
     if (
         explicit_garage_identified(session)
         and getattr(session, "in_control_of_vehicle", None) is False
-        and not _stuck_garage_moving(session)
     ):
         # Endurance assistindo o colega: monitor/garagem explicitos
-        # vencem a velocidade do carro da equipe. Sinal de garagem
-        # preso com o carro rapido fora do monitor nao vence.
+        # vencem a velocidade do carro da equipe.
         return "active_garage"
     if max(speeds) > 5.0:
         return "driving"
