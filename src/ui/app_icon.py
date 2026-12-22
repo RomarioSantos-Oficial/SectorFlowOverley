@@ -40,3 +40,13 @@ def _icon_from_png_bytes(data: bytes, fallback_path: str | Path | None) -> QIcon
             )
         )
     return icon
+
+
+def application_icon(fallback_path: str | Path | None = None) -> QIcon:
+    """Bandeja (e arte do atalho/exe/instalador): fundo escuro arredondado."""
+    return _icon_from_png_bytes(app_icon_png_bytes(), fallback_path)
+
+
+def taskbar_icon(fallback_path: str | Path | None = None) -> QIcon:
+    """Janela/barra de tarefas: só o símbolo branco, sem fundo."""
+    return _icon_from_png_bytes(taskbar_icon_png_bytes(), fallback_path)
