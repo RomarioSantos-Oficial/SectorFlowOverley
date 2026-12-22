@@ -20,7 +20,7 @@ from src.ui.config_io import (
     read_json_object,
     widget_config_from_root,
 )
-from src.ui.error_log import install_global_error_logging
+from src.ui.error_log import install_global_error_logging, log_error
 from src.ui.performance import budget_scaled_interval
 from src.widget.standings.standings_assets import (
     hydrate_session_driver_countries,
@@ -42,9 +42,19 @@ class SharedSessionBus:
         self.sequence = context.RawValue("Q", 0)
         self.lock = context.Lock()
 
+    _oversize_logged_at = 0.0
+
     def publish(self, sequence: int, session: Any) -> bool:
         payload = pickle.dumps(session, protocol=pickle.HIGHEST_PROTOCOL)
         if len(payload) > SESSION_BUFFER_SIZE:
+            # Sem log, os isolados congelavam na sessao velha em silencio.
+            now = time.monotonic()
+            if now - self._oversize_logged_at > 30.0:
+                self._oversize_logged_at = now
+                log_error(
+                    f"sessao de {len(payload)} bytes maior que o barramento "
+                    f"de {SESSION_BUFFER_SIZE}; widgets isolados nao atualizam"
+                )
             return False
         with self.lock:
             target = memoryview(self.buffer).cast("B")
@@ -164,7 +174,7 @@ class IsolatedWidgetProcessController:
     def pending_geometry(self) -> list[tuple[Any, ...]]:
         return drain_geometry_queue(self._geometry)
 
-    def close(self) -> None:
+    def close(self) -> list[tuple[Any, ...]]:
         self._closed = True
         self._stop.set()
         if self._process is not None and self._process.is_alive():
@@ -172,8 +182,12 @@ class IsolatedWidgetProcessController:
         if self._process is not None and self._process.is_alive():
             self._process.terminate()
             self._process.join(timeout=1.0)
+        # Drena DEPOIS do join: o feeder assincrono do filho pode
+        # entregar a ultima geometria arrastada so no encerramento.
+        remaining = drain_geometry_queue(self._geometry)
         self._geometry.close()
         self._geometry.join_thread()
+        return remaining
 
 
 def _create_widget(widget_id: str, config: dict[str, Any]) -> QWidget:
@@ -346,7 +360,9 @@ class _IsolatedWidgetHost:
             payload = bytes(memoryview(self.session_buffer).cast("B")[:length])
         try:
             session = pickle.loads(payload)
-        except (pickle.PickleError, EOFError, AttributeError, TypeError, ValueError):
+        except (pickle.PickleError, EOFError, AttributeError, TypeError, ValueError) as exc:
+            log_error("ler sessao do barramento compartilhado", exc)
+            self._last_sequence = sequence
             return
         self._last_sequence = sequence
         self._pending_session = session

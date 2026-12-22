@@ -18,6 +18,7 @@ processo principal, nos widgets isolados e no processo do driver:
 from __future__ import annotations
 
 import json
+import math
 import os
 import queue
 import tempfile
@@ -173,6 +174,27 @@ def drain_geometry_queue(geometry_queue: Any) -> list[tuple[Any, ...]]:
             raw = geometry_queue.get_nowait()
         except queue.Empty:
             break
-        if isinstance(raw, tuple) and len(raw) in {5, 6, 7}:
-            changes.append(raw)
+        if not isinstance(raw, tuple) or len(raw) not in {5, 6, 7}:
+            continue
+        widget_id, x, y, width, height = raw[:5]
+        profile_id = raw[5] if len(raw) >= 6 else ""
+        monitor = raw[6] if len(raw) >= 7 else None
+        # Item invalido nao pode abortar o lote nem derrubar o tick:
+        # os demais widgets da fila continuam sendo gravados.
+        if not isinstance(widget_id, str) or not widget_id:
+            continue
+        try:
+            values = tuple(float(value) for value in (x, y, width, height))
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(value) for value in values):
+            continue
+        if profile_id is not None and not isinstance(profile_id, str):
+            continue
+        if monitor is not None:
+            try:
+                monitor = int(monitor)
+            except (TypeError, ValueError):
+                monitor = None
+        changes.append((widget_id, *values, profile_id or "", monitor))
     return changes

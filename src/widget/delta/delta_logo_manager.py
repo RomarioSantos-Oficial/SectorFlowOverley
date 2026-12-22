@@ -11,6 +11,8 @@ from typing import Any, Iterable
 
 from PySide6.QtGui import QColor, QImage, QPixmap
 
+from src.private_data import user_data_directory
+
 
 def logo_background_alpha(red: int, green: int, blue: int) -> int:
     """Alfa para tirar o fundo preto quadrado dos logos (puro).
@@ -50,9 +52,7 @@ class DeltaLogoManager:
             self.project_root / "src" / "config" / "lmu_car_logo_catalog.json"
         )
         self.vehicle_catalog_path = (
-            self.project_root
-            / "data"
-            / "vehicle_catalog"
+            user_data_directory(self.project_root, "vehicle_catalog")
             / "lmu_vehicles.json"
         )
         self.catalog = self._load_catalog()

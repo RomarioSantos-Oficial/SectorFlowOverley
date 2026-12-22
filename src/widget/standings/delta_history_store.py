@@ -7,6 +7,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from src.ui.error_log import log_error
+
 
 SCHEMA_VERSION = 2
 
@@ -140,7 +142,8 @@ class DeltaHistoryStore:
                     self.temporary_path.replace(self.path)
             if not is_current:
                 self._remove_path(self.temporary_path)
-        except (OSError, TypeError, ValueError):
+        except (OSError, TypeError, ValueError) as exc:
+            log_error("salvar historico de delta", exc)
             self._remove_path(self.temporary_path)
 
     @staticmethod

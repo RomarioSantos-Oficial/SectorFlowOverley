@@ -1526,7 +1526,11 @@ class TyresWidget(QWidget):
             structural_signature(
                 self.width(),
                 self.config,
-                (not self.global_warning.isHidden(),),
+                (
+                    not self.global_warning.isHidden(),
+                    self.compound_label.text(),
+                    self.global_warning.text(),
+                ),
             )
         ):
             return
@@ -1734,7 +1738,9 @@ class TyresWidget(QWidget):
                 (f"CAR -888{suffix}", f"OPT -888{suffix}"),
                 tyre_width, 700),
             "compound": ((compound_text,), panel_width, 900),
-            "status": (("DETACHED",), tyre_width, 900),
+            "status": (
+                (self.global_warning.text() or "DETACHED", "DETACHED"),
+                panel_width, 900),
         }
 
         def fitted_size(

@@ -20,6 +20,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from src.private_data import user_data_directory
 from src.widget.base.config_defaults import config_bool, default_flag_mode
 from src.ui.performance import BoundedCache
 
@@ -650,12 +651,17 @@ class CountryFlagStore(QObject):
         ).strip()
         candidate = Path(configured)
         if not candidate.is_absolute():
+            if candidate.as_posix() == "data/flags":
+                return (
+                    user_data_directory(self.project_root, "flags")
+                    / f"{iso.lower()}.png"
+                )
             candidate = self.project_root / candidate
         try:
             resolved = candidate.resolve()
             resolved.relative_to(self.project_root)
         except (OSError, ValueError):
-            resolved = self.project_root / "data" / "flags"
+            resolved = user_data_directory(self.project_root, "flags")
         return resolved / f"{iso.lower()}.png"
 
 

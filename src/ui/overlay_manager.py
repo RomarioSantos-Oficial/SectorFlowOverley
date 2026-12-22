@@ -1355,6 +1355,7 @@ class OverlayManager(QObject):
         if (
             radar is not None
             and config_bool(radar_config.get("enabled", False), False)
+            and not radar.property("sectorflow_url_source")
             and due("radar", now)
         ):
             radar.update_from_session(session)
@@ -1363,7 +1364,7 @@ class OverlayManager(QObject):
         battery_config = self.config_data.get("widgets", {}).get(
             "battery", {}
         )
-        if battery is not None and config_bool(battery_config.get("enabled", False), False) and due("battery", now):
+        if battery is not None and config_bool(battery_config.get("enabled", False), False) and not battery.property("sectorflow_url_source") and due("battery", now):
             # Continua atualizando mesmo oculto para reaparecer ao entrar em um Hypercar.
             battery.update_from_session(session)
 
@@ -1383,7 +1384,7 @@ class OverlayManager(QObject):
         flags_config = self.config_data.get("widgets", {}).get(
             "flags", {}
         )
-        if flags is not None and config_bool(flags_config.get("enabled", False), False) and due("flags", now):
+        if flags is not None and config_bool(flags_config.get("enabled", False), False) and not flags.property("sectorflow_url_source") and due("flags", now):
             flags.update_from_session(session)
 
         weather = self.widgets.get("weather")
@@ -1417,7 +1418,7 @@ class OverlayManager(QObject):
         map_config = self.config_data.get("widgets", {}).get(
             "map", {}
         )
-        if map_widget is not None and config_bool(map_config.get("enabled", False), False) and due("map", now):
+        if map_widget is not None and config_bool(map_config.get("enabled", False), False) and not map_widget.property("sectorflow_url_source") and due("map", now):
             # Continua aprendendo o traçado enquanto o widget está habilitado.
             map_widget.update_from_session(session)
 
@@ -1425,7 +1426,7 @@ class OverlayManager(QObject):
         standings_config = self.config_data.get("widgets", {}).get(
             "standings", {}
         )
-        if standings is not None and config_bool(standings_config.get("enabled", False), False) and due("standings", now):
+        if standings is not None and config_bool(standings_config.get("enabled", False), False) and not standings.property("sectorflow_url_source") and due("standings", now):
             standings.update_from_session(session)
         self._update_url_sources(session, now, due)
 
@@ -2147,9 +2148,13 @@ class OverlayManager(QObject):
             if not isinstance(config, dict):
                 return
         else:
-            config = self.config_data["widgets"][widget_id]
-        config.setdefault("position", {})
-        config.setdefault("size", {})
+            config = self.config_data.get("widgets", {}).get(widget_id)
+            if not isinstance(config, dict):
+                return
+        if not isinstance(config.get("position"), dict):
+            config["position"] = {}
+        if not isinstance(config.get("size"), dict):
+            config["size"] = {}
         minimum_width, minimum_height = self._geometry_minimum_ratios(widget_id)
         saved_width = max(minimum_width, min(1.0, width))
         saved_height = max(minimum_height, min(1.0, height))

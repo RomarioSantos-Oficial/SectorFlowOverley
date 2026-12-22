@@ -31,6 +31,7 @@ from src.ui.flow_layout import FlowLayout
 from src.widget.base.editor_layout import fit_window_to_screen
 from src.ui.layout_logic import columns_for_width
 from src.ui.config_io import atomic_write_json, read_json_object
+from src.ui.error_log import log_error
 from src.ui.layout_transfer import DEFAULT_LAYOUT_FILENAMES
 from src.ui.menu_row import MenuRow
 from src.ui.performance import normalize_fps
@@ -1041,8 +1042,8 @@ class MainMenuWindow(QMainWindow):
     def _save_update_state(self) -> None:
         try:
             self.overlay_manager.save_config()
-        except Exception:
-            pass
+        except Exception as exc:
+            log_error("salvar estado de atualizacao", exc)
 
     def _show_update_notice(self, info) -> None:
         self._update_notice = info
@@ -1165,13 +1166,15 @@ class MainMenuWindow(QMainWindow):
         preset_id = str(self.preset_combo.itemData(index) or "")
         if not preset_id:
             return
+        failures = []
         for widget_id, enabled in preset_widget_states(preset_id).items():
             try:
                 self.overlay_manager.set_widget_enabled(widget_id, enabled)
                 if widget_id in self.rows:
                     self.rows[widget_id].set_enabled_state(enabled)
-            except Exception:
-                pass
+            except Exception as exc:
+                failures.append(widget_id)
+                log_error(f"aplicar preset {preset_id} em {widget_id}", exc)
         theme_id = preset_theme(preset_id)
         if theme_id:
             # Preset promete preservar personalizações: tema conservador
@@ -1185,7 +1188,8 @@ class MainMenuWindow(QMainWindow):
                 self.theme_combo.blockSignals(True)
                 self.theme_combo.setCurrentIndex(current)
                 self.theme_combo.blockSignals(False)
-        self.overlay_manager.config_data["layout_preset"] = preset_id
+        if not failures:
+            self.overlay_manager.config_data["layout_preset"] = preset_id
         self.overlay_manager.save_config()
 
     def _toggle_demo(self, enabled: bool) -> None:

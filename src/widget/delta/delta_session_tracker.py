@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .delta_logo_manager import DeltaLogoManager
+from src.private_data import user_data_directory
 from .delta_models import FastestLapData
 from src.widget.base.classes import canonical_class
 from src.widget.standings.standings_assets import live_driver_country
@@ -241,7 +242,7 @@ class DeltaSessionTracker:
         live = live_driver_country(driver_name)
         if any(live):
             return live
-        path = self.logo_manager.project_root / "data" / "online_profiles" / "standings_hybrid_local.json"
+        path = user_data_directory(self.logo_manager.project_root, "online_profiles") / "standings_hybrid_local.json"
         try:
             mtime = path.stat().st_mtime
             if mtime != self._country_cache_mtime:

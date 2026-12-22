@@ -81,7 +81,7 @@ class DriverPanelProcessController:
     def pending_geometry(self) -> list[tuple[Any, ...]]:
         return drain_geometry_queue(self._geometry)
 
-    def close(self) -> None:
+    def close(self) -> list[tuple[Any, ...]]:
         self._closed = True
         self._stop.set()
         if self._process is not None and self._process.is_alive():
@@ -89,8 +89,12 @@ class DriverPanelProcessController:
         if self._process is not None and self._process.is_alive():
             self._process.terminate()
             self._process.join(timeout=1.0)
+        # Drena DEPOIS do join: o feeder assincrono do filho pode
+        # entregar a ultima geometria arrastada so no encerramento.
+        remaining = drain_geometry_queue(self._geometry)
         self._geometry.close()
         self._geometry.join_thread()
+        return remaining
 
 
 class _DriverPanelHost:
