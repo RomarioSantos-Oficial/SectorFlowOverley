@@ -1051,5 +1051,12 @@
   "Voltas restantes dentro da bateria:": "Tours restants dans la batterie :",
   "Temperatura dentro da bateria:": "Température dans la batterie :",
   "Virtual Energy dentro da bateria:": "Virtual Energy dans la batterie :",
-  "Parte vazia da bateria": "Partie vide de la batterie"
+  "Parte vazia da bateria": "Partie vide de la batterie",
+  "Editor ainda não criado": "Éditeur pas encore disponible",
+  "Erro ao controlar widget": "Erreur de contrôle du widget",
+  "Erro ao criar perfil": "Erreur lors de la création du profil",
+  "Erro ao excluir perfil": "Erreur lors de la suppression du profil",
+  "Erro ao renomear perfil": "Erreur lors du renommage du profil",
+  "Excluir perfil": "Supprimer le profil",
+  "Renomear perfil": "Renommer le profil"
 }

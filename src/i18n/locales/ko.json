@@ -1051,5 +1051,12 @@
   "Voltas restantes dentro da bateria:": "배터리 내부 남은 랩:",
   "Temperatura dentro da bateria:": "배터리 내부 온도:",
   "Virtual Energy dentro da bateria:": "배터리 내부 Virtual Energy:",
-  "Parte vazia da bateria": "배터리의 빈 부분"
+  "Parte vazia da bateria": "배터리의 빈 부분",
+  "Editor ainda não criado": "편집기를 아직 사용할 수 없음",
+  "Erro ao controlar widget": "위젯 제어 오류",
+  "Erro ao criar perfil": "프로필 생성 오류",
+  "Erro ao excluir perfil": "프로필 삭제 오류",
+  "Erro ao renomear perfil": "프로필 이름 변경 오류",
+  "Excluir perfil": "프로필 삭제",
+  "Renomear perfil": "프로필 이름 변경"
 }
