@@ -33,6 +33,7 @@ from src.widget.url.network_share import (
     privacy_enabled as _privacy_enabled,
     privacy_session_fields as _privacy_session_fields,
     privacy_status_reason as _privacy_status_reason,
+    publish_on_activation as _publish_on_activation,
     sharing_enabled as _sharing_enabled,
 )
 from src.widget.url.url_server_widget import UrlServerWidget
@@ -1000,8 +1001,25 @@ class OverlayManager(QObject):
             widget.hide()
         self.widget_created.emit(widget_id, widget)
 
+    def _publish_on_activation(self, widget_id: str) -> None:
+        """Ativou o widget: entra no menu de compartilhamento tambem."""
+        widgets = self.config_data.get("widgets", {})
+        url_config = widgets.get("url") if isinstance(widgets, dict) else None
+        if not isinstance(url_config, dict):
+            return
+        published = _publish_on_activation(
+            url_config.get("published_widgets", []), widget_id
+        )
+        if published != list(url_config.get("published_widgets", [])):
+            url_config["published_widgets"] = published
+            controller = self.widgets.get("url")
+            if controller is not None and hasattr(controller, "update_config"):
+                controller.update_config(deepcopy(url_config))
+            self._configure_url_sources()
+
     def show_widget(self, widget_id: str) -> None:
         self.config_data["widgets"][widget_id]["enabled"] = True
+        self._publish_on_activation(widget_id)
         if widget_id in self.external_widget_ids:
             self.save_config()
             return
@@ -1179,6 +1197,9 @@ class OverlayManager(QObject):
         self.config_data["widgets"][widget_id] = deepcopy(config)
         self._propagate_linked_player_color(widget_id, previous, config)
         self.config_data["widgets"][widget_id] = deepcopy(config)
+
+        if widget_id != "url" and config_bool(config.get("enabled", False), False) and not config_bool(previous.get("enabled", False), False):
+            self._publish_on_activation(widget_id)
 
         if widget_id in {"standings", "relative"}:
             self._refresh_standings_services()

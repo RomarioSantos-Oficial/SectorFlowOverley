@@ -17,6 +17,7 @@ from src.widget.url.network_share import (
     parse_network_profiles,
     privacy_status_reason,
     privacy_url,
+    publish_on_activation,
     probe_server,
     qr_matrix,
     rank_hosts,
@@ -250,3 +251,16 @@ class PrivacyEnduranceTests(unittest.TestCase):
             overlays_active=True,
         )
         self.assertEqual(reason, "driving")
+
+
+class PublishOnActivationTests(unittest.TestCase):
+    def test_activated_widget_enters_sharing_menu(self) -> None:
+        self.assertEqual(
+            publish_on_activation(["battery"], "driver_panel"),
+            ["battery", "driver_panel"],
+        )
+        self.assertEqual(
+            publish_on_activation(["battery", "driver_panel"], "driver_panel"),
+            ["battery", "driver_panel"],
+        )
+        self.assertEqual(publish_on_activation([], "url"), [])

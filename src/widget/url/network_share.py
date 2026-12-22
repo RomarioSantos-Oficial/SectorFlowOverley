@@ -28,6 +28,20 @@ def sharing_enabled(config: dict[str, Any]) -> bool:
     return config_bool(config.get("enabled", False), False)
 
 
+def publish_on_activation(published: Any, widget_id: str) -> list[str]:
+    """Widget ativado entra no compartilhamento (menu e painel web).
+
+    Romario (2026-12-22): widget que for sendo ativado deve aparecer
+    tambem no menu de compartilhamento, com toggle e link, sem ele
+    precisar ligar duas vezes. So acrescenta: desativar o widget ou
+    desligar o toggle depois continua manual.
+    """
+    selected = [str(item) for item in (published or []) if str(item) != "url"]
+    if widget_id and widget_id != "url" and widget_id not in selected:
+        selected.append(widget_id)
+    return selected
+
+
 def _is_private_lan(address: str) -> bool:
     try:
         ip = ipaddress.ip_address(address)
