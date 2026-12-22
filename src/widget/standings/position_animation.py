@@ -36,6 +36,21 @@ MAX_BLEND = 1.0
 MAX_ROW_OFFSET = 3.0
 
 
+def stair_draw_order(offsets: Iterable[float]) -> list[int]:
+    """Ordem de desenho das linhas animando, da de baixo para a de cima.
+
+    Quem perde posição (deslocamento negativo, descendo) desenha
+    primeiro e quem ganha (deslocamento positivo, subindo) desenha
+    por último, passando POR CIMA de quem está perdendo — nunca por
+    baixo. Empates mantêm a ordem da classificação.
+    """
+    values = list(offsets)
+    return sorted(
+        range(len(values)),
+        key=lambda index: (values[index] > 0.0, index),
+    )
+
+
 def _smoothstep(value: float) -> float:
     value = max(0.0, min(1.0, value))
     return value * value * (3.0 - 2.0 * value)

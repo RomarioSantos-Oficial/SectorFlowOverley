@@ -55,6 +55,7 @@ from .position_animation import (
     MAX_BLEND,
     PositionChangeTracker,
     blend_hex,
+    stair_draw_order,
 )
 from .standings_models import (
     CategoryBlock,
@@ -102,6 +103,9 @@ class StandingsWidget(QWidget):
     # diante. Relative nao tem linha de categoria e mantem a legenda
     # avulsa acima das linhas.
     LEGEND_IN_CATEGORY_HEADER = True
+    # Escadinha (linha deslizando) só no Standings. O Relative fica
+    # só com a troca de cor do bloco de posição, sem deslizar linha.
+    STAIR_ANIMATION = True
 
     BASE_COLUMNS = (
         ("position", 46.0),
@@ -1230,8 +1234,12 @@ class StandingsWidget(QWidget):
     ) -> float:
         """Deslocamento vertical (px) da escadinha de troca de posição."""
         tracker = getattr(self, "_position_animation", None)
-        if tracker is None or not config_bool(
-            self.config.get("position_animation_enabled", True), True
+        if (
+            tracker is None
+            or not self.STAIR_ANIMATION
+            or not config_bool(
+                self.config.get("position_animation_enabled", True), True
+            )
         ):
             return 0.0
         return (
@@ -1353,29 +1361,34 @@ class StandingsWidget(QWidget):
                         row,
                         category,
                     )
-            for row, row_y, offset in placed:
-                if offset != 0.0:
-                    painter.save()
-                    painter.setClipRect(
-                        QRectF(
-                            0.0,
-                            rows_top,
-                            float(self.width()),
-                            max(0.0, rows_bottom - rows_top),
-                        )
+            # Quem perde desenha primeiro; quem ganha desenha por
+            # último, passando por cima de quem está perdendo.
+            animated = [item for item in placed if item[2] != 0.0]
+            for index in stair_draw_order(
+                [offset for _row, _y, offset in animated]
+            ):
+                row, row_y, offset = animated[index]
+                painter.save()
+                painter.setClipRect(
+                    QRectF(
+                        0.0,
+                        rows_top,
+                        float(self.width()),
+                        max(0.0, rows_bottom - rows_top),
                     )
-                    self._draw_row(
-                        painter,
-                        QRectF(
-                            rect.left(),
-                            row_y + offset,
-                            rect.width(),
-                            row_height,
-                        ),
-                        row,
-                        category,
-                    )
-                    painter.restore()
+                )
+                self._draw_row(
+                    painter,
+                    QRectF(
+                        rect.left(),
+                        row_y + offset,
+                        rect.width(),
+                        row_height,
+                    ),
+                    row,
+                    category,
+                )
+                painter.restore()
             y += category_gap
 
         self._scale = original_scale

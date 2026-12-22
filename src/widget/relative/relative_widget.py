@@ -13,6 +13,8 @@ class RelativeWidget(StandingsWidget):
     BRAND_CELL_BLACK_BACKGROUND = True
     BRAND_LOGO_FILL_WIDTH = False
     LEGEND_IN_CATEGORY_HEADER = False
+    # Sem escadinha no Relative: só a cor do bloco de posição muda.
+    STAIR_ANIMATION = False
     BASE_COLUMNS = (
         ("position", 46.0),
         ("change", 60.0),

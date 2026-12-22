@@ -19,6 +19,7 @@ from src.widget.standings.position_animation import (
     PositionChangeTracker,
     animation_intensity,
     blend_hex,
+    stair_draw_order,
 )
 
 
@@ -70,6 +71,23 @@ class PositionAnimationTests(unittest.TestCase):
         # Movimento acaba em 0,9 s; a cor continua ate a duracao.
         self.assertEqual(tracker.row_offset("a", 1.31), 0.0)
         self.assertEqual(tracker.highlight("a", 1.31)[0], 1)
+
+    def test_stair_gainer_draws_on_top_of_loser(self) -> None:
+        # Classificação nova: quem ganhou (offset +) está acima de
+        # quem perdeu (offset -), mas tem que desenhar DEPOIS, por
+        # cima, ao cruzar na escadinha.
+        self.assertEqual(stair_draw_order([1.0, -1.0]), [1, 0])
+        self.assertEqual(stair_draw_order([-1.0, 1.0]), [0, 1])
+        self.assertEqual(
+            stair_draw_order([0.5, -0.5, 1.0, -1.0]), [1, 3, 0, 2]
+        )
+
+    def test_stair_only_in_standings_not_relative(self) -> None:
+        from src.widget.relative.relative_widget import RelativeWidget
+        from src.widget.standings.standings_widget import StandingsWidget
+
+        self.assertTrue(StandingsWidget.STAIR_ANIMATION)
+        self.assertFalse(RelativeWidget.STAIR_ANIMATION)
 
     def test_flip_flop_before_confirmation_cancels(self) -> None:
         tracker = PositionChangeTracker()
