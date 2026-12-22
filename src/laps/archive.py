@@ -14,6 +14,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.laps.race_report import (
+    RaceLap,
+    RaceSession,
+    normalize_report_settings,
+    session_kind,
+)
 from src.laps.timing import current_lap_elapsed_s
 from src.laps.trace import reconstruct_trace
 
@@ -328,6 +334,42 @@ class LapArchiveStore:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS archive_migrations (migration_key TEXT PRIMARY KEY)"
             )
+            # Relatorio pos-corrida (2026-12-22): historico de
+            # sessoes e de cada volta, separado das melhores voltas
+            # de referencia do Delta.
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS race_sessions (
+                    session_key TEXT PRIMARY KEY,
+                    owner_key TEXT NOT NULL DEFAULT 'offline',
+                    track TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT '',
+                    car_model TEXT NOT NULL DEFAULT '',
+                    driver_name TEXT NOT NULL DEFAULT '',
+                    session_number INTEGER NOT NULL DEFAULT 0,
+                    started_at REAL NOT NULL DEFAULT 0,
+                    ended_at REAL NOT NULL DEFAULT 0,
+                    finished INTEGER NOT NULL DEFAULT 0
+                )"""
+            )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS race_laps (
+                    session_key TEXT NOT NULL,
+                    lap_number INTEGER NOT NULL,
+                    lap_seconds REAL NOT NULL DEFAULT 0,
+                    sector1 REAL NOT NULL DEFAULT 0,
+                    sector2 REAL NOT NULL DEFAULT 0,
+                    sector3 REAL NOT NULL DEFAULT 0,
+                    pit INTEGER NOT NULL DEFAULT 0,
+                    invalid INTEGER NOT NULL DEFAULT 0,
+                    position INTEGER NOT NULL DEFAULT 0,
+                    position_in_class INTEGER NOT NULL DEFAULT 0,
+                    fuel_fraction REAL,
+                    virtual_energy_fraction REAL,
+                    penalties INTEGER NOT NULL DEFAULT 0,
+                    saved_at REAL NOT NULL DEFAULT 0,
+                    PRIMARY KEY (session_key, lap_number)
+                )"""
+            )
 
     def save_if_better(self, record: LapRecord) -> list[LapRecord]:
         """Update category PB and this exact model's PB independently.
@@ -596,6 +638,142 @@ class LapArchiveStore:
             )
         return cursor.rowcount > 0
 
+    # -- Relatorio pos-corrida -------------------------------------
+    def start_race_session(self, session: RaceSession, owner_key: str) -> None:
+        with self._connection() as db:
+            db.execute(
+                """INSERT OR IGNORE INTO race_sessions
+                   (session_key, owner_key, track, category, car_model,
+                    driver_name, session_number, started_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    session.session_key, owner_key, session.track,
+                    session.category, session.car_model,
+                    session.driver_name, session.session_number,
+                    session.started_at or time.time(),
+                ),
+            )
+
+    def record_race_lap(self, session_key: str, lap: RaceLap) -> None:
+        if not session_key or lap.lap_number <= 0:
+            return
+        with self._connection() as db:
+            db.execute(
+                """INSERT OR REPLACE INTO race_laps
+                   (session_key, lap_number, lap_seconds, sector1,
+                    sector2, sector3, pit, invalid, position,
+                    position_in_class, fuel_fraction,
+                    virtual_energy_fraction, penalties, saved_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    session_key, lap.lap_number, lap.lap_seconds,
+                    lap.sector1, lap.sector2, lap.sector3,
+                    1 if lap.pit else 0, 1 if lap.invalid else 0,
+                    lap.position, lap.position_in_class,
+                    lap.fuel_fraction, lap.virtual_energy_fraction,
+                    lap.penalties, lap.saved_at or time.time(),
+                ),
+            )
+
+    def finish_race_session(
+        self, session_key: str, *, keep_sessions: int = 50
+    ) -> None:
+        if not session_key:
+            return
+        with self._connection() as db:
+            db.execute(
+                """UPDATE race_sessions
+                   SET ended_at=?, finished=1 WHERE session_key=?""",
+                (time.time(), session_key),
+            )
+            # Sessao sem nenhuma volta nao vira relatorio.
+            db.execute(
+                """DELETE FROM race_sessions WHERE session_key=?
+                   AND session_key NOT IN (SELECT session_key FROM race_laps)""",
+                (session_key,),
+            )
+            keep = max(1, min(500, int(keep_sessions or 50)))
+            rows = db.execute(
+                """SELECT session_key FROM race_sessions
+                   ORDER BY started_at DESC LIMIT -1 OFFSET ?""",
+                (keep,),
+            ).fetchall()
+            for row in rows:
+                db.execute(
+                    "DELETE FROM race_laps WHERE session_key=?",
+                    (row["session_key"],),
+                )
+                db.execute(
+                    "DELETE FROM race_sessions WHERE session_key=?",
+                    (row["session_key"],),
+                )
+
+    def race_sessions(
+        self, owner_key: str | None = None, *, limit: int = 100
+    ) -> list[RaceSession]:
+        with self._connection() as db:
+            rows = db.execute(
+                """SELECT s.*, COUNT(l.lap_number) AS lap_count
+                   FROM race_sessions s
+                   LEFT JOIN race_laps l ON l.session_key=s.session_key
+                   WHERE s.owner_key=?
+                   GROUP BY s.session_key
+                   ORDER BY s.started_at DESC LIMIT ?""",
+                (owner_key or local_owner_key(), max(1, int(limit))),
+            ).fetchall()
+        return [
+            RaceSession(
+                session_key=str(row["session_key"]),
+                track=str(row["track"] or ""),
+                category=str(row["category"] or ""),
+                car_model=str(row["car_model"] or ""),
+                driver_name=str(row["driver_name"] or ""),
+                session_number=int(row["session_number"] or 0),
+                started_at=float(row["started_at"] or 0.0),
+                ended_at=float(row["ended_at"] or 0.0),
+                finished=bool(row["finished"]),
+                lap_count=int(row["lap_count"] or 0),
+            )
+            for row in rows
+        ]
+
+    def race_laps(self, session_key: str) -> list[RaceLap]:
+        with self._connection() as db:
+            rows = db.execute(
+                """SELECT * FROM race_laps WHERE session_key=?
+                   ORDER BY lap_number""",
+                (session_key,),
+            ).fetchall()
+        return [
+            RaceLap(
+                lap_number=int(row["lap_number"]),
+                lap_seconds=float(row["lap_seconds"] or 0.0),
+                sector1=float(row["sector1"] or 0.0),
+                sector2=float(row["sector2"] or 0.0),
+                sector3=float(row["sector3"] or 0.0),
+                pit=bool(row["pit"]),
+                invalid=bool(row["invalid"]),
+                position=int(row["position"] or 0),
+                position_in_class=int(row["position_in_class"] or 0),
+                fuel_fraction=row["fuel_fraction"],
+                virtual_energy_fraction=row["virtual_energy_fraction"],
+                penalties=int(row["penalties"] or 0),
+                saved_at=float(row["saved_at"] or 0.0),
+            )
+            for row in rows
+        ]
+
+    def delete_race_session(self, session_key: str) -> bool:
+        with self._connection() as db:
+            db.execute(
+                "DELETE FROM race_laps WHERE session_key=?", (session_key,)
+            )
+            cursor = db.execute(
+                "DELETE FROM race_sessions WHERE session_key=?",
+                (session_key,),
+            )
+        return cursor.rowcount > 0
+
     def copy_profiles_to_local(self) -> int:
         """Copy existing profile records into the local-only profile without deleting originals."""
         with self._connection() as db:
@@ -734,6 +912,7 @@ class LapRecorder:
         self._pending_contaminated = False
         self._last_session: Any | None = None
         self._last_driver: Any | None = None
+        self.report_settings = normalize_report_settings(None)
 
     def set_owner_key(self, owner_key: str) -> None:
         normalized = _clean(owner_key) or "offline"
@@ -797,6 +976,24 @@ class LapRecorder:
             self._track = _clean(getattr(session, "track_name", ""))
             self._session = int(getattr(session, "session", 0) or 0)
             self._driver_slot = int(getattr(driver, "slot_id", -1))
+            if self._report_recording_enabled():
+                self.store.start_race_session(
+                    RaceSession(
+                        session_key=self._session_key,
+                        track=self._track,
+                        category=_clean(getattr(driver, "vehicle_class", "")),
+                        car_model=_clean(
+                            getattr(driver, "vehicle_model", "")
+                            or getattr(driver, "vehicle_name", "")
+                        ),
+                        driver_name=_clean(
+                            getattr(driver, "driver_name", "")
+                        ),
+                        session_number=self._session,
+                        started_at=time.time(),
+                    ),
+                    self._owner_key,
+                )
         self._driver_name = _clean(getattr(driver, "driver_name", ""))
         if self._driver_slot != int(getattr(driver, "slot_id", -1)):
             self._samples.clear()
@@ -875,6 +1072,7 @@ class LapRecorder:
             and scoring_laps > self._pending_scoring_laps
             and now - self._pending_since >= 1.0
         ):
+            self._record_race_lap(session, driver)
             record = None
             if not self._pending_contaminated:
                 record = self._complete_lap(
@@ -922,6 +1120,55 @@ class LapRecorder:
         if bool(getattr(session, "race_finished", False)):
             self.finish_session()
         return saved
+
+    def _report_recording_enabled(self) -> bool:
+        settings = normalize_report_settings(self.report_settings)
+        if settings["record_all_sessions"]:
+            return True
+        return session_kind(self._session) == "race"
+
+    def _record_race_lap(self, session: Any, driver: Any) -> None:
+        """Grava a volta que acabou de fechar para o relatorio.
+
+        Vale tambem volta de pit/invalida: o relatorio mostra e a
+        configuracao da aba decide se entra na media. A referencia
+        do Delta continua so com volta limpa valida.
+        """
+        if not self._session_key or not self._report_recording_enabled():
+            return
+        if self._pending_scoring_laps is None:
+            return
+        lap_seconds = float(getattr(driver, "last_lap_s", 0.0) or 0.0)
+        if not (0.0 < lap_seconds < 3600.0) or not math.isfinite(lap_seconds):
+            return
+        def _fraction(value: Any) -> float | None:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return None
+            return number if math.isfinite(number) else None
+        self.store.record_race_lap(
+            self._session_key,
+            RaceLap(
+                lap_number=int(self._pending_scoring_laps) + 1,
+                lap_seconds=lap_seconds,
+                sector1=float(getattr(driver, "last_sector1_s", 0.0) or 0.0),
+                sector2=float(getattr(driver, "last_sector2_s", 0.0) or 0.0),
+                sector3=float(getattr(driver, "last_sector3_s", 0.0) or 0.0),
+                pit=bool(self._pending_contaminated),
+                invalid=bool(getattr(driver, "last_lap_invalidated", False)),
+                position=int(getattr(driver, "position", 0) or 0),
+                position_in_class=int(
+                    getattr(driver, "position_in_class", 0) or 0
+                ),
+                fuel_fraction=_fraction(getattr(driver, "fuel_fraction", None)),
+                virtual_energy_fraction=_fraction(
+                    getattr(driver, "virtual_energy_fraction", None)
+                ),
+                penalties=int(getattr(driver, "penalties", 0) or 0),
+                saved_at=time.time(),
+            ),
+        )
 
     def _complete_lap(
         self,
@@ -1053,6 +1300,17 @@ class LapRecorder:
         # antes do prazo de confirmacao.
         if (
             self._pending_samples is not None
+            and self._last_session is not None
+            and self._last_driver is not None
+            and (
+                self._pending_scoring_laps is None
+                or (self._last_scoring_laps or 0) > self._pending_scoring_laps
+                or bool(getattr(self._last_session, "race_finished", False))
+            )
+        ):
+            self._record_race_lap(self._last_session, self._last_driver)
+        if (
+            self._pending_samples is not None
             and not self._pending_contaminated
             and self._last_session is not None
             and self._last_driver is not None
@@ -1070,6 +1328,12 @@ class LapRecorder:
             if record is not None:
                 self.store.save_if_better(record)
         self._pending_contaminated = False
+        if self._session_key:
+            settings = normalize_report_settings(self.report_settings)
+            self.store.finish_race_session(
+                self._session_key,
+                keep_sessions=settings["keep_sessions"],
+            )
         if self._session_key and self._session_key != self._last_finished_key:
             self._last_finished_key = self._session_key
         self._session_key = ""

@@ -14,12 +14,14 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QLineEdit,
     QInputDialog,
     QLabel,
     QMainWindow,
@@ -41,7 +43,8 @@ from src.ui.error_log import log_error
 from src.ui.layout_transfer import DEFAULT_LAYOUT_FILENAMES
 from src.ui.menu_row import MenuRow
 from src.ui.performance import normalize_fps
-from src.ui.presets import preset_items, preset_theme, preset_widget_states
+from src.laps.race_report import normalize_report_settings
+from src.ui.race_report_page import RaceReportPage
 from src.ui.theme import (
     build_editor_stylesheet,
     build_menu_stylesheet,
@@ -154,12 +157,26 @@ class MainMenuWindow(QMainWindow):
         self.content_tabs.setObjectName("menuTabs")
         self.content_tabs.addTab(self._build_widget_grid(), tr("Overlays"))
         self.lap_archive_page = LapArchivePage(self)
+        # Relatorio pos-corrida em aba propria, antes de Voltas,
+        # com a configuracao dele na propria aba.
+        self.race_report_page = RaceReportPage(
+            self.lap_archive_page.store,
+            self.lap_archive_page.owner_key,
+            self._race_report_settings,
+            self._set_race_report_settings,
+            self,
+        )
+        self.race_report_page.setMinimumHeight(440)
+        self.content_tabs.addTab(
+            self.race_report_page, tr("Relatório pós-corrida")
+        )
         # Altura mínima para a tabela de voltas continuar usável dentro
         # da rolagem única da página.
         self.lap_archive_page.setMinimumHeight(440)
         self.content_tabs.addTab(self.lap_archive_page, tr("Voltas"))
         self.lap_recorder = LapRecorder(self.lap_archive_page.store)
         self.lap_recorder.set_owner_key(self.lap_archive_page.owner_key)
+        self.lap_recorder.report_settings = self._race_report_settings()
         self.lap_archive_page.reference_deleted.connect(
             self.lap_recorder.discard_pending_lap
         )
@@ -209,6 +226,11 @@ class MainMenuWindow(QMainWindow):
 
         QTimer.singleShot(600, self._maybe_welcome)
         self.overlay_manager.profile_changed.connect(self._profile_applied)
+        preset_changed = getattr(
+            self.overlay_manager, "preset_changed", None
+        )
+        if preset_changed is not None:
+            preset_changed.connect(self._preset_applied)
 
     def _build_header(self) -> QWidget:
         box = QFrame()
@@ -542,27 +564,56 @@ class MainMenuWindow(QMainWindow):
             self._labeled_field("Idioma:", self.language_combo), 1
         )
         self.preset_combo = QComboBox()
-        self.preset_combo.addItem(tr("Escolher..."), "")
-        for preset_id, preset_name in preset_items():
-            self.preset_combo.addItem(tr(preset_name), preset_id)
+        # Nomes proprios nao sao traduzidos item a item; os prontos
+        # entram ja traduzidos em _reload_presets.
+        self.preset_combo.setProperty("_sf_i18n_skip", True)
         self.preset_combo.setMinimumWidth(128)
         self.preset_combo.setToolTip(
-            "Aplica um conjunto de widgets e o tema do preset na hora, "
-            "preservando geometria, cores manuais e cores semânticas."
+            "Preset unido ao perfil: cada um guarda overlays, "
+            "posições, tamanhos e tema próprios. O Geral é o padrão. "
+            "Mexer nos overlays com um preset ativo grava nele."
         )
-        saved_preset = self.preset_combo.findData(
-            str(self.overlay_manager.config_data.get("layout_preset", "") or "")
-        )
-        if saved_preset >= 0:
-            self.preset_combo.blockSignals(True)
-            self.preset_combo.setCurrentIndex(saved_preset)
-            self.preset_combo.blockSignals(False)
+        self._reload_presets()
         # activated (não currentIndexChanged): permite reaplicar o preset
         # já selecionado, que é como ele abre quando já foi salvo.
         self.preset_combo.activated.connect(self._apply_preset)
         appearance_controls.addWidget(
             self._labeled_field("Preset:", self.preset_combo), 1
         )
+        self.add_preset_button = QPushButton("Novo preset")
+        self.add_preset_button.setToolTip(
+            "Cria um preset seu a partir dos overlays e posições atuais."
+        )
+        self.add_preset_button.clicked.connect(self._create_preset)
+        self.duplicate_preset_button = QPushButton("Duplicar")
+        self.duplicate_preset_button.setToolTip(
+            "Duplica o preset selecionado com outro nome."
+        )
+        self.duplicate_preset_button.clicked.connect(
+            self._duplicate_preset
+        )
+        self.rename_preset_button = QPushButton("Renomear preset")
+        self.rename_preset_button.clicked.connect(self._rename_preset)
+        self.delete_preset_button = QPushButton("Excluir preset")
+        self.delete_preset_button.clicked.connect(self._delete_preset)
+        self.auto_preset_button = QPushButton("Automático")
+        self.auto_preset_button.setToolTip(
+            "Liga este preset sozinho pelo carro e/ou pela pista. "
+            "Escolha manual vence na sessão."
+        )
+        self.auto_preset_button.clicked.connect(self._edit_preset_auto)
+        for button in (
+            self.add_preset_button,
+            self.duplicate_preset_button,
+            self.rename_preset_button,
+            self.delete_preset_button,
+            self.auto_preset_button,
+        ):
+            button.setObjectName("toolbarButton")
+            appearance_controls.addWidget(
+                button, 0, Qt.AlignmentFlag.AlignBottom
+            )
+        self._update_preset_buttons()
         layout.addWidget(appearance_group)
 
         # --- Unidades: temperatura, velocidade e comprimento -----
@@ -698,6 +749,10 @@ class MainMenuWindow(QMainWindow):
                 )
         if hasattr(self, "lap_archive_page"):
             self.lap_archive_page.retranslate()
+        if hasattr(self, "race_report_page"):
+            self.race_report_page.retranslate()
+        if hasattr(self, "preset_combo"):
+            self._reload_presets()
         self._reload_profiles()
         self.edit_mode_button.setText(
             tr("Modo edição: LIGADO")
@@ -1165,35 +1220,212 @@ class MainMenuWindow(QMainWindow):
 
         run_check()
 
+    def _reload_presets(self, selected_id: str | None = None) -> None:
+        if not hasattr(self, "preset_combo"):
+            return
+        selected_id = selected_id or self.overlay_manager.active_preset_id
+        self.preset_combo.blockSignals(True)
+        self.preset_combo.clear()
+        selected_index = 0
+        for index, (preset_id, name, builtin) in enumerate(
+            self.overlay_manager.preset_items()
+        ):
+            self.preset_combo.addItem(
+                tr(name) if builtin else name, preset_id
+            )
+            if preset_id == selected_id:
+                selected_index = index
+        self.preset_combo.setCurrentIndex(selected_index)
+        self.preset_combo.blockSignals(False)
+        self._update_preset_buttons()
+
+    def _update_preset_buttons(self) -> None:
+        if not hasattr(self, "delete_preset_button"):
+            return
+        preset_id = str(self.preset_combo.currentData() or "")
+        builtin = preset_id in {
+            "geral", "treino", "corrida", "streamer", "minimalista",
+        }
+        self.rename_preset_button.setEnabled(bool(preset_id) and not builtin)
+        self.delete_preset_button.setEnabled(bool(preset_id) and not builtin)
+
+    def _preset_applied(self, preset_id: str) -> None:
+        self._reload_presets(preset_id)
+
     def _apply_preset(self, index: int) -> None:
         preset_id = str(self.preset_combo.itemData(index) or "")
         if not preset_id:
             return
-        failures = []
-        for widget_id, enabled in preset_widget_states(preset_id).items():
-            try:
-                self.overlay_manager.set_widget_enabled(widget_id, enabled)
-                if widget_id in self.rows:
-                    self.rows[widget_id].set_enabled_state(enabled)
-            except Exception as exc:
-                failures.append(widget_id)
-                log_error(f"aplicar preset {preset_id} em {widget_id}", exc)
-        theme_id = preset_theme(preset_id)
-        if theme_id:
-            # Preset promete preservar personalizações: tema conservador
-            # (linha de base). Só a troca manual de tema é explícita.
-            resolved = self.overlay_manager.apply_theme(
-                theme_id, explicit=False
+        try:
+            self.overlay_manager.apply_layout_preset(preset_id)
+        except Exception as exc:
+            log_error(f"aplicar preset {preset_id}", exc)
+            QMessageBox.critical(
+                self, tr("Erro ao aplicar preset"), str(exc)
             )
-            self._apply_style(resolved)
-            current = self.theme_combo.findData(theme_id)
-            if current >= 0:
-                self.theme_combo.blockSignals(True)
-                self.theme_combo.setCurrentIndex(current)
-                self.theme_combo.blockSignals(False)
-        if not failures:
-            self.overlay_manager.config_data["layout_preset"] = preset_id
+        self._reload_presets(
+            self.overlay_manager.active_preset_id
+        )
+        self._profile_applied(self.overlay_manager.active_profile_id)
+
+    def _create_preset(self) -> None:
+        name, accepted = self._translated_text_dialog(
+            "Novo preset", "Nome do preset personalizado:"
+        )
+        if not accepted or not name.strip():
+            return
+        try:
+            preset_id = self.overlay_manager.create_preset(name)
+            self.overlay_manager.apply_layout_preset(preset_id)
+        except Exception as exc:
+            QMessageBox.critical(
+                self, tr("Erro ao criar preset"), str(exc)
+            )
+
+    def _duplicate_preset(self) -> None:
+        source_id = str(self.preset_combo.currentData() or "")
+        if not source_id:
+            return
+        name, accepted = self._translated_text_dialog(
+            "Duplicar preset",
+            "Nome do novo preset:",
+            self.preset_combo.currentText(),
+        )
+        if not accepted or not name.strip():
+            return
+        try:
+            preset_id = self.overlay_manager.create_preset(
+                name, duplicate_from=source_id
+            )
+            self.overlay_manager.apply_layout_preset(preset_id)
+        except Exception as exc:
+            QMessageBox.critical(
+                self, tr("Erro ao duplicar preset"), str(exc)
+            )
+
+    def _rename_preset(self) -> None:
+        preset_id = str(self.preset_combo.currentData() or "")
+        if not preset_id:
+            return
+        name, accepted = self._translated_text_dialog(
+            "Renomear preset",
+            "Novo nome do preset:",
+            self.preset_combo.currentText(),
+        )
+        if not accepted or not name.strip():
+            return
+        try:
+            self.overlay_manager.rename_preset(preset_id, name)
+            self._reload_presets(preset_id)
+        except Exception as exc:
+            QMessageBox.critical(
+                self, tr("Erro ao renomear preset"), str(exc)
+            )
+
+    def _delete_preset(self) -> None:
+        preset_id = str(self.preset_combo.currentData() or "")
+        if not preset_id:
+            return
+        name = self.preset_combo.currentText()
+        answer = QMessageBox.question(
+            self,
+            tr("Excluir preset"),
+            tr("Excluir permanentemente o preset '{name}'?").format(
+                name=name
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.overlay_manager.delete_preset(preset_id)
+            self._reload_presets(
+                self.overlay_manager.active_preset_id
+            )
+        except Exception as exc:
+            QMessageBox.critical(
+                self, tr("Erro ao excluir preset"), str(exc)
+            )
+
+    def _edit_preset_auto(self) -> None:
+        """Regra automática do preset: carro e/ou pista."""
+        preset_id = str(self.preset_combo.currentData() or "")
+        if not preset_id:
+            return
+        rule = self.overlay_manager.preset_auto_rule(preset_id)
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Preset automático por carro e pista"))
+        layout = QVBoxLayout(dialog)
+        note = QLabel(
+            tr(
+                "Com a regra ligada, este preset entra sozinho "
+                "quando o carro e/ou a pista casarem. Deixe um "
+                "campo vazio para valer para qualquer um. Escolha "
+                "manual de preset ou perfil vence na sessão."
+            )
+        )
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        global_toggle = QCheckBox(
+            tr("Usar presets automáticos")
+        )
+        global_toggle.setChecked(
+            bool(self.overlay_manager.config_data.get(
+                "auto_presets_enabled", True
+            ))
+        )
+        layout.addWidget(global_toggle)
+        enabled_toggle = QCheckBox(
+            tr("Ligar '{name}' automaticamente").format(
+                name=self.preset_combo.currentText()
+            )
+        )
+        enabled_toggle.setChecked(bool(rule.get("enabled", False)))
+        layout.addWidget(enabled_toggle)
+        car_field = QLineEdit(str(rule.get("car", "") or ""))
+        car_field.setPlaceholderText(
+            tr("Carro (ex.: Ferrari 296) — vazio = qualquer")
+        )
+        layout.addWidget(self._labeled_field("Carro:", car_field))
+        track_field = QLineEdit(str(rule.get("track", "") or ""))
+        track_field.setPlaceholderText(
+            tr("Pista (ex.: Le Mans) — vazio = qualquer")
+        )
+        layout.addWidget(self._labeled_field("Pista:", track_field))
+        buttons = QHBoxLayout()
+        cancel = QPushButton(tr("Cancelar"))
+        cancel.clicked.connect(dialog.reject)
+        save = QPushButton(tr("Salvar"))
+        save.clicked.connect(dialog.accept)
+        buttons.addWidget(cancel)
+        buttons.addWidget(save)
+        layout.addLayout(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        self.overlay_manager.set_auto_presets_enabled(
+            global_toggle.isChecked()
+        )
+        self.overlay_manager.set_preset_auto(
+            preset_id,
+            enabled=enabled_toggle.isChecked(),
+            car=car_field.text(),
+            track=track_field.text(),
+        )
+
+    def _race_report_settings(self) -> dict:
+        return normalize_report_settings(
+            self.overlay_manager.config_data.get("race_report")
+        )
+
+    def _set_race_report_settings(self, settings: dict) -> None:
+        normalized = normalize_report_settings(settings)
+        self.overlay_manager.config_data["race_report"] = normalized
         self.overlay_manager.save_config()
+        recorder = getattr(self, "lap_recorder", None)
+        if recorder is not None:
+            recorder.report_settings = normalized
 
     def _toggle_demo(self, enabled: bool) -> None:
         from PySide6.QtCore import QTimer
@@ -1294,9 +1526,11 @@ class MainMenuWindow(QMainWindow):
         saved = self.lap_recorder.observe(session)
         if saved:
             self.lap_archive_page.refresh_local_records()
+            self.race_report_page.refresh()
 
     def finish_lap_recording(self) -> None:
         self.lap_recorder.finish_session()
+        self.race_report_page.refresh()
 
     def _toggle_widget(self, widget_id: str, enabled: bool) -> None:
         try:
