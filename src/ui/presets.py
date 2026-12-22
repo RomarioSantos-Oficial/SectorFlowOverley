@@ -17,6 +17,8 @@ import re
 from copy import deepcopy
 from typing import Any
 
+from src.widget.base.config_defaults import config_bool
+
 PRESETS: dict[str, dict] = {
     "geral": {
         "name": "Geral",
@@ -90,7 +92,7 @@ def _clean_name(name: Any) -> str:
 def _auto_rule(raw: Any) -> dict[str, Any]:
     rule = raw if isinstance(raw, dict) else {}
     return {
-        "enabled": bool(rule.get("enabled", False)),
+        "enabled": config_bool(rule.get("enabled", False), False),
         "car": _clean_name(rule.get("car", "")),
         "track": _clean_name(rule.get("track", "")),
     }
@@ -155,8 +157,11 @@ def ensure_layout_presets(config: dict[str, Any]) -> bool:
     if active not in presets:
         config["layout_preset"] = DEFAULT_PRESET_ID
         changed = True
-    if not isinstance(config.get("auto_presets_enabled"), bool):
-        config["auto_presets_enabled"] = True
+    normalized_auto = config_bool(
+        config.get("auto_presets_enabled", True), True
+    )
+    if config.get("auto_presets_enabled") is not normalized_auto:
+        config["auto_presets_enabled"] = normalized_auto
         changed = True
     return changed
 
@@ -343,7 +348,7 @@ def match_auto_preset(
     Regra precisa vence regra genérica: carro+pista > só carro >
     só pista. Empate fica com o primeiro na ordem da lista.
     """
-    if not config.get("auto_presets_enabled", True):
+    if not config_bool(config.get("auto_presets_enabled", True), True):
         return None
     if not _clean_name(car) and not _clean_name(track):
         return None

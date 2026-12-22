@@ -61,27 +61,27 @@ class WiringTests(unittest.TestCase):
             "src/widget/delta/delta_editor.py",
             "src/widget/battery/battery_editor.py",
         ):
-            self.assertIn('"K"', (ROOT / rel).read_text(), rel)
+            self.assertIn('"K"', (ROOT / rel).read_text(encoding="utf-8"), rel)
         for rel in (
             "src/widget/radar/radar_editor.py",
             "src/widget/map/map_editor.py",
         ):
-            text = (ROOT / rel).read_text()
+            text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn('"length_unit"', text, rel)
             self.assertIn("length_to_meters", text, rel)
 
     def test_global_menu_and_manager(self) -> None:
-        menu = (ROOT / "src/ui/main_menu_window.py").read_text()
+        menu = (ROOT / "src/ui/main_menu_window.py").read_text(encoding="utf-8")
         self.assertIn('"Unidades"', menu)
         self.assertIn("apply_units", menu)
-        manager = (ROOT / "src/ui/overlay_manager.py").read_text()
+        manager = (ROOT / "src/ui/overlay_manager.py").read_text(encoding="utf-8")
         for widget_id in ("weather", "tires", "delta", "battery",
                           "driver_panel", "radar", "map"):
             self.assertIn(f'"{widget_id}"', manager)
 
     def test_defaults_carry_unit_keys(self) -> None:
         data = json.loads(
-            (ROOT / "src/config/widgets.json").read_text())
+            (ROOT / "src/config/widgets.json").read_text(encoding="utf-8"))
         defaults = data["defaults"]
         for widget_id in ("delta", "battery", "weather", "tires"):
             self.assertIn("temperature_unit", defaults[widget_id])
@@ -91,7 +91,7 @@ class WiringTests(unittest.TestCase):
     def test_new_labels_translated(self) -> None:
         for lang in ("de", "en", "es", "fr", "it", "ko", "pl", "zh_CN"):
             data = json.loads((ROOT / "src/i18n/locales"
-                               / f"{lang}.json").read_text())
+                               / f"{lang}.json").read_text(encoding="utf-8"))
             for key in ("Velocidade:", "Comprimento:", "Polegadas",
                         "Unidade de temperatura:",
                         "Unidade de comprimento:"):

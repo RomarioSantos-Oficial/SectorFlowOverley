@@ -47,7 +47,11 @@ class TyresLayoutUnitTests(unittest.TestCase):
         from PySide6.QtGui import QMouseEvent
         widget = TyresWidget("tires", self._default_config())
         widget.set_edit_mode(True)
-        widget.setGeometry(10, 10, 320, 240)
+        # Altura acima do minimo do conteudo em qualquer fonte da
+        # maquina (Segoe UI no Windows, substituta no Linux): o
+        # que se prova e o clique nao mudar o tamanho, nao o
+        # layout caber numa altura fixa de outra plataforma.
+        widget.setGeometry(10, 10, 320, 340)
         emitted = []
         widget.geometry_changed.connect(lambda *a: emitted.append(a))
         def mouse(kind, x, y):
@@ -57,13 +61,13 @@ class TyresLayoutUnitTests(unittest.TestCase):
                                Qt.KeyboardModifier.NoModifier)
         widget.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, 50, 50))
         widget.mouseReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 50, 50))
-        self.assertEqual((widget.width(), widget.height()), (320, 240))
+        self.assertEqual((widget.width(), widget.height()), (320, 340))
         self.assertEqual(emitted, [])
         # Arrastar de verdade move e emite, sem mudar o tamanho.
         widget.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, 50, 50))
         widget.mouseMoveEvent(mouse(QEvent.Type.MouseMove, 90, 70))
         widget.mouseReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 90, 70))
-        self.assertEqual((widget.width(), widget.height()), (320, 240))
+        self.assertEqual((widget.width(), widget.height()), (320, 340))
         self.assertEqual(len(emitted), 1)
         widget.close()
 
@@ -159,10 +163,21 @@ class TyresLayoutUnitTests(unittest.TestCase):
                         unit=unit, font=font_name, size=font_size
                     ):
                         config = self._default_config()
+                        # Fonte/tamanho proprios do elemento vencem
+                        # os gerais no desenho; o teste precisa
+                        # mudar os dois para medir o que desenha.
                         config.update(
                             temperature_unit=unit,
                             font_name=font_name,
                             font_size=font_size,
+                            brake_temp_font_name=font_name,
+                            brake_temp_font_size=max(
+                                1, round(font_size * 0.72)
+                            ),
+                            brake_pressure_font_name=font_name,
+                            brake_pressure_font_size=max(
+                                1, round(font_size * 0.55)
+                            ),
                         )
                         size = tyres_font_sizes(config, 1.0)["brake"]
                         need = max(

@@ -64,11 +64,19 @@ class LapArchiveRecoveryTests(unittest.TestCase):
 class PendingLapFlushTests(unittest.TestCase):
     def test_finish_session_saves_pending_lap(self) -> None:
         saved = []
+        race_laps = []
+        finished = []
 
         class FakeStore:
             def save_if_better(self, record):
                 saved.append(record)
                 return [record]
+
+            def record_race_lap(self, session_key, lap):
+                race_laps.append((session_key, lap))
+
+            def finish_race_session(self, session_key, *, keep_sessions=50):
+                finished.append((session_key, keep_sessions))
 
         recorder = LapRecorder(FakeStore())  # type: ignore[arg-type]
         recorder._session_key = "sessao"
@@ -98,6 +106,12 @@ class PendingLapFlushTests(unittest.TestCase):
         recorder.finish_session()
         self.assertEqual(len(saved), 1)
         self.assertEqual(saved[0].lap_seconds, 90.0)
+        # A mesma volta pendente tambem entra no relatorio pos-corrida.
+        self.assertEqual(len(race_laps), 1)
+        self.assertEqual(race_laps[0][0], "sessao")
+        self.assertEqual(race_laps[0][1].lap_number, 4)
+        self.assertEqual(race_laps[0][1].lap_seconds, 90.0)
+        self.assertEqual(finished, [("sessao", 50)])
 
 
 class UserDataDirectoryTests(unittest.TestCase):
