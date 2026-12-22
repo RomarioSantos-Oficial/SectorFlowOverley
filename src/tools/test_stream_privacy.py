@@ -256,6 +256,14 @@ class PrivacyTriggerTests(unittest.TestCase):
             self.assertIn("/privacy-state?ts=", page)
             self.assertIn("cache:'no-store'", page)
             self.assertIn("setInterval(poll,400)", page)
+            # Sair da garagem limpa html E body: limpar so o body
+            # deixava o html #000 do CSS e o OBS mostrava retangulo
+            # preto do tamanho da fonte (print da Joana 2026-12-22).
+            self.assertIn(
+                "document.documentElement.style.background='transparent'",
+                page)
+            self.assertIn(
+                "document.documentElement.style.background='#000'", page)
         self.assertEqual(PRIVACY_STATE_PATH, "/privacy-state")
         self.assertEqual(
             privacy_state_payload(True, "active_garage", 3),

@@ -35,6 +35,14 @@ except ImportError:  # Permite executar o código-fonte sem a dependência opcio
     Zeroconf = None
 
 
+# PNG 1x1 totalmente transparente: frame sem quadro novo nunca pode
+# segurar o quadro preto da protecao na fonte do OBS.
+_TRANSPARENT_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+    "0000000a49444154789c6360000000020001e221bc330000000049454e44ae426082"
+)
+
+
 def _safe_int(value: Any, default: int) -> int:
     """int() defensivo: texto manual na config nao derruba o servidor."""
     try:
@@ -363,12 +371,11 @@ class UrlServerWidget(QWidget):
                         return
                     with owner._lock: payload = owner.frames.get(key)
                     if payload is None:
-                        # Widget publicado e cliente reconhecido, mas o
-                        # primeiro frame ainda aguarda o timer da interface.
-                        self.send_response(204)
-                        self.send_header("Cache-Control", "no-store, no-cache")
-                        self.end_headers()
-                        return
+                        # Sem quadro novo (ex.: acabou de sair da
+                        # garagem): transparente total, nunca 204 --
+                        # com 204 o OBS segurava o quadro preto da
+                        # protecao na tela (print da Joana).
+                        payload = _TRANSPARENT_PNG
                     self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 else: self._send_not_found()
             def _send_not_found(self):
