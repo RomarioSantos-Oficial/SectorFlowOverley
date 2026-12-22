@@ -1563,20 +1563,40 @@ class TyresWidget(QWidget):
                 )
             ),
         )
+        # Os cartões do pneu e do freio podem alargar pelo texto
+        # medido (fonte, tamanho, unidade, sinal/dígitos); a escala
+        # do painel inteiro tem de contar essa largura real, senão
+        # o conjunto estoura ou a fonte maior é espremida de volta.
+        fit_denominator = tyres_panel_design_width(self.config)
+        # Ancorar a escala pedida na referência de desenho salva:
+        # quando uma fonte cresce, janela e desenho crescem na
+        # mesma proporção e reference/fit compensa, mantendo a
+        # escala constante. Sem isso, em fonte mais estreita que a
+        # substituta do Linux (Segoe UI real no Windows), o regime
+        # trocava de requested (largura/390) para fit
+        # (largura/desenho) ao editar e todos os outros textos
+        # cresciam junto. Sem referência, fator 1: visual igual.
+        try:
+            reference = float(
+                self.config.get("column_width_reference_total") or 0
+            )
+        except (TypeError, ValueError):
+            reference = 0.0
+        anchor = (
+            min(2.0, max(0.5, reference / fit_denominator))
+            if reference > 0 and fit_denominator > 0
+            else 1.0
+        )
         requested_scale = max(
             minimum,
             min(
                 maximum,
                 self.width()
                 / self.BASE_WIDTH
-                * internal,
+                * internal
+                * anchor,
             ),
         )
-        # Os cartões do pneu e do freio podem alargar pelo texto
-        # medido (fonte, tamanho, unidade, sinal/dígitos); a escala
-        # do painel inteiro tem de contar essa largura real, senão
-        # o conjunto estoura ou a fonte maior é espremida de volta.
-        fit_denominator = tyres_panel_design_width(self.config)
         fit_scale = max(
             0.05,
             self.width() / max(1.0, fit_denominator),

@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover
 if QApplication is not None:
     _APP = QApplication.instance() or QApplication([])
     from src.widget.base.text_fit import (
+        bounded_text_width,
         clamp_geometry,
         clamp_window_size,
         common_fit_factor,
@@ -107,6 +108,20 @@ class TextFitPureTests(unittest.TestCase):
         widths, factor = fit_header_layout([50.0, 50.0], 400.0)
         self.assertEqual(factor, 1.0)
         self.assertAlmostEqual(sum(widths), 400.0)
+
+    def test_bounded_text_width_ignores_absurd_bounds(self) -> None:
+        # Windows/offscreen: boundingRect absurdo com avanço normal
+        # não pode derrubar o ajuste de fonte até 1px (Tyres).
+        self.assertLessEqual(
+            bounded_text_width(80.0, -1e12, 1e12, 1e12, 30), 140.0)
+        self.assertLessEqual(
+            bounded_text_width(
+                80.0, float("-inf"), float("inf"), float("inf"), 30),
+            110.0)
+        # Overhang legítimo continua contando.
+        self.assertAlmostEqual(
+            bounded_text_width(80.0, -2.0, 83.0, 85.0, 30), 90.0)
+        self.assertEqual(bounded_text_width(0.0, -5.0, 5.0, 10.0, 30), 0.0)
 
     def test_no_floor_transborda(self) -> None:
         self.assertEqual(fitted_pixel_size(20, 200, 50), 5)
