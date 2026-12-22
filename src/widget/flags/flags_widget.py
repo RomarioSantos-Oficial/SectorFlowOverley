@@ -64,11 +64,12 @@ class RadarWidget(QWidget):
     """
     Radar idêntico ao desenho de referência, mas responsivo.
 
-    O tamanho base continua 160x60. Ao redimensionar o widget principal,
+    O tamanho base e 460x60, ocupando a largura do cartao. Ao
+    redimensionar o widget principal,
     mapa, carros, linhas e textos diminuem/aumentam juntos.
     """
 
-    BASE_WIDTH = 160
+    BASE_WIDTH = 460
     BASE_HEIGHT = 60
 
     def __init__(
@@ -81,6 +82,13 @@ class RadarWidget(QWidget):
         self.cars_data: list[FlagCar] = []
         self.player_is_yellow_hazard = False
         self.ui_scale = 1.0
+        self.background_color = QColor("#000000")
+        self.line_color = QColor("#FFFFFF")
+        self.text_color = QColor("#FFFFFF")
+        # Linhas LS/RS bem afastadas do centro: pista larga, com
+        # margem fora das linhas para mostrar carro fora da pista.
+        self.track_half_width_fraction = 0.38
+        self.show_player_marker = False
         self.setSizePolicy(
             QSizePolicy.Policy.Fixed,
             QSizePolicy.Policy.Fixed,
@@ -122,6 +130,62 @@ class RadarWidget(QWidget):
         self.player_is_yellow_hazard = bool(player_is_yellow_hazard)
         self.update()
 
+    def set_appearance(self, config: dict[str, Any]) -> None:
+        colors = config.get("colors", {})
+        if not isinstance(colors, dict):
+            colors = {}
+        self.background_color = QColor(colors.get("radar_background", "#000000"))
+        self.line_color = QColor(colors.get("radar_line", "#FFFFFF"))
+        self.text_color = QColor(colors.get("radar_text", "#FFFFFF"))
+        try:
+            percent = float(config.get("track_half_width_percent", 38.0))
+        except (TypeError, ValueError):
+            percent = 38.0
+        self.track_half_width_fraction = max(0.30, min(0.42, percent / 100.0))
+        self.show_player_marker = config_bool(
+            config.get("show_player_marker", False), False
+        )
+        self.update()
+
+    def lane_positions(self, width: float) -> tuple[float, float]:
+        center = width / 2.0
+        half = width * self.track_half_width_fraction
+        return center - half, center + half
+
+    def car_x(self, car: FlagCar, width: float) -> float:
+        """Posicao lateral absoluta na pista, estavel nas curvas.
+
+        O centro do radar e o centro da pista e LS/RS sao as bordas
+        reais (mTrackEdge). Nao subtrai a posicao lateral da
+        jogadora: era isso que fazia um carro parado fora da pista
+        trocar de lado quando ela fazia a curva ou mudava de faixa.
+        Dentro da pista fica entre as linhas; fora, alem da linha
+        do lado correspondente.
+        """
+        edge = abs(float(car.track_edge_m))
+        if edge > 0.5:
+            ratio = float(car.path_lateral_m) / edge
+        elif abs(float(car.path_lateral_m)) > 0.001:
+            ratio = float(car.path_lateral_m) / 7.0
+        else:
+            # Fonte sem posicao na pista (preview antigo): usa a
+            # posicao fisica apenas como fallback.
+            ratio = float(car.raw_pos_x) / 7.0
+        ratio = max(-1.28, min(1.28, ratio))
+        return width / 2.0 + ratio * width * self.track_half_width_fraction
+
+    @staticmethod
+    def car_track_distance(car: FlagCar) -> float:
+        """Distancia ao longo da pista: + a frente, - atras.
+
+        Nao usa a projecao fisica em relacao ao carro da jogadora,
+        que gira junto com ela nas curvas e fazia o causador variar
+        de lado/posicao no radar.
+        """
+        if abs(float(car.distance)) > 0.001:
+            return float(car.distance)
+        return -float(car.raw_pos_y)
+
     def sizeHint(self) -> QSize:
         return QSize(
             round(
@@ -141,9 +205,7 @@ class RadarWidget(QWidget):
         del event
 
         painter = QPainter(self)
-        painter.setRenderHint(
-            QPainter.RenderHint.Antialiasing
-        )
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         width = float(self.width())
         height = float(self.height())
@@ -153,228 +215,87 @@ class RadarWidget(QWidget):
         max_radar_distance = max(
             140.0,
             max(
-                (
-                    abs(car.raw_pos_y)
-                    if abs(car.raw_pos_y) > 0.001
-                    else abs(car.distance)
-                    for car in self.cars_data
-                ),
+                (abs(self.car_track_distance(car)) for car in self.cars_data),
                 default=0.0,
-            )
-            * 1.08,
+            ) * 1.08,
         )
 
-        # Deixa a faixa da pista mais larga e reserva uma margem visível para
-        # carros que ultrapassaram a borda (LS/RS).
-        left_lane = width * 0.20
-        right_lane = width * 0.80
+        # Fundo simples preto (editavel) e pista larga: LS/RS sao as
+        # bordas reais da pista, bem afastadas do meio, com margem
+        # dos dois lados para o carro fora da pista aparecer fora
+        # da linha, como no exemplo simples da Joana.
+        painter.fillRect(self.rect(), self.background_color)
+        left_lane, right_lane = self.lane_positions(width)
+        painter.setPen(QPen(self.line_color, max(1.0, 2.5 * scale)))
+        painter.drawLine(QPointF(left_lane, 0.0), QPointF(left_lane, height))
+        painter.drawLine(QPointF(right_lane, 0.0), QPointF(right_lane, height))
 
-        painter.setPen(
-            QPen(
-                QColor(0, 0, 0, 140),
-                max(1.0, 3.0 * scale),
-            )
-        )
-        painter.drawLine(
-            QPoint(
-                round(left_lane),
-                0,
-            ),
-            QPoint(
-                round(left_lane),
-                round(height),
-            ),
-        )
-        painter.drawLine(
-            QPoint(
-                round(right_lane),
-                0,
-            ),
-            QPoint(
-                round(right_lane),
-                round(height),
-            ),
-        )
-
-        dash_pen = QPen(
-            QColor(0, 0, 0, 100),
-            max(1.0, 2.0 * scale),
-            Qt.PenStyle.DashLine,
-        )
-        painter.setPen(dash_pen)
-        painter.drawLine(
-            QPoint(
-                round(center_x),
-                0,
-            ),
-            QPoint(
-                round(center_x),
-                round(height),
-            ),
-        )
-
-        painter.setPen(
-            QPen(
-                QColor(0, 0, 0, 180)
-            )
-        )
         font = painter.font()
-        font.setPixelSize(
-            max(
-                6,
-                round(9 * scale),
-            )
-        )
+        font.setPixelSize(max(6, round(9 * scale)))
         font.setBold(True)
         painter.setFont(font)
-
-        painter.save()
-        painter.translate(
-            width * 0.16,
-            center_y + 15 * scale,
+        painter.setPen(QPen(self.text_color))
+        label_y = max(9.0 * scale, height * 0.16)
+        painter.drawText(
+            QPointF(max(2.0, left_lane - 20 * scale), label_y), "LS"
         )
-        painter.rotate(-90)
-        painter.drawText(0, 0, "LS")
-        painter.restore()
-
-        painter.save()
-        painter.translate(
-            width * 0.94,
-            center_y + 15 * scale,
-        )
-        painter.rotate(-90)
-        painter.drawText(0, 0, "RS")
-        painter.restore()
-
-        car_width = max(
-            4.0,
-            10.0 * scale,
-        )
-        car_height = max(
-            9.0,
-            20.0 * scale,
-        )
-        car_radius = max(
-            1.0,
-            3.0 * scale,
+        painter.drawText(
+            QPointF(min(width - 18 * scale, right_lane + 4 * scale), label_y),
+            "RS",
         )
 
-        # Anel branco ao redor do jogador: o preto/vermelho do marcador
-        # não some sobre a faixa clara nem sobre o cartão amarelo.
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(
-            QPen(QColor(255, 255, 255, 235), max(1.0, 1.6 * scale))
-        )
-        ring = max(1.5, 2.0 * scale)
-        painter.drawRoundedRect(
-            QRectF(
-                center_x - car_width / 2 - ring,
-                center_y - car_height / 2 - ring,
-                car_width + 2 * ring,
-                car_height + 2 * ring,
-            ),
-            car_radius + ring,
-            car_radius + ring,
-        )
-        painter.setBrush(
-            QBrush(
-                QColor(229, 57, 53)
-                if self.player_is_yellow_hazard
-                else QColor(0, 0, 0)
-            )
-        )
-        painter.setPen(
-            QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale))
-        )
-        painter.drawRoundedRect(
-            QRectF(
-                center_x - car_width / 2,
-                center_y - car_height / 2,
-                car_width,
-                car_height,
-            ),
-            car_radius,
-            car_radius,
-        )
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor(255, 255, 255, 235)))
-        painter.drawPolygon(
-            QPolygonF(
-                (
-                    QPointF(center_x - car_width * 0.28, center_y - car_height * 0.22),
-                    QPointF(center_x, center_y - car_height * 0.48),
-                    QPointF(center_x + car_width * 0.28, center_y - car_height * 0.22),
+        car_width = max(4.0, 10.0 * scale)
+        car_height = max(9.0, 20.0 * scale)
+        car_radius = max(1.0, 3.0 * scale)
+
+        if self.show_player_marker:
+            # Opcional no editor; por padrao nao aparece. Quando
+            # ligado, e um marcador claro no centro da pista, nao o
+            # carro preto antigo.
+            painter.setBrush(
+                QBrush(
+                    QColor(229, 57, 53)
+                    if self.player_is_yellow_hazard
+                    else QColor(245, 245, 245)
                 )
             )
-        )
+            painter.setPen(QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale)))
+            painter.drawRoundedRect(
+                QRectF(
+                    center_x - car_width / 2,
+                    center_y - car_height / 2,
+                    car_width,
+                    car_height,
+                ),
+                car_radius,
+                car_radius,
+            )
+
         for car in self.cars_data:
-            raw_pos_x = float(car.raw_pos_x)
-            raw_pos_y = float(car.raw_pos_y)
-
-            if abs(raw_pos_x) < 0.001 and abs(raw_pos_y) < 0.001:
-                # A memória física pode ainda estar em zero na primeira
-                # amostra, mas o gap da pista já permite colocar o carro.
-                raw_pos_y = -float(car.distance)
-
-            pos_y = (
-                center_y
-                + raw_pos_y
-                * (
-                    height / 2.0
-                    / max_radar_distance
-                )
+            # Horizontal: posicao absoluta na pista (LS/RS = bordas).
+            # Vertical: distancia ao longo da pista. Nenhum dos dois
+            # gira com o carro da jogadora nas curvas, entao o lado
+            # do causador nao troca nem fica variando.
+            pos_x = self.car_x(car, width)
+            pos_y = center_y - self.car_track_distance(car) * (
+                height / 2.0 / max_radar_distance
             )
-            # Usa a posição lateral relativa à linha central da pista. Para
-            # carros sem esses campos (ex.: preview antigo), mantém o radar
-            # físico local como fallback.
-            has_track_position = (
-                abs(car.path_lateral_m) > 0.001
-                or abs(car.track_edge_m) > 0.001
-                or abs(car.player_path_lateral_m) > 0.001
-            )
-            lateral = (
-                car.path_lateral_m - car.player_path_lateral_m
-                if has_track_position
-                else raw_pos_x
-            )
-            edge = max(
-                3.0,
-                abs(car.track_edge_m),
-                abs(car.player_track_edge_m),
-            )
-            # Um lado da pista ocupa 30% da largura; fora da borda o ícone
-            # continua além da linha, sem ser preso dentro do asfalto.
-            lateral_px = lateral * (width * 0.30 / edge)
-            if has_track_position and abs(car.path_lateral_m) > max(0.5, abs(car.track_edge_m)):
-                side = 1.0 if car.path_lateral_m >= 0 else -1.0
-                outside_m = abs(car.path_lateral_m) - abs(car.track_edge_m)
-                lateral_px = side * (width * 0.30 + min(width * 0.12, outside_m * width * 0.025))
-            pos_x = center_x + lateral_px
-
             pos_x = max(
                 car_width / 2 + 1,
                 min(width - car_width / 2 - 1, pos_x),
             )
             pos_y = max(
                 car_height / 2,
-                min(
-                    height - car_height / 2,
-                    pos_y,
-                ),
+                min(height - car_height / 2, pos_y),
             )
 
             car_color = (
                 QColor(25, 118, 210)
-                if (
-                    self.is_blue_radar
-                    or car.is_blue_context
-                )
+                if (self.is_blue_radar or car.is_blue_context)
                 else QColor(229, 57, 53)
             )
 
             if car.radar_order == 1:
-                # Causador/envolvido principal: anel branco de destaque,
-                # sem número sobre o carro.
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(
                     QPen(QColor(255, 255, 255, 240), max(1.2, 1.8 * scale))
@@ -390,23 +311,15 @@ class RadarWidget(QWidget):
                     car_radius + ring,
                     car_radius + ring,
                 )
-            painter.setBrush(
-                QBrush(car_color)
-            )
-            # Contorno escuro: vermelho/azul da bandeira intactos,
-            # separados da faixa clara do radar.
-            painter.setPen(
-                QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale))
-            )
-            painter.save()
-            painter.translate(pos_x, pos_y)
-            painter.rotate(
-                -float(car.relative_orientation_rad) * 180.0 / 3.141592653589793
-            )
+            painter.setBrush(QBrush(car_color))
+            painter.setPen(QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale)))
+            # Icone sempre em pe, alinhado a pista: a orientacao em
+            # relacao a jogadora mudava a cada curva e fazia o carro
+            # rodado parecer trocar de lado.
             painter.drawRoundedRect(
                 QRectF(
-                    -car_width / 2,
-                    -car_height / 2,
+                    pos_x - car_width / 2,
+                    pos_y - car_height / 2,
                     car_width,
                     car_height,
                 ),
@@ -418,13 +331,12 @@ class RadarWidget(QWidget):
             painter.drawPolygon(
                 QPolygonF(
                     (
-                        QPointF(-car_width * 0.28, -car_height * 0.22),
-                        QPointF(0, -car_height * 0.48),
-                        QPointF(car_width * 0.28, -car_height * 0.22),
+                        QPointF(pos_x - car_width * 0.28, pos_y - car_height * 0.22),
+                        QPointF(pos_x, pos_y - car_height * 0.48),
+                        QPointF(pos_x + car_width * 0.28, pos_y - car_height * 0.22),
                     )
                 )
             )
-            painter.restore()
 
 
 class FlagsWidget(QWidget):
@@ -1097,6 +1009,8 @@ class FlagsWidget(QWidget):
 
         self.yellow_radar.set_ui_scale(s)
         self.blue_radar.set_ui_scale(s)
+        self.yellow_radar.set_appearance(self.config)
+        self.blue_radar.set_appearance(self.config)
         self._apply_reference_style(s)
         self._elide_pill_labels()
 
@@ -1137,6 +1051,24 @@ class FlagsWidget(QWidget):
             "green_fg",
             "#FFFFFF",
         )
+        radar_bg = colors.get("radar_background", "#000000")
+        # Estilo simples de fundo preto (padrao, desligavel no
+        # editor): cartao preto, texto branco e a cor da bandeira
+        # so na borda/destaque, como o exemplo da Joana. Desligado,
+        # volta o cartao colorido anterior com as cores salvas.
+        simple = config_bool(
+            self.config.get("simple_black_style", True), True
+        )
+        yellow_card_bg = radar_bg if simple else yellow_bg
+        blue_card_bg = radar_bg if simple else blue_bg
+        yellow_border = yellow_bg if simple else "rgba(0, 0, 0, 0.85)"
+        blue_border = blue_bg if simple else "rgba(0, 0, 0, 0.85)"
+        yellow_pill_bg = "#111111" if simple else yellow_light
+        blue_pill_bg = "#111111" if simple else blue_light
+        label_color = "#FFFFFF" if simple else "#000000"
+        green_card_bg = radar_bg if simple else green_bg
+        green_text = green_bg if simple else green_fg
+        green_border = green_bg if simple else "rgba(0, 0, 0, 0.85)"
 
         base_font = max(
             1.0,
@@ -1254,29 +1186,29 @@ class FlagsWidget(QWidget):
             }}
 
             QFrame#YellowCard {{
-                background-color: {yellow_bg};
-                border: {card_border}px solid rgba(0, 0, 0, 0.85);
+                background-color: {yellow_card_bg};
+                border: {card_border}px solid {yellow_border};
                 border-radius: {radius_card}px;
             }}
 
             QFrame#BlueCard {{
-                background-color: {blue_bg};
-                border: {card_border}px solid rgba(0, 0, 0, 0.85);
+                background-color: {blue_card_bg};
+                border: {card_border}px solid {blue_border};
                 border-radius: {radius_card}px;
             }}
 
             QFrame[pillColorKey="yellow_light"] {{
-                background-color: {yellow_light};
+                background-color: {yellow_pill_bg};
                 border-radius: {radius_pill}px;
             }}
 
             QFrame[pillColorKey="blue_light"] {{
-                background-color: {blue_light};
+                background-color: {blue_pill_bg};
                 border-radius: {radius_pill}px;
             }}
 
             QLabel {{
-                color: #000000;
+                color: {label_color};
                 font-family: "{family}";
                 background: transparent;
             }}
@@ -1296,34 +1228,34 @@ class FlagsWidget(QWidget):
 
         self.yellow_distance_frame.setStyleSheet(
             f"""
-            background-color: {yellow_light};
+            background-color: {yellow_pill_bg};
             border-radius: {radius_pill}px;
             """
         )
         self.yellow_radar_frame.setStyleSheet(
             f"""
-            background-color: {yellow_light};
+            background-color: {radar_bg};
             border-radius: {radius_radar}px;
             """
         )
         self.blue_distance_frame.setStyleSheet(
             f"""
-            background-color: {blue_light};
+            background-color: {blue_pill_bg};
             border-radius: {radius_pill}px;
             """
         )
         self.blue_radar_frame.setStyleSheet(
             f"""
-            background-color: {blue_light};
+            background-color: {radar_bg};
             border-radius: {radius_radar}px;
             """
         )
         self.green_flag.setStyleSheet(
             f"""
             QLabel {{
-                color: {green_fg};
-                background-color: {green_bg};
-                border: {card_border}px solid rgba(0, 0, 0, 0.85);
+                color: {green_text};
+                background-color: {green_card_bg};
+                border: {card_border}px solid {green_border};
                 border-radius: {radius_card}px;
                 padding: {green_padding_v}px {green_padding_h}px;
                 font-family: "{family}";
@@ -1484,6 +1416,16 @@ class FlagsWidget(QWidget):
                 "blue_bg",
                 "#1E88E5",
             )
+            simple = config_bool(
+                self.config.get("simple_black_style", True), True
+            )
+            card_bg = (
+                colors.get("radar_background", "#000000")
+                if simple else yellow_bg
+            )
+            card_border_color = (
+                yellow_bg if simple else "rgba(0, 0, 0, 0.85)"
+            )
             radius = max(
                 5,
                 round(
@@ -1503,8 +1445,8 @@ class FlagsWidget(QWidget):
                 set_stylesheet_if_changed(self.yellow_card,
                     f"""
                     QFrame#YellowCard {{
-                        background-color: {yellow_bg};
-                        border: 2px solid rgba(0, 0, 0, 0.85);
+                        background-color: {card_bg};
+                        border: 2px solid {card_border_color};
                         border-radius: {radius}px;
                         border-bottom: {border}px
                         solid {blue_bg};
@@ -1516,8 +1458,8 @@ class FlagsWidget(QWidget):
                 set_stylesheet_if_changed(self.yellow_card,
                     f"""
                     QFrame#YellowCard {{
-                        background-color: {yellow_bg};
-                        border: 2px solid rgba(0, 0, 0, 0.85);
+                        background-color: {card_bg};
+                        border: 2px solid {card_border_color};
                         border-radius: {radius}px;
                     }}
                     """

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from src.telemetry.models import DriverData, SessionData
 from src.ui.overlay_manager import OverlayManager
+from src.widget.flags.flags_editor import FlagsEditor
 from src.widget.flags.flags_widget import FlagsWidget, RadarWidget
 from src.widget.flags.flags_models import FlagAlert, FlagCar, FlagsSnapshot
 
@@ -45,7 +46,7 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertEqual(widget.width(), 110)
         self.assertLessEqual(widget.main_layout.minimumSize().width(), 110)
         self.assertAlmostEqual(widget._responsive_scale, 110 / 520, places=3)
-        self.assertEqual(widget.yellow_radar.width(), 34)
+        self.assertEqual(widget.yellow_radar.width(), 97)
         widget.close()
 
     def test_legacy_minimum_scale_does_not_restore_old_220_pixel_limit(self) -> None:
@@ -270,6 +271,83 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertFalse(widget.isVisible())
         widget.close()
 
+
+    def test_radar_lines_are_wide_and_show_inside_outside_track(self) -> None:
+        radar = RadarWidget()
+        left, right = radar.lane_positions(200.0)
+        # Linhas bem afastadas do meio (antes 20%/80%).
+        self.assertEqual((left, right), (24.0, 176.0))
+
+        inside_left = FlagCar(path_lateral_m=-3.5, track_edge_m=7.0)
+        outside_left = FlagCar(path_lateral_m=-8.4, track_edge_m=7.0)
+        inside_right = FlagCar(path_lateral_m=3.5, track_edge_m=7.0)
+        outside_right = FlagCar(path_lateral_m=8.4, track_edge_m=7.0)
+        self.assertGreater(radar.car_x(inside_left, 200.0), left)
+        self.assertLess(radar.car_x(outside_left, 200.0), left)
+        self.assertLess(radar.car_x(inside_right, 200.0), right)
+        self.assertGreater(radar.car_x(outside_right, 200.0), right)
+        radar.close()
+
+    def test_radar_side_does_not_swap_with_player_position_or_curve(self) -> None:
+        radar = RadarWidget()
+        # Causador parado fora da pista em LS. A jogadora muda de
+        # faixa/faz a curva (player_path_lateral e projecao fisica
+        # mudam), mas o lado na pista continua LS.
+        car = FlagCar(
+            distance=120.0,
+            raw_pos_x=30.0,
+            raw_pos_y=45.0,
+            path_lateral_m=-8.4,
+            track_edge_m=7.0,
+            player_path_lateral_m=-6.0,
+        )
+        first = radar.car_x(car, 200.0)
+        car.player_path_lateral_m = 6.0
+        car.raw_pos_x = -30.0
+        car.raw_pos_y = -45.0
+        car.relative_orientation_rad = 2.5
+        self.assertEqual(radar.car_x(car, 200.0), first)
+        self.assertLess(first, radar.lane_positions(200.0)[0])
+        # Vertical tambem e pela pista, nao pela projecao fisica.
+        self.assertEqual(RadarWidget.car_track_distance(car), 120.0)
+        radar.close()
+
+    def test_simple_black_style_and_no_player_car_by_default(self) -> None:
+        config = self._config()
+        # Config antiga, sem as chaves novas: nasce simples preto e
+        # sem o carro preto da jogadora.
+        for key in (
+            "simple_black_style",
+            "show_player_marker",
+            "track_half_width_percent",
+        ):
+            config.pop(key, None)
+        config["colors"] = {
+            k: v for k, v in config["colors"].items()
+            if not k.startswith("radar_")
+        }
+        widget = FlagsWidget("flags", config)
+        widget.set_edit_mode(True)
+        widget._apply_responsive_metrics()
+        self.app.processEvents()
+        self.assertFalse(widget.yellow_radar.show_player_marker)
+        self.assertEqual(
+            widget.yellow_radar.background_color.name(), "#000000"
+        )
+        self.assertIn("background-color: #000000", widget.styleSheet())
+        widget.close()
+
+        editor = FlagsEditor(self._config())
+        from PySide6.QtWidgets import QLabel
+
+        labels = {label.text() for label in editor.findChildren(QLabel)}
+        self.assertIn("Estilo simples de fundo preto:", labels)
+        self.assertIn("Mostrar seu carro no radar:", labels)
+        self.assertIn("Largura da pista no radar:", labels)
+        self.assertIn("radar_background", editor.color_buttons)
+        self.assertIn("radar_line", editor.color_buttons)
+        self.assertIn("radar_text", editor.color_buttons)
+        editor.close()
 
 if __name__ == "__main__":
     unittest.main()

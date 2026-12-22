@@ -462,6 +462,39 @@ class FlagsEditor(QDialog):
             opacity,
         )
 
+        for key, label, default in (
+            ("simple_black_style", "Estilo simples de fundo preto:", True),
+            ("show_player_marker", "Mostrar seu carro no radar:", False),
+        ):
+            check = QCheckBox()
+            check.setChecked(
+                config_bool(self.config.get(key, default), default)
+            )
+            check.toggled.connect(
+                lambda value, current=key: self._set(current, value)
+            )
+            form.addRow(label, check)
+
+        track_width = QDoubleSpinBox()
+        track_width.setRange(30.0, 42.0)
+        track_width.setSingleStep(1.0)
+        track_width.setSuffix(" %")
+        try:
+            track_width_value = float(
+                self.config.get("track_half_width_percent", 38.0)
+            )
+        except (TypeError, ValueError):
+            track_width_value = 38.0
+        track_width.setValue(track_width_value)
+        track_width.setToolTip(
+            "Distância das linhas LS/RS até o meio do radar. "
+            "Maior deixa a pista mais larga."
+        )
+        track_width.valueChanged.connect(
+            lambda value: self._set("track_half_width_percent", value)
+        )
+        form.addRow("Largura da pista no radar:", track_width)
+
         labels = {
             "yellow_bg": "Fundo amarelo",
             "yellow_light": "Cápsulas amarelas",
@@ -469,6 +502,9 @@ class FlagsEditor(QDialog):
             "blue_light": "Cápsulas azuis",
             "green_bg": "Fundo verde",
             "green_fg": "Texto verde",
+            "radar_background": "Fundo do radar",
+            "radar_line": "Linhas LS/RS",
+            "radar_text": "Texto LS/RS",
             "edit_border": "Borda de edição",
         }
 

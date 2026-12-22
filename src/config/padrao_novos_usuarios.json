@@ -257,9 +257,15 @@
         "blue_bg": "#1E88E5",
         "blue_light": "#81D4FA",
         "green_bg": "#00AA00",
-        "green_fg": "#FFFFFF"
+        "green_fg": "#FFFFFF",
+        "radar_background": "#000000",
+        "radar_line": "#FFFFFF",
+        "radar_text": "#FFFFFF"
       },
-      "show_sector_info": true
+      "show_sector_info": true,
+      "simple_black_style": true,
+      "show_player_marker": false,
+      "track_half_width_percent": 38
     },
     "weather": {
       "enabled": false,
@@ -1562,9 +1568,15 @@
         "blue_bg": "#1E88E5",
         "blue_light": "#81D4FA",
         "green_bg": "#00AA00",
-        "green_fg": "#FFFFFF"
+        "green_fg": "#FFFFFF",
+        "radar_background": "#000000",
+        "radar_line": "#FFFFFF",
+        "radar_text": "#FFFFFF"
       },
-      "show_sector_info": true
+      "show_sector_info": true,
+      "simple_black_style": true,
+      "show_player_marker": false,
+      "track_half_width_percent": 38
     },
     "weather": {
       "enabled": false,

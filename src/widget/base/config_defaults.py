@@ -659,6 +659,9 @@ FLAGS_COLOR_DEFAULTS: dict[str, str] = {
     "blue_light": "#81D4FA",
     "green_bg": "#00AA00",
     "green_fg": "#FFFFFF",
+    "radar_background": "#000000",
+    "radar_line": "#FFFFFF",
+    "radar_text": "#FFFFFF",
 }
 
 DRIVER_PANEL_COLOR_DEFAULTS: dict[str, str] = {
