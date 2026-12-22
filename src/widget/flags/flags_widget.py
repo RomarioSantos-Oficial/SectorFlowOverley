@@ -115,9 +115,12 @@ class RadarWidget(QWidget):
         self.update()
 
     def _apply_fixed_size(self) -> None:
+        # Minimo que ainda comporta LS/RS inteiros e legiveis
+        # fora das linhas, mesmo com o overlay no menor tamanho
+        # e o radar em 30% no editor.
         self.setFixedSize(
             max(
-                32,
+                56,
                 round(
                     self.BASE_WIDTH
                     * self.ui_scale
@@ -125,7 +128,7 @@ class RadarWidget(QWidget):
                 ),
             ),
             max(
-                12,
+                42,
                 round(
                     self.BASE_HEIGHT
                     * self.ui_scale
@@ -185,35 +188,59 @@ class RadarWidget(QWidget):
         ring = max(2.0, 2.6 * self.ui_scale)
         return car_width / 2.0 + ring + 1.0
 
+    @staticmethod
+    def lane_label_font(width: float) -> QFont:
+        """Fonte de LS/RS proporcional ao radar real.
+
+        Antes a fonte e a caixa dos rotulos seguiam a escala do
+        cartao com pisos fixos (10px/20px): com o overlay pequeno
+        ou o radar reduzido no editor, os pisos empurravam LS/RS
+        para dentro das linhas e eles quebravam conforme o
+        tamanho. Agora tudo deriva da largura real do radar.
+        """
+        font = QFont()
+        font.setPixelSize(max(6, min(42, round(width * 0.085))))
+        font.setBold(True)
+        return font
+
     def lane_label_rects(
         self, width: float, height: float
     ) -> tuple[QRectF, QRectF]:
         """LS/RS embaixo da pista, fora das linhas, maiores.
 
         Ficam abaixo do fim das linhas (a pista termina antes
-        deles), deslocados para fora do centro da pista, sem
-        entrar no desenho nem cortar na borda do radar.
+        deles), com o centro sempre fora da linha do seu lado e
+        a caixa inteira dentro do radar, em qualquer tamanho do
+        overlay e qualquer percentual do radar no editor.
         """
         left_lane, right_lane = self.lane_positions(width)
-        scale = self.ui_scale
-        label_w = max(20.0, 30.0 * scale)
-        label_h = max(14.0, 20.0 * scale)
-        outward = max(2.0, 4.0 * scale)
+        font = self.lane_label_font(width)
+        metrics = QFontMetricsF(font)
+        text_w = max(
+            metrics.horizontalAdvance("LS"),
+            metrics.horizontalAdvance("RS"),
+        )
+        label_w = min(width, text_w + 2.0)
+        label_h = min(height, font.pixelSize() * 1.35)
+        gap = max(1.0, width * 0.01)
         y = max(0.0, height - label_h - 1.0)
         left_rect = QRectF(
-            max(0.0, left_lane - label_w / 2.0 - outward),
+            max(0.0, min(width - label_w, left_lane - gap - label_w)),
             y, label_w, label_h,
         )
         right_rect = QRectF(
-            min(width - label_w, right_lane - label_w / 2.0 + outward),
+            max(0.0, min(width - label_w, right_lane + gap)),
             y, label_w, label_h,
         )
         return left_rect, right_rect
 
     def track_bottom(self, height: float) -> float:
         """Onde as linhas da pista terminam, acima de LS/RS."""
-        label_h = max(14.0, 20.0 * self.ui_scale)
-        return max(10.0, height - label_h - 4.0)
+        # Radar e 4:3, entao a altura estima a mesma fonte que
+        # lane_label_rects calcula pela largura.
+        font_px = max(6, min(42, round(height * 4.0 / 3.0 * 0.085)))
+        label_h = font_px * 1.35
+        return max(8.0, height - label_h - 2.0)
 
     def car_x(self, car: FlagCar, width: float) -> float:
         """Posicao lateral absoluta na pista, estavel nas curvas.
@@ -258,15 +285,21 @@ class RadarWidget(QWidget):
 
     def sizeHint(self) -> QSize:
         return QSize(
-            round(
-                self.BASE_WIDTH
-                * self.ui_scale
-                * self.size_fraction
+            max(
+                56,
+                round(
+                    self.BASE_WIDTH
+                    * self.ui_scale
+                    * self.size_fraction
+                ),
             ),
-            round(
-                self.BASE_HEIGHT
-                * self.ui_scale
-                * self.size_fraction
+            max(
+                42,
+                round(
+                    self.BASE_HEIGHT
+                    * self.ui_scale
+                    * self.size_fraction
+                ),
             ),
         )
 
@@ -307,10 +340,7 @@ class RadarWidget(QWidget):
         painter.setPen(center_pen)
         painter.drawLine(QPointF(center_x, 0.0), QPointF(center_x, track_bottom))
 
-        font = painter.font()
-        font.setPixelSize(max(10, round(16 * scale)))
-        font.setBold(True)
-        painter.setFont(font)
+        painter.setFont(self.lane_label_font(width))
         painter.setPen(QPen(self.text_color))
         # LS/RS embaixo da pista, fora das linhas e maiores,
         # como a Joana pediu.

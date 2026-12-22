@@ -47,8 +47,9 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertLessEqual(widget.main_layout.minimumSize().width(), 110)
         self.assertAlmostEqual(widget._responsive_scale, 110 / 420, places=3)
         # Radar reduzido: metade do tamanho linear (cerca de
-        # 30% da area), como a Joana pediu.
-        self.assertEqual(widget.yellow_radar.width(), 52)
+        # 30% da area), como a Joana pediu, com minimo de 56px
+        # para LS/RS nao quebrarem no menor tamanho.
+        self.assertEqual(widget.yellow_radar.width(), 56)
         widget.close()
 
     def test_legacy_minimum_scale_does_not_restore_old_220_pixel_limit(self) -> None:
@@ -308,11 +309,51 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertGreater(right_label.center().x(), right_lane)
         self.assertGreater(left_label.top(), radar.track_bottom(height))
         self.assertGreater(right_label.top(), radar.track_bottom(height))
-        self.assertGreaterEqual(left_label.width(), 30.0)
+        self.assertGreaterEqual(left_label.width(), 20.0)
         self.assertGreaterEqual(left_label.left(), 0.0)
         self.assertLessEqual(right_label.right(), width)
         self.assertLessEqual(left_label.bottom(), height)
         radar.close()
+
+    def test_radar_ls_rs_outside_and_whole_at_every_size(self) -> None:
+        # LS/RS quebravam conforme o tamanho do overlay: em
+        # tamanho pequeno caiam para dentro das linhas. Em toda
+        # escala do cartao e todo percentual do radar no editor,
+        # ficam embaixo da pista, centro fora da linha do seu
+        # lado, caixa inteira dentro do radar e texto cabendo.
+        from PySide6.QtGui import QFontMetricsF
+
+        for scale in (0.26, 0.4, 0.6, 1.0, 1.6, 2.2):
+            for percent in (30.0, 50.0, 100.0):
+                radar = RadarWidget()
+                radar.set_appearance(
+                    {"radar_size_percent": percent}
+                )
+                radar.set_ui_scale(scale)
+                width = float(radar.width())
+                height = float(radar.height())
+                left_lane, right_lane = radar.lane_positions(width)
+                left_label, right_label = radar.lane_label_rects(
+                    width, height
+                )
+                font = radar.lane_label_font(width)
+                text_w = QFontMetricsF(font).horizontalAdvance("LS")
+                with self.subTest(scale=scale, percent=percent):
+                    self.assertLess(left_label.center().x(), left_lane)
+                    self.assertGreater(
+                        right_label.center().x(), right_lane
+                    )
+                    self.assertGreaterEqual(left_label.left(), 0.0)
+                    self.assertLessEqual(right_label.right(), width)
+                    self.assertGreater(
+                        left_label.top(), radar.track_bottom(height)
+                    )
+                    self.assertLessEqual(left_label.bottom(), height)
+                    self.assertGreaterEqual(
+                        left_label.width(), text_w
+                    )
+                    self.assertGreaterEqual(font.pixelSize(), 6)
+                radar.close()
 
     def test_radar_side_does_not_swap_with_player_position_or_curve(self) -> None:
         radar = RadarWidget()
