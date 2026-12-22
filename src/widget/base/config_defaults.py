@@ -314,6 +314,8 @@ STANDINGS_DEFAULTS: dict[str, Any] = {
 
 RELATIVE_DEFAULTS: dict[str, Any] = {
     **_STANDINGS_COMMON,
+    # Coluna de pit do Relative e 118 px; 40% dela = 47.2 px.
+    "pit_stop_lap_width": 47.2,
     "font_size": 23,
     "row_height": 46,
     "global_header_height": 50,

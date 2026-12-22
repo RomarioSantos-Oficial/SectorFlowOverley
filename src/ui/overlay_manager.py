@@ -486,7 +486,7 @@ class OverlayManager(QObject):
         entry = presets.get(str(preset_id), {})
         rule = entry.get("auto", {}) if isinstance(entry, dict) else {}
         return {
-            "enabled": bool(rule.get("enabled", False)),
+            "enabled": config_bool(rule.get("enabled", False), False),
             "car": str(rule.get("car", "") or ""),
             "track": str(rule.get("track", "") or ""),
         } if isinstance(rule, dict) else {

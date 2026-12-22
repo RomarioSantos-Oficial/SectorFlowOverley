@@ -2166,6 +2166,7 @@ class TyresWidget(QWidget):
             or abs(self.width() - press[2]) > 1
             or abs(self.height() - press[3]) > 1
         )
+        was_resizing = self._resizing
         self._dragging = False
         self._resizing = False
         self.setCursor(
@@ -2175,7 +2176,10 @@ class TyresWidget(QWidget):
         )
 
         if changed:
-            self._fit_content()
+            # Mover nao muda tamanho: so redimensionar pela borda
+            # ajusta a altura ao conteudo.
+            if was_resizing:
+                self._fit_content()
             self._emit_geometry()
             event.accept()
         else:

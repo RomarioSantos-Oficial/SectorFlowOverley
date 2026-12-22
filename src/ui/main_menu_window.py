@@ -14,7 +14,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -35,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.ui.animated_toggle import AnimatedToggle as QCheckBox
 from src.ui.flow_layout import FlowLayout
 from src.widget.base.editor_layout import fit_window_to_screen
 from src.ui.layout_logic import columns_for_width
@@ -1372,9 +1372,12 @@ class MainMenuWindow(QMainWindow):
             tr("Usar presets automáticos")
         )
         global_toggle.setChecked(
-            bool(self.overlay_manager.config_data.get(
-                "auto_presets_enabled", True
-            ))
+            config_bool(
+                self.overlay_manager.config_data.get(
+                    "auto_presets_enabled", True
+                ),
+                True,
+            )
         )
         layout.addWidget(global_toggle)
         enabled_toggle = QCheckBox(
@@ -1382,7 +1385,9 @@ class MainMenuWindow(QMainWindow):
                 name=self.preset_combo.currentText()
             )
         )
-        enabled_toggle.setChecked(bool(rule.get("enabled", False)))
+        enabled_toggle.setChecked(
+            config_bool(rule.get("enabled", False), False)
+        )
         layout.addWidget(enabled_toggle)
         car_field = QLineEdit(str(rule.get("car", "") or ""))
         car_field.setPlaceholderText(

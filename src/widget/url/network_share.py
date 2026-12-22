@@ -749,6 +749,39 @@ def _number(value: Any) -> float:
         return 0.0
 
 
+def _stuck_garage_moving(session: Any) -> bool:
+    """Garagem/box afirmados com o carro rapido: sinal preso.
+
+    Print da Joana: ela ja estava na pista dirigindo e o sinal de
+    garagem continuava ligado, segurando a imagem. Isso e diferente
+    do endurance assistindo o colega no monitor (in_monitor ou
+    location 2, carro da equipe fora da garagem): la a velocidade
+    nao libera a protecao.
+    """
+    if session is None:
+        return False
+    if getattr(session, "in_monitor", None) is True:
+        return False
+    try:
+        if int(getattr(session, "application_location", 0) or 0) == 2:
+            return False
+    except (TypeError, ValueError):
+        pass
+    driver = _player_driver(session)
+    if driver is None:
+        return False
+    if not (
+        bool(getattr(driver, "in_garage", False))
+        or bool(getattr(driver, "in_pits", False))
+    ):
+        return False
+    speeds = [
+        _number(getattr(driver, "speed_kmh", 0.0)),
+        _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
+    ]
+    return max(speeds) > 5.0
+
+
 def player_driving_evidence(session: Any) -> bool:
     """Sinais de que ela pegou o carro: controle ou movimento.
 
@@ -765,8 +798,10 @@ def player_driving_evidence(session: Any) -> bool:
         return True
     if getattr(session, "in_control_of_vehicle", None) is False:
         # Endurance: sem o controle, a velocidade e do colega de
-        # equipe no carro, nao de quem assiste pelo monitor.
-        return False
+        # equipe no carro, nao de quem assiste pelo monitor. So
+        # libera se o sinal de garagem/box estiver preso com o
+        # carro rapido fora do monitor (print da Joana).
+        return _stuck_garage_moving(session)
     driver = _player_driver(session)
     speeds = [
         _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
@@ -988,9 +1023,11 @@ def privacy_status_reason(
     if (
         explicit_garage_identified(session)
         and getattr(session, "in_control_of_vehicle", None) is False
+        and not _stuck_garage_moving(session)
     ):
         # Endurance assistindo o colega: monitor/garagem explicitos
-        # vencem a velocidade do carro da equipe.
+        # vencem a velocidade do carro da equipe. Sinal de garagem
+        # preso com o carro rapido fora do monitor nao vence.
         return "active_garage"
     if max(speeds) > 5.0:
         return "driving"
