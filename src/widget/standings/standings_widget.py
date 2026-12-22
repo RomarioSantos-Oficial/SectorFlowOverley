@@ -927,6 +927,20 @@ class StandingsWidget(QWidget):
             )
         return self._normal_row_surface_color(row, colors)
 
+    @staticmethod
+    def _fastest_status_color(colors: dict[str, Any]) -> str:
+        """Cor conjunta: volta mais rapida, GAR, DNF e DQ.
+
+        Separada do fundo da linha do piloto (player_background):
+        mudar uma nao muda a outra. Config antiga sem a chave
+        cai na cor que era vinculada, sem mudar o visual.
+        """
+        return str(
+            colors.get("fastest_status_background")
+            or colors.get("player_background")
+            or "#B51B69"
+        )
+
     @classmethod
     def _highlight_player_cell(cls, column: str) -> bool:
         return column not in cls.PLAYER_ROW_UNHIGHLIGHTED_COLUMNS
@@ -1916,14 +1930,12 @@ class StandingsWidget(QWidget):
             background = QColor("#F4F4F4")
             segments = [("FIN", QColor("#101010"), None)]
         elif label in {"GAR", "DNF", "DQ"}:
-            # GAR/DNF/DQ da celula de pit na cor vinculada do
-            # piloto: a mesma da linha dele, da faixa e do
-            # cronometro de volta mais rapida. Mudar a cor em
-            # qualquer editor (Standings, Relative ou Delta)
-            # muda todos juntos, sem rosa/vermelho fixo.
-            background = QColor(
-                colors.get("player_background", "#B51B69")
-            )
+            # GAR/DNF/DQ da celula de pit na cor conjunta de
+            # volta mais rapida/GAR/DNF/DQ (separada da linha
+            # do piloto). Mudar a cor em qualquer editor
+            # (Standings, Relative ou Delta) muda todos juntos,
+            # sem mudar o fundo da linha do piloto.
+            background = QColor(self._fastest_status_color(colors))
             segments = [
                 (label, QColor(colors.get("pit_time_text", "#FFFFFF")), None)
             ]
@@ -1933,9 +1945,9 @@ class StandingsWidget(QWidget):
             # a volta a esquerda ocupa 100% dos seus 40% com o
             # fundo dela e o tempo na frente ocupa 100% dos seus
             # 60% com o fundo dele. Volta mais rapida no pit
-            # mantem o fundo do tempo na cor vinculada do piloto.
+            # mantem o fundo do tempo na cor conjunta.
             time_background = QColor(
-                colors.get("player_background", "#B51B69")
+                self._fastest_status_color(colors)
                 if row.is_class_fastest and row.in_pits
                 else colors.get("pit_background", "#D95B00")
             )
@@ -2381,17 +2393,15 @@ class StandingsWidget(QWidget):
             elif status == "pit":
                 text = "PIT"
                 background = QColor(
-                    colors.get("player_background", "#B51B69")
+                    self._fastest_status_color(colors)
                     if row.is_class_fastest and row.in_pits
                     else colors.get("pit", "#F97316")
                 )
                 foreground = QColor("#FFFFFF")
             elif status == "fastest":
-                # Cronômetro de volta mais rápida na cor vinculada
-                # do piloto (a mesma da linha dele).
-                background = QColor(
-                    colors.get("player_background", "#B51B69")
-                )
+                # Cronômetro de volta mais rápida na cor conjunta
+                # (a mesma de GAR/DNF/DQ, separada da linha).
+                background = QColor(self._fastest_status_color(colors))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(background)
                 painter.drawRoundedRect(

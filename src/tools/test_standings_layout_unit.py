@@ -130,11 +130,16 @@ class StandingsLayoutUnitTests(unittest.TestCase):
         self.assertEqual(image.pixelColor(8, 8).name(), "#123456")
         self.assertEqual(image.pixelColor(39, 31).name(), "#123456")
 
-    def test_pit_cell_gar_dnf_use_linked_player_color(self) -> None:
+    def test_pit_cell_gar_dnf_use_joint_color_not_player_row(self) -> None:
         class PitWidgetProbe:
-            config = {"colors": {"invalid_lap": "#FF3B45", "player_background": "#00AAFF"}}
+            # Linha do piloto azul, cor conjunta laranja: GAR/DNF/DQ
+            # seguem a conjunta, nao a linha do piloto.
+            config = {"colors": {"invalid_lap": "#FF3B45", "player_background": "#00AAFF", "fastest_status_background": "#FF8800"}}
             _scale = 1.0
             _draw_pit_cell = StandingsWidget._draw_pit_cell
+            _fastest_status_color = staticmethod(
+                StandingsWidget._fastest_status_color
+            )
 
             def __init__(self) -> None:
                 self.drawn_text: list[str] = []
@@ -151,9 +156,9 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 self.drawn_text.append(text)
 
         for label, expected_text, expected_color in (
-            ("GAR", "GAR", "#00aaff"),
-            ("DNF", "DNF", "#00aaff"),
-            ("DQ", "DQ", "#00aaff"),
+            ("GAR", "GAR", "#ff8800"),
+            ("DNF", "DNF", "#ff8800"),
+            ("DQ", "DQ", "#ff8800"),
         ):
             with self.subTest(label=label):
                 probe = PitWidgetProbe()
@@ -173,7 +178,7 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 )
                 painter.end()
 
-                # Fundo da celula (fora das letras) na cor vinculada.
+                # Fundo da celula (fora das letras) na cor conjunta.
                 self.assertEqual(image.pixelColor(6, 15).name(), expected_color)
 
     def test_pit_lap_and_time_joined_40_60_each_full(self) -> None:

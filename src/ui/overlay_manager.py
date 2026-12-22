@@ -512,30 +512,40 @@ class OverlayManager(QObject):
         return migrated
 
 
-    # Cor vinculada do piloto: fundo da linha do piloto no
-    # Standings/Relative e aviso/faixa de volta mais rapida no
-    # Delta sao a mesma cor (rosa por padrao). Mudar em qualquer
-    # editor muda todos, num lugar so.
-    _LINKED_COLOR_TARGETS = {
-        "standings": (("relative", "player_background"),
-                      ("delta", "fastest"), ("delta", "fastest_panel")),
-        "relative": (("standings", "player_background"),
-                     ("delta", "fastest"), ("delta", "fastest_panel")),
-        "delta": (("standings", "player_background"),
-                  ("relative", "player_background"),
-                  ("delta", "fastest_panel")),
-    }
+    # Cores separadas (pedido da Joana, 2026-12-22):
+    # - Fundo da linha/nome do piloto (player_background):
+    #   independente, so vale entre Standings e Relative.
+    # - Cor conjunta de volta mais rapida/GAR/DNF/DQ
+    #   (fastest_status_background no Standings/Relative e
+    #   fastest/fastest_panel no Delta): mudar uma muda as
+    #   outras do grupo, sem mudar a linha do piloto.
+    # Rosa #B51B69 continua sendo o padrao das duas.
+    _JOINT_COLOR_TARGETS = (
+        ("standings", "fastest_status_background"),
+        ("relative", "fastest_status_background"),
+        ("delta", "fastest"),
+        ("delta", "fastest_panel"),
+    )
+    _PLAYER_COLOR_TARGETS = (
+        ("standings", "player_background"),
+        ("relative", "player_background"),
+    )
 
     @staticmethod
-    def _linked_color_source(widget_id: str) -> str | None:
+    def _joint_color_source(widget_id: str) -> str | None:
         if widget_id in {"standings", "relative"}:
-            return "player_background"
+            return "fastest_status_background"
         if widget_id == "delta":
             return "fastest"
         return None
 
     def _sync_linked_player_color(self) -> bool:
-        """Na abertura, a cor do piloto manda nos tres widgets."""
+        """Na abertura, semeia/sincroniza cada grupo separado.
+
+        Config antiga (tudo vinculado em player_background)
+        mantem o visual: a cor conjunta nasce da cor vinculada
+        antiga. Depois disso os dois grupos nao se misturam.
+        """
         changed = False
         configurations = [
             self.config_data.get("widgets"),
@@ -549,27 +559,48 @@ class OverlayManager(QObject):
         for configuration in configurations:
             if not isinstance(configuration, dict):
                 continue
-            source = None
-            for widget_id in ("standings", "relative"):
-                colors = (configuration.get(widget_id) or {}).get("colors")
-                if isinstance(colors, dict) and colors.get("player_background"):
-                    source = str(colors["player_background"])
-                    break
-            if not source:
-                continue
-            for widget_id, key in (
-                ("standings", "player_background"),
-                ("relative", "player_background"),
-                ("delta", "fastest"),
-                ("delta", "fastest_panel"),
-            ):
+
+            def colors_of(widget_id: str) -> dict | None:
                 widget_config = configuration.get(widget_id)
                 if not isinstance(widget_config, dict):
-                    continue
+                    return None
                 colors = widget_config.setdefault("colors", {})
-                if isinstance(colors, dict) and colors.get(key) != source:
-                    colors[key] = source
-                    changed = True
+                return colors if isinstance(colors, dict) else None
+
+            # Linha do piloto: Standings manda no Relative.
+            player = None
+            for widget_id in ("standings", "relative"):
+                colors = colors_of(widget_id)
+                if colors and colors.get("player_background"):
+                    player = str(colors["player_background"])
+                    break
+            if player:
+                for widget_id, key in self._PLAYER_COLOR_TARGETS:
+                    colors = colors_of(widget_id)
+                    if colors is not None and colors.get(key) != player:
+                        colors[key] = player
+                        changed = True
+            # Cor conjunta: chave nova manda; sem ela, nasce da
+            # cor vinculada antiga (player_background) ou do
+            # Delta, preservando o visual de quem ja usava.
+            joint = None
+            for widget_id in ("standings", "relative"):
+                colors = colors_of(widget_id)
+                if colors and colors.get("fastest_status_background"):
+                    joint = str(colors["fastest_status_background"])
+                    break
+            if not joint:
+                joint = player
+            if not joint:
+                colors = colors_of("delta")
+                if colors and colors.get("fastest"):
+                    joint = str(colors["fastest"])
+            if joint:
+                for widget_id, key in self._JOINT_COLOR_TARGETS:
+                    colors = colors_of(widget_id)
+                    if colors is not None and colors.get(key) != joint:
+                        colors[key] = joint
+                        changed = True
         return changed
 
     def _propagate_linked_player_color(
@@ -577,40 +608,46 @@ class OverlayManager(QObject):
     ) -> None:
         if getattr(self, "_syncing_linked_color", False):
             return
-        source_key = self._linked_color_source(widget_id)
-        if source_key is None:
-            return
-        new_value = str((config.get("colors") or {}).get(source_key, "") or "")
-        old_value = str((previous.get("colors") or {}).get(source_key, "") or "")
-        if not new_value or new_value == old_value:
-            return
+        # Cada grupo propaga so dentro dele: linha do piloto
+        # nao arrasta volta rapida/GAR/DNF/DQ, e vice-versa.
+        groups: list[tuple[str, tuple[tuple[str, str], ...]]] = []
+        if widget_id in {"standings", "relative"}:
+            groups.append(("player_background", self._PLAYER_COLOR_TARGETS))
+        joint_key = self._joint_color_source(widget_id)
+        if joint_key is not None:
+            groups.append((joint_key, self._JOINT_COLOR_TARGETS))
         widgets = self.config_data.get("widgets", {})
         if not isinstance(widgets, dict):
             return
         self._syncing_linked_color = True
         try:
-            for target_id, target_key in self._LINKED_COLOR_TARGETS[widget_id]:
-                if target_id == widget_id:
-                    colors = config.setdefault("colors", {})
-                    if isinstance(colors, dict):
-                        colors[target_key] = new_value
+            for source_key, targets in groups:
+                new_value = str(
+                    (config.get("colors") or {}).get(source_key, "") or ""
+                )
+                old_value = str(
+                    (previous.get("colors") or {}).get(source_key, "") or ""
+                )
+                if not new_value or new_value == old_value:
                     continue
-                target = widgets.get(target_id)
-                if not isinstance(target, dict):
-                    continue
-                updated = deepcopy(target)
-                colors = updated.setdefault("colors", {})
-                if not isinstance(colors, dict):
-                    continue
-                # delta recebe fastest e fastest_panel na mesma config
-                if target_id == "delta":
-                    colors["fastest"] = new_value
-                    colors["fastest_panel"] = new_value
-                else:
+                for target_id, target_key in targets:
+                    if target_id == widget_id:
+                        colors = config.setdefault("colors", {})
+                        if isinstance(colors, dict):
+                            colors[target_key] = new_value
+                        continue
+                    target = widgets.get(target_id)
+                    if not isinstance(target, dict):
+                        continue
+                    updated = deepcopy(target)
+                    colors = updated.setdefault("colors", {})
+                    if not isinstance(colors, dict):
+                        continue
                     colors[target_key] = new_value
-                if updated == target:
-                    continue
-                self.update_widget_config(target_id, updated)
+                    if updated == target:
+                        continue
+                    self.update_widget_config(target_id, updated)
+                    widgets = self.config_data.get("widgets", {})
         finally:
             self._syncing_linked_color = False
 
@@ -2129,6 +2166,38 @@ class OverlayManager(QObject):
         if self._shared_online_client is not None:
             self._shared_online_client.update_config(source_config)
 
+    @staticmethod
+    def _seed_joint_color_from_legacy(data: dict[str, Any]) -> None:
+        """Config antiga sem fastest_status_background: a cor
+        conjunta nasce da cor vinculada antiga (player_background)
+        antes de a mescla de defaults preencher o rosa de fabrica,
+        preservando o visual de quem personalizou a cor vinculada.
+        """
+        configurations = [data.get("widgets"), data.get("defaults")]
+        profiles = data.get("profiles")
+        if isinstance(profiles, dict):
+            configurations.extend(
+                profile.get("widgets")
+                for profile in profiles.values()
+                if isinstance(profile, dict)
+            )
+        for configuration in configurations:
+            if not isinstance(configuration, dict):
+                continue
+            for widget_id in ("standings", "relative"):
+                widget = configuration.get(widget_id)
+                if not isinstance(widget, dict):
+                    continue
+                colors = widget.get("colors")
+                if not isinstance(colors, dict):
+                    continue
+                if not colors.get("fastest_status_background") and colors.get(
+                    "player_background"
+                ):
+                    colors["fastest_status_background"] = colors[
+                        "player_background"
+                    ]
+
     def _load_config(self) -> dict[str, Any]:
         """Carrega a config salva, migrando defaults antigos (defensivo).
 
@@ -2182,6 +2251,7 @@ class OverlayManager(QObject):
             # os arquivos *_defaults.json ao lado. A migracao sincroniza os
             # defaults salvos com o catalogo empacotado e mescla chaves
             # novas, preservando escolhas e geometrias ja salvas.
+            self._seed_joint_color_from_legacy(data)
             self._config_migrated = migrate_saved_config(data, factory)
 
         # Raiz válida mas seções com tipo errado (edição manual/corrupção

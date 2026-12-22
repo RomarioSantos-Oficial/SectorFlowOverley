@@ -83,6 +83,7 @@
     "legend_background": "#000000",
     "row_background": "#1A1A1A",
     "player_background": "#B51B69",
+    "fastest_status_background": "#B51B69",
     "player_accent": "#FFD21F",
     "pit_row_background": "#27211A",
     "yellow_row_background": "#2A250B",

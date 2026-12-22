@@ -91,9 +91,9 @@ class DeltaViewData:
     flag_state: str = "green"
 
 
-# Cor vinculada do piloto/volta mais rapida (rosa por padrao, a
-# mesma do fundo da linha do piloto no Standings/Relative): mudar
-# uma muda a outra, ver OverlayManager._propagate_linked_player_color.
+# Cor conjunta de volta mais rapida/GAR/DNF/DQ (rosa por padrao,
+# separada do fundo da linha do piloto): mudar uma do grupo muda
+# as outras, ver OverlayManager._propagate_linked_player_color.
 FASTEST_LAP_COLOR = "#B51B69"
 FASTEST_LAP_PURPLE = FASTEST_LAP_COLOR
 
@@ -109,7 +109,7 @@ def fastest_strip_color(colors: object, section_style: object = None) -> str:
     Personalizacao explicita vence: ``colors.fastest`` fora dos accents
     de tema, ou o fundo da secao alterado do padrao antigo (#0E1319).
     Valor igual ao accent de um tema e resto da recoloreacao antiga e
-    cai na cor vinculada padrao (borda configurada da secao ou o padrao).
+    cai na cor conjunta padrao (borda configurada da secao ou o padrao).
     """
     palette = colors if isinstance(colors, dict) else {}
     custom = str(palette.get("fastest", "") or "").strip()
@@ -477,9 +477,9 @@ def fastest_text_color(
 ) -> str:
     """Cor das LETRAS do anúncio de melhor volta (sem fundo colorido).
 
-    Parte da cor vinculada do piloto (:func:`fastest_strip_color`, que já
+    Parte da cor conjunta de volta mais rapida (:func:`fastest_strip_color`, que já
     resolve personalização) e clareia em direção ao branco até ler
-    sobre o fundo — o rosa vinculado #B51B69 sobre preto tem contraste
+    sobre o fundo — o rosa padrao #B51B69 sobre preto tem contraste
     baixo demais para ser a cor do texto. Cor personalizada já legível
     é preservada exatamente.
     """

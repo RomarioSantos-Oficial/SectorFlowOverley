@@ -758,6 +758,7 @@ class StandingsEditor(QDialog):
             "row_background": "Linha normal",
             "alternate_row_background": "Linha alternada",
             "player_background": "Fundo da linha do piloto",
+            "fastest_status_background": "Volta mais rápida / GAR / DNF / DQ",
             "player_accent": "Marcador do piloto",
             "pit_row_background": "Linha em pit/garagem",
             "row_separator": "Separador das linhas",

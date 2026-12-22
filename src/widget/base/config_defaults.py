@@ -338,6 +338,10 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     "legend_background": "#000000",
     "row_background": "#1A1A1A",
     "player_background": "#B51B69",
+    # Cor conjunta (separada da linha do piloto): volta mais
+    # rapida, GAR, DNF e DQ usam esta; mudar num editor muda
+    # todos juntos, sem mudar o fundo da linha do piloto.
+    "fastest_status_background": "#B51B69",
     "player_accent": "#FFD21F",
     "pit_row_background": "#27211A",
     "yellow_row_background": "#2A250B",
@@ -376,8 +380,8 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     # Pit em duas celulas separadas (L33 e 1:11), sem separador:
     # fundo completo da celula do tempo e fundo completo da celula
     # da volta, bem diferentes; editaveis na aba Pit. GAR/DNF/DQ e
-    # volta mais rapida no pit usam a cor vinculada do piloto
-    # (player_background).
+    # volta mais rapida no pit usam a cor conjunta
+    # fastest_status_background (separada da linha do piloto).
     "pit_background": "#D95B00",
     "pit_stop_lap_background": "#123A8F",
     "pit_stop_lap_text": "#FFD21F",
