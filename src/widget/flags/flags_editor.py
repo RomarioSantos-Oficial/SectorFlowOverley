@@ -481,15 +481,15 @@ class FlagsEditor(QDialog):
             form.addRow(label, check)
 
         track_width = QDoubleSpinBox()
-        track_width.setRange(30.0, 42.0)
+        track_width.setRange(40.0, 44.0)
         track_width.setSingleStep(1.0)
         track_width.setSuffix(" %")
         try:
             track_width_value = float(
-                self.config.get("track_half_width_percent", 38.0)
+                self.config.get("track_half_width_percent", 41.0)
             )
         except (TypeError, ValueError):
-            track_width_value = 38.0
+            track_width_value = 41.0
         track_width.setValue(track_width_value)
         track_width.setToolTip(
             "Distância das linhas LS/RS até o meio do radar. "

@@ -90,7 +90,7 @@ class RadarWidget(QWidget):
         self.text_color = QColor("#FFFFFF")
         # Linhas LS/RS bem afastadas do centro: pista larga, com
         # margem fora das linhas para mostrar carro fora da pista.
-        self.track_half_width_fraction = 0.38
+        self.track_half_width_fraction = 0.41
         self.show_player_marker = False
         self.yellow_color = QColor("#FFEA00")
         self.blue_color = QColor("#1E88E5")
@@ -151,10 +151,12 @@ class RadarWidget(QWidget):
         self.line_color = QColor(colors.get("radar_line", "#FFFFFF"))
         self.text_color = QColor(colors.get("radar_text", "#FFFFFF"))
         try:
-            percent = float(config.get("track_half_width_percent", 38.0))
+            percent = float(config.get("track_half_width_percent", 41.0))
         except (TypeError, ValueError):
-            percent = 38.0
-        self.track_half_width_fraction = max(0.30, min(0.42, percent / 100.0))
+            percent = 41.0
+        # Pista um pouco mais larga (pedido da Joana): o minimo
+        # aplicado sobe para 40%, mesmo com config antiga em 38%.
+        self.track_half_width_fraction = max(0.40, min(0.44, percent / 100.0))
         self.show_player_marker = config_bool(
             config.get("show_player_marker", False), False
         )
@@ -186,26 +188,32 @@ class RadarWidget(QWidget):
     def lane_label_rects(
         self, width: float, height: float
     ) -> tuple[QRectF, QRectF]:
-        """LS/RS no meio da linha, do lado de fora, maiores."""
+        """LS/RS embaixo da pista, fora das linhas, maiores.
+
+        Ficam abaixo do fim das linhas (a pista termina antes
+        deles), deslocados para fora do centro da pista, sem
+        entrar no desenho nem cortar na borda do radar.
+        """
         left_lane, right_lane = self.lane_positions(width)
         scale = self.ui_scale
-        label_w = max(14.0, 22.0 * scale)
-        label_h = max(10.0, 16.0 * scale)
-        gap = max(2.0, 3.0 * scale)
-        center_y = height / 2.0
+        label_w = max(20.0, 30.0 * scale)
+        label_h = max(14.0, 20.0 * scale)
+        outward = max(2.0, 4.0 * scale)
+        y = max(0.0, height - label_h - 1.0)
         left_rect = QRectF(
-            max(0.0, left_lane - gap - label_w),
-            center_y - label_h / 2.0,
-            label_w,
-            label_h,
+            max(0.0, left_lane - label_w / 2.0 - outward),
+            y, label_w, label_h,
         )
         right_rect = QRectF(
-            min(width - label_w, right_lane + gap),
-            center_y - label_h / 2.0,
-            label_w,
-            label_h,
+            min(width - label_w, right_lane - label_w / 2.0 + outward),
+            y, label_w, label_h,
         )
         return left_rect, right_rect
+
+    def track_bottom(self, height: float) -> float:
+        """Onde as linhas da pista terminam, acima de LS/RS."""
+        label_h = max(14.0, 20.0 * self.ui_scale)
+        return max(10.0, height - label_h - 4.0)
 
     def car_x(self, car: FlagCar, width: float) -> float:
         """Posicao lateral absoluta na pista, estavel nas curvas.
@@ -291,29 +299,30 @@ class RadarWidget(QWidget):
         painter.fillRect(self.rect(), self.background_color)
         left_lane, right_lane = self.lane_positions(width)
         painter.setPen(QPen(self.line_color, max(1.0, 2.5 * scale)))
-        painter.drawLine(QPointF(left_lane, 0.0), QPointF(left_lane, height))
-        painter.drawLine(QPointF(right_lane, 0.0), QPointF(right_lane, height))
+        track_bottom = self.track_bottom(height)
+        painter.drawLine(QPointF(left_lane, 0.0), QPointF(left_lane, track_bottom))
+        painter.drawLine(QPointF(right_lane, 0.0), QPointF(right_lane, track_bottom))
         center_pen = QPen(self.line_color, max(1.0, 1.8 * scale))
         center_pen.setStyle(Qt.PenStyle.DashLine)
         painter.setPen(center_pen)
-        painter.drawLine(QPointF(center_x, 0.0), QPointF(center_x, height))
+        painter.drawLine(QPointF(center_x, 0.0), QPointF(center_x, track_bottom))
 
         font = painter.font()
-        font.setPixelSize(max(8, round(13 * scale)))
+        font.setPixelSize(max(10, round(16 * scale)))
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(QPen(self.text_color))
-        # LS/RS no meio da linha, do lado de fora e maiores,
+        # LS/RS embaixo da pista, fora das linhas e maiores,
         # como a Joana pediu.
         left_label, right_label = self.lane_label_rects(width, height)
         painter.drawText(
             left_label,
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            Qt.AlignmentFlag.AlignCenter,
             "LS",
         )
         painter.drawText(
             right_label,
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            Qt.AlignmentFlag.AlignCenter,
             "RS",
         )
 
@@ -357,7 +366,7 @@ class RadarWidget(QWidget):
             pos_y = max(
                 car_height / 2 + max(2.0, 2.6 * scale),
                 min(
-                    height - car_height / 2 - max(2.0, 2.6 * scale),
+                    track_bottom - car_height / 2 - max(2.0, 2.6 * scale),
                     pos_y,
                 ),
             )

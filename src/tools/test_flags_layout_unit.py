@@ -278,7 +278,7 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         radar = RadarWidget()
         left, right = radar.lane_positions(200.0)
         # Linhas bem afastadas do meio (antes 20%/80%).
-        self.assertEqual((left, right), (24.0, 176.0))
+        self.assertEqual((left, right), (18.0, 182.0))
 
         inside_left = FlagCar(path_lateral_m=-3.5, track_edge_m=7.0)
         outside_left = FlagCar(path_lateral_m=-8.4, track_edge_m=7.0)
@@ -301,15 +301,17 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertAlmostEqual(
             radar.car_x(far_right, width), width - margin
         )
-        # LS/RS no meio da linha, do lado de fora.
+        # LS/RS embaixo da pista, fora das linhas, maiores.
         left_lane, right_lane = radar.lane_positions(width)
         left_label, right_label = radar.lane_label_rects(width, height)
-        self.assertLessEqual(left_label.right(), left_lane)
-        self.assertGreaterEqual(right_label.left(), right_lane)
-        self.assertAlmostEqual(left_label.center().y(), height / 2.0)
-        self.assertAlmostEqual(right_label.center().y(), height / 2.0)
+        self.assertLess(left_label.center().x(), left_lane)
+        self.assertGreater(right_label.center().x(), right_lane)
+        self.assertGreater(left_label.top(), radar.track_bottom(height))
+        self.assertGreater(right_label.top(), radar.track_bottom(height))
+        self.assertGreaterEqual(left_label.width(), 30.0)
         self.assertGreaterEqual(left_label.left(), 0.0)
         self.assertLessEqual(right_label.right(), width)
+        self.assertLessEqual(left_label.bottom(), height)
         radar.close()
 
     def test_radar_side_does_not_swap_with_player_position_or_curve(self) -> None:
