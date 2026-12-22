@@ -173,6 +173,40 @@ class RadarWidget(QWidget):
         half = width * self.track_half_width_fraction
         return center - half, center + half
 
+    def car_size(self) -> tuple[float, float]:
+        scale = self.ui_scale
+        return max(4.0, 10.0 * scale), max(9.0, 20.0 * scale)
+
+    def car_margin(self) -> float:
+        """Metade do carro + anel + folga: nada corta na borda."""
+        car_width, _ = self.car_size()
+        ring = max(2.0, 2.6 * self.ui_scale)
+        return car_width / 2.0 + ring + 1.0
+
+    def lane_label_rects(
+        self, width: float, height: float
+    ) -> tuple[QRectF, QRectF]:
+        """LS/RS no meio da linha, do lado de fora, maiores."""
+        left_lane, right_lane = self.lane_positions(width)
+        scale = self.ui_scale
+        label_w = max(14.0, 22.0 * scale)
+        label_h = max(10.0, 16.0 * scale)
+        gap = max(2.0, 3.0 * scale)
+        center_y = height / 2.0
+        left_rect = QRectF(
+            max(0.0, left_lane - gap - label_w),
+            center_y - label_h / 2.0,
+            label_w,
+            label_h,
+        )
+        right_rect = QRectF(
+            min(width - label_w, right_lane + gap),
+            center_y - label_h / 2.0,
+            label_w,
+            label_h,
+        )
+        return left_rect, right_rect
+
     def car_x(self, car: FlagCar, width: float) -> float:
         """Posicao lateral absoluta na pista, estavel nas curvas.
 
@@ -192,7 +226,14 @@ class RadarWidget(QWidget):
             # Fonte sem posicao na pista (preview antigo): usa a
             # posicao fisica apenas como fallback.
             ratio = float(car.raw_pos_x) / 7.0
-        ratio = max(-1.28, min(1.28, ratio))
+        # Fora da pista usa o espaco todo ate a borda do radar,
+        # sem cortar o carro: o limite e a borda menos a margem
+        # do carro com anel, nao um teto fixo de razao.
+        usable_half = max(1.0, width / 2.0 - self.car_margin())
+        max_ratio = usable_half / max(
+            1.0, width * self.track_half_width_fraction
+        )
+        ratio = max(-max_ratio, min(max_ratio, ratio))
         return width / 2.0 + ratio * width * self.track_half_width_fraction
 
     @staticmethod
@@ -258,24 +299,25 @@ class RadarWidget(QWidget):
         painter.drawLine(QPointF(center_x, 0.0), QPointF(center_x, height))
 
         font = painter.font()
-        font.setPixelSize(max(6, round(9 * scale)))
+        font.setPixelSize(max(8, round(13 * scale)))
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(QPen(self.text_color))
-        label_y = max(9.0 * scale, height * 0.16)
-        # Rotulos por dentro das linhas: com o radar reduzido,
-        # fora eles ficavam cortados ou atras do carro fora da
-        # pista.
+        # LS/RS no meio da linha, do lado de fora e maiores,
+        # como a Joana pediu.
+        left_label, right_label = self.lane_label_rects(width, height)
         painter.drawText(
-            QPointF(left_lane + 4 * scale, label_y), "LS"
+            left_label,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            "LS",
         )
         painter.drawText(
-            QPointF(right_lane - 20 * scale, label_y),
+            right_label,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             "RS",
         )
 
-        car_width = max(4.0, 10.0 * scale)
-        car_height = max(9.0, 20.0 * scale)
+        car_width, car_height = self.car_size()
         car_radius = max(1.0, 3.0 * scale)
 
         if self.show_player_marker:
@@ -310,13 +352,14 @@ class RadarWidget(QWidget):
             pos_y = center_y - self.car_track_distance(car) * (
                 height / 2.0 / max_radar_distance
             )
-            pos_x = max(
-                car_width / 2 + 1,
-                min(width - car_width / 2 - 1, pos_x),
-            )
+            margin = self.car_margin()
+            pos_x = max(margin, min(width - margin, pos_x))
             pos_y = max(
-                car_height / 2,
-                min(height - car_height / 2, pos_y),
+                car_height / 2 + max(2.0, 2.6 * scale),
+                min(
+                    height - car_height / 2 - max(2.0, 2.6 * scale),
+                    pos_y,
+                ),
             )
 
             car_color = (

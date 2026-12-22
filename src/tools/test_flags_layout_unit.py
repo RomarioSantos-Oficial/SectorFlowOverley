@@ -290,6 +290,28 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertGreater(radar.car_x(outside_right, 200.0), right)
         radar.close()
 
+    def test_radar_car_far_outside_uses_border_without_clipping(self) -> None:
+        radar = RadarWidget()
+        width, height = 200.0, 150.0
+        margin = radar.car_margin()
+        far_left = FlagCar(path_lateral_m=-30.0, track_edge_m=7.0)
+        far_right = FlagCar(path_lateral_m=30.0, track_edge_m=7.0)
+        # Usa o espaco todo ate a borda, sem cortar carro nem anel.
+        self.assertAlmostEqual(radar.car_x(far_left, width), margin)
+        self.assertAlmostEqual(
+            radar.car_x(far_right, width), width - margin
+        )
+        # LS/RS no meio da linha, do lado de fora.
+        left_lane, right_lane = radar.lane_positions(width)
+        left_label, right_label = radar.lane_label_rects(width, height)
+        self.assertLessEqual(left_label.right(), left_lane)
+        self.assertGreaterEqual(right_label.left(), right_lane)
+        self.assertAlmostEqual(left_label.center().y(), height / 2.0)
+        self.assertAlmostEqual(right_label.center().y(), height / 2.0)
+        self.assertGreaterEqual(left_label.left(), 0.0)
+        self.assertLessEqual(right_label.right(), width)
+        radar.close()
+
     def test_radar_side_does_not_swap_with_player_position_or_curve(self) -> None:
         radar = RadarWidget()
         # Causador parado fora da pista em LS. A jogadora muda de
