@@ -73,6 +73,9 @@ class AppIconTests(unittest.TestCase):
         # Janela/barra: só branco transparente. Bandeja: escuro arredondado.
         self.assertIn("app.setWindowIcon(taskbar_icon(APPLICATION_ICON))", runtime)
         self.assertIn("icon = application_icon(APPLICATION_ICON)", runtime)
+        app_icon = (ROOT / "src/ui/app_icon.py").read_text(encoding="utf-8")
+        self.assertIn("def application_icon(", app_icon)
+        self.assertIn("def taskbar_icon(", app_icon)
         for name in (
             "src/tools/run_driver_panel_lmu.py",
             "src/ui/isolated_widget_process.py",
