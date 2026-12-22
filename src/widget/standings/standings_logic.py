@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ..base.classes import CLASS_DEFINITIONS, canonical_class, driver_class_text
+from ..base.track_state import track_state
 from ..base.yellow import standings_under_yellow
 from ..base.config_defaults import config_bool
 from ..base.pit_cell import pit_cell_parts
@@ -2162,13 +2163,9 @@ class StandingsLogic:
 
     @staticmethod
     def _grip_text(session: Any) -> str:
-        rain = float(getattr(session, "raining", 0.0) or 0.0)
-        wet = float(getattr(session, "avg_path_wetness", 0.0) or 0.0)
-        if rain >= 0.25 or wet >= 0.22:
-            return "Wet"
-        if rain >= 0.02 or wet >= 0.035:
-            return "Damp"
-        return "Dry"
+        # Classificacao unica (base/track_state.py): relative e delta
+        # mostram o mesmo Dry/Damp/Wet, com os limiares daqui.
+        return track_state(session)
 
     @staticmethod
     def _track_limits_text(session: Any) -> str:
