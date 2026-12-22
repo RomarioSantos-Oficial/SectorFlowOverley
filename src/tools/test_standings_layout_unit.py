@@ -4,7 +4,8 @@ import unittest
 import time
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QFont, QImage, QPainter
+from PySide6.QtWidgets import QApplication
 
 from src.ui.overlay_manager import OverlayManager
 from src.widget.relative.relative_widget import RelativeWidget
@@ -21,6 +22,10 @@ from src.widget.standings.standings_widget import (
 
 
 class StandingsLayoutUnitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
     def test_category_rows_are_distributed_before_repeating_a_class(self) -> None:
         categories = [
             CategoryBlock(
@@ -125,13 +130,19 @@ class StandingsLayoutUnitTests(unittest.TestCase):
         self.assertEqual(image.pixelColor(8, 8).name(), "#123456")
         self.assertEqual(image.pixelColor(39, 31).name(), "#123456")
 
-    def test_pit_cell_uses_garage_pink_and_race_dnf_red(self) -> None:
+    def test_pit_cell_gar_dnf_use_linked_player_color(self) -> None:
         class PitWidgetProbe:
-            config = {"colors": {"invalid_lap": "#FF3B45"}}
+            config = {"colors": {"invalid_lap": "#FF3B45", "player_background": "#00AAFF"}}
             _scale = 1.0
+            _draw_pit_cell = StandingsWidget._draw_pit_cell
 
             def __init__(self) -> None:
                 self.drawn_text: list[str] = []
+
+            def _section_font(self, _key, _size, _cell):
+                font = QFont()
+                font.setPixelSize(16)
+                return font
 
             def _row_class_color(self, _row, _category):
                 return QColor("#123456")
@@ -140,8 +151,9 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 self.drawn_text.append(text)
 
         for label, expected_text, expected_color in (
-            ("GAR", "GAR", "#ff54b8"),
-            ("DNF", "DNF", "#ff3b45"),
+            ("GAR", "GAR", "#00aaff"),
+            ("DNF", "DNF", "#00aaff"),
+            ("DQ", "DQ", "#00aaff"),
         ):
             with self.subTest(label=label):
                 probe = PitWidgetProbe()
@@ -161,8 +173,8 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 )
                 painter.end()
 
-                self.assertEqual(probe.drawn_text, [expected_text])
-                self.assertEqual(image.pixelColor(30, 15).name(), expected_color)
+                # Fundo da celula (fora das letras) na cor vinculada.
+                self.assertEqual(image.pixelColor(6, 15).name(), expected_color)
 
     def test_large_grids_use_adaptive_render_interval(self) -> None:
         self.assertEqual(

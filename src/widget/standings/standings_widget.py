@@ -1888,13 +1888,15 @@ class StandingsWidget(QWidget):
                 return
             background = QColor("#F4F4F4")
             segments = [("FIN", QColor("#101010"))]
-        elif label == "GAR":
-            background = QColor("#FF54B8")
-            segments = [
-                (label, QColor(colors.get("pit_time_text", "#FFFFFF")))
-            ]
-        elif label in {"DNF", "DQ"}:
-            background = QColor(colors.get("invalid_lap", "#FF3B45"))
+        elif label in {"GAR", "DNF", "DQ"}:
+            # GAR/DNF/DQ da celula de pit na cor vinculada do
+            # piloto: a mesma da linha dele, da faixa e do
+            # cronometro de volta mais rapida. Mudar a cor em
+            # qualquer editor (Standings, Relative ou Delta)
+            # muda todos juntos, sem rosa/vermelho fixo.
+            background = QColor(
+                colors.get("player_background", "#B51B69")
+            )
             segments = [
                 (label, QColor(colors.get("pit_time_text", "#FFFFFF")))
             ]

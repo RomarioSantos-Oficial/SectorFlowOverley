@@ -366,8 +366,8 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     "relative_lapping_name": "#F04452",
     "relative_lapped_name": "#268CFF",
     # Célula de pit lado a lado (L33 | 1:11): fundo normal, volta
-    # destacada, separador e tempo. GAR/DNF e volta mais rápida no
-    # pit mantêm os fundos com significado no widget.
+    # destacada, separador e tempo. GAR/DNF/DQ e volta mais rápida
+    # no pit usam a cor vinculada do piloto (player_background).
     "pit_background": "#D95B00",
     "pit_stop_lap_text": "#FFD21F",
     "pit_separator": "#FFFFFF",
