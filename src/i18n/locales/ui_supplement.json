@@ -263,7 +263,8 @@
     "Fundo do radar:": "Radar background:",
     "Linhas LS/RS:": "LS/RS lines:",
     "Texto LS/RS:": "LS/RS text:",
-    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distance from the LS/RS lines to the middle of the radar. Higher makes the track wider."
+    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distance from the LS/RS lines to the middle of the radar. Higher makes the track wider.",
+    "Faixa superior posição/categoria:": "Top position/category band:"
   },
   "es": {
     "Quantidade de previsões:": "Cantidad de previsiones:",
@@ -529,7 +530,8 @@
     "Fundo do radar:": "Fondo del radar:",
     "Linhas LS/RS:": "Líneas LS/RS:",
     "Texto LS/RS:": "Texto LS/RS:",
-    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distancia de las líneas LS/RS al centro del radar. Mayor hace la pista más ancha."
+    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distancia de las líneas LS/RS al centro del radar. Mayor hace la pista más ancha.",
+    "Faixa superior posição/categoria:": "Franja superior posición/categoría:"
   },
   "fr": {
     "Quantidade de previsões:": "Nombre de prévisions :",
@@ -795,7 +797,8 @@
     "Fundo do radar:": "Fond du radar :",
     "Linhas LS/RS:": "Lignes LS/RS :",
     "Texto LS/RS:": "Texte LS/RS :",
-    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distance des lignes LS/RS au centre du radar. Plus elle est grande, plus la piste est large."
+    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distance des lignes LS/RS au centre du radar. Plus elle est grande, plus la piste est large.",
+    "Faixa superior posição/categoria:": "Bandeau supérieur position/catégorie :"
   },
   "it": {
     "Quantidade de previsões:": "Numero di previsioni:",
@@ -1061,7 +1064,8 @@
     "Fundo do radar:": "Sfondo del radar:",
     "Linhas LS/RS:": "Linee LS/RS:",
     "Texto LS/RS:": "Testo LS/RS:",
-    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distanza delle linee LS/RS dal centro del radar. Maggiore rende la pista più larga."
+    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distanza delle linee LS/RS dal centro del radar. Maggiore rende la pista più larga.",
+    "Faixa superior posição/categoria:": "Fascia superiore posizione/categoria:"
   },
   "de": {
     "Quantidade de previsões:": "Anzahl der Vorhersagen:",
@@ -1327,7 +1331,8 @@
     "Fundo do radar:": "Radarhintergrund:",
     "Linhas LS/RS:": "LS/RS-Linien:",
     "Texto LS/RS:": "LS/RS-Text:",
-    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Abstand der LS/RS-Linien zur Radarmitte. Größer macht die Strecke breiter."
+    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Abstand der LS/RS-Linien zur Radarmitte. Größer macht die Strecke breiter.",
+    "Faixa superior posição/categoria:": "Obere Positions-/Kategorie-Leiste:"
   },
   "pl": {
     "Quantidade de previsões:": "Liczba prognoz:",
@@ -1593,7 +1598,8 @@
     "Fundo do radar:": "Tło radaru:",
     "Linhas LS/RS:": "Linie LS/RS:",
     "Texto LS/RS:": "Tekst LS/RS:",
-    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Odległość linii LS/RS od środka radaru. Większa poszerza tor."
+    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Odległość linii LS/RS od środka radaru. Większa poszerza tor.",
+    "Faixa superior posição/categoria:": "Górny pasek pozycji/kategorii:"
   },
   "ko": {
     "Quantidade de previsões:": "예보 개수:",
@@ -1859,7 +1865,8 @@
     "Fundo do radar:": "레이더 배경:",
     "Linhas LS/RS:": "LS/RS 선:",
     "Texto LS/RS:": "LS/RS 텍스트:",
-    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "LS/RS 선에서 레이더 중앙까지의 거리입니다. 클수록 트랙이 넓어집니다."
+    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "LS/RS 선에서 레이더 중앙까지의 거리입니다. 클수록 트랙이 넓어집니다.",
+    "Faixa superior posição/categoria:": "상단 순위/카테고리 띠:"
   },
   "zh_CN": {
     "Quantidade de previsões:": "预报数量：",
@@ -2125,6 +2132,7 @@
     "Fundo do radar:": "雷达背景：",
     "Linhas LS/RS:": "LS/RS 线条：",
     "Texto LS/RS:": "LS/RS 文字：",
-    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "LS/RS 线条到雷达中心的距离。数值越大，赛道越宽。"
+    "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "LS/RS 线条到雷达中心的距离。数值越大，赛道越宽。",
+    "Faixa superior posição/categoria:": "顶部名次/组别横条："
   }
 }

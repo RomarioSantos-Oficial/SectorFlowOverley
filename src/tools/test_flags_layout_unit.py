@@ -342,12 +342,56 @@ class FlagsLayoutUnitTests(unittest.TestCase):
 
         labels = {label.text() for label in editor.findChildren(QLabel)}
         self.assertIn("Estilo simples de fundo preto:", labels)
+        self.assertIn("Faixa superior posição/categoria:", labels)
         self.assertIn("Mostrar seu carro no radar:", labels)
         self.assertIn("Largura da pista no radar:", labels)
         self.assertIn("radar_background", editor.color_buttons)
         self.assertIn("radar_line", editor.color_buttons)
         self.assertIn("radar_text", editor.color_buttons)
         editor.close()
+
+    def test_top_band_shows_category_position_in_flag_color(self) -> None:
+        widget = FlagsWidget("flags", self._config())
+        widget.snapshot = FlagsSnapshot(
+            yellow=FlagAlert(
+                active=True,
+                driver="EXEMPLO",
+                category="GT3",
+                position=21,
+                distance=184.0,
+                tempo_gap=3.2,
+                sector=2,
+                cars=[FlagCar(driver="EXEMPLO", category="GT3")],
+            )
+        )
+        widget._render_snapshot()
+        widget._apply_responsive_metrics()
+        self.app.processEvents()
+        self.assertEqual(widget.yellow_band.text(), "P21 - GT3")
+        self.assertIn("QFrame#YellowBand", widget.styleSheet())
+        self.assertIn("background-color: #FFEA00", widget.styleSheet())
+        self.assertIn("184m", widget.yellow_distance.text())
+        self.assertFalse(widget.yellow_band_frame.isHidden())
+        widget.close()
+
+        config = self._config()
+        config["show_flag_top_band"] = False
+        widget = FlagsWidget("flags", config)
+        widget.snapshot = FlagsSnapshot(
+            blue=FlagAlert(
+                active=True,
+                driver="AZUL",
+                category="HYPER",
+                position=2,
+                cars=[FlagCar(driver="AZUL", category="HYPER")],
+            )
+        )
+        widget._render_snapshot()
+        widget._apply_responsive_metrics()
+        self.app.processEvents()
+        self.assertEqual(widget.blue_band.text(), "P2 - HYPER")
+        self.assertTrue(widget.blue_band_frame.isHidden())
+        widget.close()
 
 if __name__ == "__main__":
     unittest.main()

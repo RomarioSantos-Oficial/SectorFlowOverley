@@ -446,34 +446,16 @@ class FlagsWidget(QWidget):
             self.yellow_card
         )
 
-        self.yellow_top = QHBoxLayout()
-        self.yellow_category_frame, self.yellow_category = (
-            self._create_info_pill(
-                "Categoria",
-                "yellow_light",
-            )
+        # Faixa superior na cor da bandeira, como no exemplo da
+        # Joana: posicao na categoria e categoria (ex.: P21 - GT3).
+        self.yellow_band_frame, self.yellow_band = (
+            self._create_flag_band("YellowBand")
         )
         self.yellow_driver_frame, self.yellow_driver = (
             self._create_info_pill(
                 "Piloto",
                 "yellow_light",
             )
-        )
-        self.yellow_position_frame, self.yellow_position = (
-            self._create_info_pill(
-                "Posição",
-                "yellow_light",
-            )
-        )
-        self.yellow_top.addWidget(
-            self.yellow_category_frame
-        )
-        self.yellow_top.addWidget(
-            self.yellow_driver_frame,
-            stretch=1,
-        )
-        self.yellow_top.addWidget(
-            self.yellow_position_frame
         )
 
         self.yellow_distance_frame = QFrame()
@@ -511,8 +493,11 @@ class FlagsWidget(QWidget):
             alignment=Qt.AlignmentFlag.AlignCenter,
         )
 
-        self.yellow_outer.addLayout(
-            self.yellow_top
+        self.yellow_outer.addWidget(
+            self.yellow_band_frame
+        )
+        self.yellow_outer.addWidget(
+            self.yellow_driver_frame
         )
         self.yellow_outer.addWidget(
             self.yellow_distance_frame,
@@ -538,34 +523,14 @@ class FlagsWidget(QWidget):
             self.blue_card
         )
 
-        self.blue_top = QHBoxLayout()
-        self.blue_category_frame, self.blue_category = (
-            self._create_info_pill(
-                "Categoria",
-                "blue_light",
-            )
+        self.blue_band_frame, self.blue_band = (
+            self._create_flag_band("BlueBand")
         )
         self.blue_driver_frame, self.blue_driver = (
             self._create_info_pill(
                 "Piloto",
                 "blue_light",
             )
-        )
-        self.blue_position_frame, self.blue_position = (
-            self._create_info_pill(
-                "Posição",
-                "blue_light",
-            )
-        )
-        self.blue_top.addWidget(
-            self.blue_category_frame
-        )
-        self.blue_top.addWidget(
-            self.blue_driver_frame,
-            stretch=1,
-        )
-        self.blue_top.addWidget(
-            self.blue_position_frame
         )
 
         self.blue_distance_frame = QFrame()
@@ -603,8 +568,11 @@ class FlagsWidget(QWidget):
             alignment=Qt.AlignmentFlag.AlignCenter,
         )
 
-        self.blue_outer.addLayout(
-            self.blue_top
+        self.blue_outer.addWidget(
+            self.blue_band_frame
+        )
+        self.blue_outer.addWidget(
+            self.blue_driver_frame
         )
         self.blue_outer.addWidget(
             self.blue_distance_frame,
@@ -632,6 +600,47 @@ class FlagsWidget(QWidget):
             self.green_flag
         )
         self.green_flag.hide()
+
+    def _create_flag_band(
+        self,
+        object_name: str,
+    ) -> tuple[QFrame, QLabel]:
+        frame = QFrame()
+        frame.setObjectName(object_name)
+        frame.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setSpacing(0)
+        label = self._label("---", value=True)
+        label.setProperty("flagBand", True)
+        layout.addWidget(label)
+        frame._flags_layout = layout  # type: ignore[attr-defined]
+        return frame, label
+
+    @staticmethod
+    def _flag_band_text(alert: Any) -> str:
+        category = str(getattr(alert, "category", "") or "").strip()
+        position = int(getattr(alert, "position", 0) or 0)
+        if position > 0 and category:
+            return f"P{position} - {category}"
+        if position > 0:
+            return f"P{position}"
+        return category or "---"
+
+    @staticmethod
+    def _contrast_text_color(background: str) -> str:
+        color = QColor(background)
+        if not color.isValid():
+            return "#000000"
+        luminance = (
+            0.2126 * color.redF()
+            + 0.7152 * color.greenF()
+            + 0.0722 * color.blueF()
+        )
+        return "#000000" if luminance > 0.55 else "#FFFFFF"
 
     def _create_info_pill(
         self,
@@ -891,10 +900,6 @@ class FlagsWidget(QWidget):
             1,
             round(5 * s),
         )
-        top_spacing = max(
-            1,
-            round(10 * s),
-        )
         pill_h_margin = max(
             1,
             round(10 * s),
@@ -926,19 +931,11 @@ class FlagsWidget(QWidget):
                 outer_spacing
             )
 
-        for top in (
-            self.yellow_top,
-            self.blue_top,
-        ):
-            top.setSpacing(top_spacing)
-
         for frame in (
-            self.yellow_category_frame,
+            self.yellow_band_frame,
             self.yellow_driver_frame,
-            self.yellow_position_frame,
-            self.blue_category_frame,
+            self.blue_band_frame,
             self.blue_driver_frame,
-            self.blue_position_frame,
         ):
             layout = frame._flags_layout  # type: ignore[attr-defined]
             layout.setContentsMargins(
@@ -982,30 +979,11 @@ class FlagsWidget(QWidget):
                 radar_v_margin,
             )
 
-        category_min = max(
-            20,
-            round(92 * s),
+        show_band = config_bool(
+            self.config.get("show_flag_top_band", True), True
         )
-        position_min = max(
-            18,
-            round(74 * s),
-        )
-
-        for frame in (
-            self.yellow_category_frame,
-            self.blue_category_frame,
-        ):
-            frame.setMinimumWidth(
-                category_min
-            )
-
-        for frame in (
-            self.yellow_position_frame,
-            self.blue_position_frame,
-        ):
-            frame.setMinimumWidth(
-                position_min
-            )
+        self.yellow_band_frame.setVisible(show_band)
+        self.blue_band_frame.setVisible(show_band)
 
         self.yellow_radar.set_ui_scale(s)
         self.blue_radar.set_ui_scale(s)
@@ -1095,6 +1073,10 @@ class FlagsWidget(QWidget):
                 * scale
             ),
         )
+        band_size = max(
+            1,
+            round(base_font * 1.15 * scale),
+        )
         green_size = max(
             1,
             round(
@@ -1142,7 +1124,6 @@ class FlagsWidget(QWidget):
             return measure_text_width(font, text)
 
         outer = max(1.0, round(5 * scale))
-        top_gap = max(1.0, round(10 * scale))
         pill_pad = 2 * max(1.0, round(10 * scale))
         available = max(1.0, self.width() - 2 * outer)
 
@@ -1153,11 +1134,9 @@ class FlagsWidget(QWidget):
             ) + pill_pad
 
         driver_model = "W" * 14
-        top_need = (
-            pill_need("HYPERCAR", "Categoria")
-            + pill_need(driver_model, "Piloto")
-            + pill_need("P88", "Posição")
-            + 2 * top_gap
+        top_need = max(
+            measured(band_size, "P88 - HYPERCAR") + pill_pad,
+            pill_need(driver_model, "Piloto"),
         )
         distance_need = max(
             measured(value_size, "888m | 88.8s"),
@@ -1174,6 +1153,7 @@ class FlagsWidget(QWidget):
         if factor < 1.0:
             title_size = max(1, round(title_size * factor))
             value_size = max(1, round(value_size * factor))
+            band_size = max(1, round(band_size * factor))
             green_size = max(1, round(green_size * factor))
         self._pill_font_family = family
         self._pill_value_size = value_size
@@ -1195,6 +1175,16 @@ class FlagsWidget(QWidget):
                 background-color: {blue_card_bg};
                 border: {card_border}px solid {blue_border};
                 border-radius: {radius_card}px;
+            }}
+
+            QFrame#YellowBand {{
+                background-color: {yellow_bg};
+                border-radius: {radius_pill}px;
+            }}
+
+            QFrame#BlueBand {{
+                background-color: {blue_bg};
+                border-radius: {radius_pill}px;
             }}
 
             QFrame[pillColorKey="yellow_light"] {{
@@ -1223,9 +1213,20 @@ class FlagsWidget(QWidget):
                 font-size: {value_size}px;
                 font-weight: 900;
             }}
+
+            QLabel[flagBand="true"] {{
+                font-size: {band_size}px;
+                font-weight: 900;
+            }}
             """
         )
 
+        self.yellow_band.setStyleSheet(
+            f"color: {self._contrast_text_color(yellow_bg)};"
+        )
+        self.blue_band.setStyleSheet(
+            f"color: {self._contrast_text_color(blue_bg)};"
+        )
         self.yellow_distance_frame.setStyleSheet(
             f"""
             background-color: {yellow_pill_bg};
@@ -1287,12 +1288,10 @@ class FlagsWidget(QWidget):
         font.setPixelSize(max(1, size))
         metrics = QFontMetricsF(font)
         pairs = (
-            (self.yellow_category_frame, self.yellow_category),
+            (self.yellow_band_frame, self.yellow_band),
             (self.yellow_driver_frame, self.yellow_driver),
-            (self.yellow_position_frame, self.yellow_position),
-            (self.blue_category_frame, self.blue_category),
+            (self.blue_band_frame, self.blue_band),
             (self.blue_driver_frame, self.blue_driver),
-            (self.blue_position_frame, self.blue_position),
         )
         for frame, label in pairs:
             full = label.property("fullText")
@@ -1337,16 +1336,11 @@ class FlagsWidget(QWidget):
         # Os painéis de amarela e azul podem ficar visíveis ao mesmo tempo.
         if yellow.active:
 
-            self._set_pill_text(self.yellow_category,
-                yellow.category
+            self._set_pill_text(
+                self.yellow_band, self._flag_band_text(yellow)
             )
             self._set_pill_text(self.yellow_driver,
                 yellow.driver
-            )
-            self._set_pill_text(self.yellow_position,
-                f"P{yellow.position}"
-                if yellow.position > 0
-                else "---"
             )
 
             sector_suffix = self._sector_suffix(yellow)
@@ -1472,16 +1466,11 @@ class FlagsWidget(QWidget):
         # Caso 2: somente azul.
         if blue.active and not yellow.active:
 
-            self._set_pill_text(self.blue_category,
-                blue.category
+            self._set_pill_text(
+                self.blue_band, self._flag_band_text(blue)
             )
             self._set_pill_text(self.blue_driver,
                 blue.driver
-            )
-            self._set_pill_text(self.blue_position,
-                f"P{blue.position}"
-                if blue.position > 0
-                else "---"
             )
             if blue.cars:
                 self.blue_distance.setText(

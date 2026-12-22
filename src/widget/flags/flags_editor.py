@@ -464,6 +464,11 @@ class FlagsEditor(QDialog):
 
         for key, label, default in (
             ("simple_black_style", "Estilo simples de fundo preto:", True),
+            (
+                "show_flag_top_band",
+                "Faixa superior posição/categoria:",
+                True,
+            ),
             ("show_player_marker", "Mostrar seu carro no radar:", False),
         ):
             check = QCheckBox()

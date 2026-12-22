@@ -46,6 +46,7 @@
   },
   "show_sector_info": true,
   "simple_black_style": true,
+  "show_flag_top_band": true,
   "show_player_marker": false,
   "track_half_width_percent": 38
 }
