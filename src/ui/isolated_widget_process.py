@@ -4,7 +4,6 @@ import ctypes
 import multiprocessing
 import os
 import pickle
-import queue
 import threading
 import time
 from copy import deepcopy
@@ -16,6 +15,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QWidget
 
 from src.ui.config_io import (
+    drain_geometry_queue,
     geometry_affecting_changed,
     read_json_object,
     widget_config_from_root,
@@ -162,15 +162,7 @@ class IsolatedWidgetProcessController:
         self._edit_mode.value = bool(enabled)
 
     def pending_geometry(self) -> list[tuple[Any, ...]]:
-        changes: list[tuple[Any, ...]] = []
-        while True:
-            try:
-                raw = self._geometry.get_nowait()
-            except queue.Empty:
-                break
-            if isinstance(raw, tuple) and len(raw) in {5, 6}:
-                changes.append(raw)
-        return changes
+        return drain_geometry_queue(self._geometry)
 
     def close(self) -> None:
         self._closed = True

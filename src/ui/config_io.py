@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import tempfile
 import time
 from copy import deepcopy
@@ -153,3 +154,25 @@ def geometry_affecting_changed(old: Any, new: Any) -> bool:
         new_map.get(key) != old_map.get(key)
         for key in GEOMETRY_AFFECTING_KEYS
     )
+
+
+def drain_geometry_queue(geometry_queue: Any) -> list[tuple[Any, ...]]:
+    """Recolhe geometrias publicadas por widgets em processo isolado.
+
+    O formato atual tem 7 itens ``(widget_id, x, y, largura, altura,
+    profile_id, monitor)``; formatos antigos de 5/6 itens (sem perfil
+    e/ou sem monitor) continuam aceitos. Filtrar só 5/6 descartava em
+    silêncio toda geometria dos widgets isolados (delta, mapa, lap
+    timer, pneus, radar, flags e driver panel): arrastar parecia
+    funcionar na sessão, mas nada era gravado e ao reiniciar o
+    programa/computador eles voltavam à posição padrão salva.
+    """
+    changes: list[tuple[Any, ...]] = []
+    while True:
+        try:
+            raw = geometry_queue.get_nowait()
+        except queue.Empty:
+            break
+        if isinstance(raw, tuple) and len(raw) in {5, 6, 7}:
+            changes.append(raw)
+    return changes

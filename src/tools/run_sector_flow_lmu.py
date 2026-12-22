@@ -633,6 +633,12 @@ class SectorFlowApplication:
             self.session_bus_publisher.close()
         self.menu.finish_lap_recording()
         self.session_telemetry.close()
+        # Arrastar e fechar/desligar em seguida: a ultima geometria
+        # publicada ainda pode estar na fila; grava antes de fechar
+        # para a posicao sobreviver ao reinicio do PC.
+        for controller in self.widget_processes:
+            for geometry in controller.pending_geometry():
+                self.overlay_manager._save_widget_geometry(*geometry)
         for controller in self.widget_processes:
             controller.close()
         self.overlay_manager.close_all()
