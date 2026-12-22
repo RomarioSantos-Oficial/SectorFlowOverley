@@ -209,8 +209,8 @@ DIAGNOSTIC_STEPS = (
     "Desativado, o link não abre no celular nem no OBS.",
     "2. Se o Windows perguntar, permita o SectorFlow no firewall. "
     "Sem permissão, a porta fica bloqueada e o celular dá tempo esgotado.",
-    "3. Use o link/QR code desta tela: ele usa o IP atual do PC. "
-    "Link antigo salvo pode apontar para um IP que o roteador já trocou.",
+    "3. Use o link/QR code desta tela, sempre o atual. "
+    "Link antigo salvo pode parar de funcionar com o tempo.",
     "4. Celular e PC na mesma rede Wi-Fi ou cabo, com os dados móveis "
     "do celular desligados durante o teste.",
     "5. Se ainda não abrir, veja no roteador se o isolamento de "

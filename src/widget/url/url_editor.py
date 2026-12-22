@@ -230,11 +230,10 @@ class UrlEditor(QDialog):
             "Wi-Fi como Privada (Configurações > Rede e Internet > "
             "Wi-Fi > sua rede > Tipo de perfil de rede: Privada). "
             "Depois, no firewall, permita o SectorFlow na rede privada "
-            "ou libere a entrada TCP da porta {port}. Se ainda não "
+            "ou libere a entrada do SectorFlow. Se ainda não "
             "abrir, desligue o isolamento de clientes/AP isolation do "
             "roteador e evite a rede de convidados, que isola os "
             "aparelhos uns dos outros.",
-            port=_safe_int(self.config.get("port", 8765), 8765),
         ))
         diagnostic_layout.addWidget(firewall_help)
         firewall_button = QPushButton("Abrir firewall do Windows")
@@ -592,7 +591,9 @@ class UrlEditor(QDialog):
                 else tr("Pública") if category.lower().startswith("pub")
                 else category
             )
-            parts.append(f"{profile.get('name')}: {label}")
+            # Sem nome da rede na tela: nao expor dado do usuario
+            # em print/live (Romario, 2026-12-22). So a categoria.
+            parts.append(label)
         text = tr("Rede do Windows: {profiles}.", profiles=", ".join(parts))
         if any(str(p.get("category", "")).lower().startswith("pub") for p in profiles):
             text += " " + tr(
