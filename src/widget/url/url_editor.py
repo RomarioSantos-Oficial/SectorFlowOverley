@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -396,6 +397,12 @@ class UrlEditor(QDialog):
             local_layout.addWidget(local_copy)
             widgets_form.addRow("Link local (OBS):", local_row)
             self.url_rows[key] = (url_line, copy_button, local_line, local_copy)
+            # Espaco entre um widget e outro para nao confundir
+            # onde termina Battery e comeca Damage (Romario).
+            separator = QFrame()
+            separator.setFrameShape(QFrame.Shape.HLine)
+            separator.setFrameShadow(QFrame.Shadow.Sunken)
+            widgets_form.addRow(separator)
         widgets_page.addWidget(group)
         widgets_page.addStretch(1)
 
