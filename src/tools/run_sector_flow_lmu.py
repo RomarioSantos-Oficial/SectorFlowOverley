@@ -23,7 +23,8 @@ else:
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-APPLICATION_LOGO = PROJECT_ROOT / "images" / "logo" / "Logo.png"
+APPLICATION_ICON = PROJECT_ROOT / "images" / "logo" / "AppIcon.png"
+
 FACTORY_CONFIG = PROJECT_ROOT / "src" / "config" / "widgets.json"
 
 
@@ -87,7 +88,7 @@ def user_config_path() -> Path:
 # IMPORTS DO PROJETO E BIBLIOTECAS (Agora seguros para carregar)
 # =====================================================================
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
@@ -96,6 +97,7 @@ from src.telemetry.session_state import SessionActivityTracker
 from src.i18n import install_translator, tr
 from src.private_data import clear_online_debug, ensure_private_data_directories
 from src.laps.archive import set_active_owner_key
+from src.ui.app_icon import application_icon
 from src.ui.edit_mode_manager import EditModeManager
 from src.ui.main_menu_window import MainMenuWindow
 from src.ui.isolated_widget_process import (
@@ -109,6 +111,8 @@ from src.ui.watchdog import RestartPolicy
 from src.widget.driver_panel.driver_panel_process import (
     DriverPanelProcessController,
 )
+
+
 
 
 ISOLATED_SESSION_WIDGET_INTERVALS = {
@@ -387,7 +391,7 @@ class SectorFlowApplication:
     def _create_tray(self) -> None:
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
-        icon = QIcon(str(APPLICATION_LOGO)) if APPLICATION_LOGO.is_file() else QIcon()
+        icon = application_icon(APPLICATION_ICON)
         self.tray = QSystemTrayIcon(icon, self.menu)
         self.tray.setToolTip(f"SectorFlow Overley - {tr('overlays ativados')}")
 
@@ -671,8 +675,7 @@ def main() -> None:
     instance_guard = SingleInstanceGuard()
     if not instance_guard.is_primary:
         return
-    if APPLICATION_LOGO.is_file():
-        app.setWindowIcon(QIcon(str(APPLICATION_LOGO)))
+    app.setWindowIcon(application_icon(APPLICATION_ICON))
     program = SectorFlowApplication()
     instance_guard.set_show_callback(program.show_menu)
     app.aboutToQuit.connect(instance_guard.close)
