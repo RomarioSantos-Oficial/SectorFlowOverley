@@ -10,8 +10,9 @@
 """Regra pura da célula de pit do Standings/Relative.
 
 Em corrida, a volta da parada e o tempo de pit aparecem juntos, lado
-a lado, no formato da referência da Joana (``L33 | 1:11``): a volta
-destacada à esquerda e o tempo à direita, sem alternar. Em practice e
+a lado, em duas células separadas (``L33`` e ``1:11``), cada uma
+com o fundo completo na sua cor e sem separador: a volta à
+esquerda e o tempo à direita, sem alternar. Em practice e
 quali aparece apenas o tempo de pit.
 
 Tempo e volta da parada continuam com durações independentes em
@@ -63,7 +64,7 @@ class PitCellParts:
     def text(self) -> str:
         if self.label:
             return self.label
-        return " | ".join(
+        return " ".join(
             part
             for part in (self.stop_lap_text, self.pit_time_text)
             if part
@@ -121,7 +122,7 @@ def pit_cell_parts(
 
 
 def pit_cell_text(**kwargs: object) -> str:
-    """Texto completo da célula (``L33 | 1:11``).
+    """Texto completo da célula (``L33 1:11``, sem separador).
 
     Aceita e ignora os parâmetros antigos de alternância
     (``now``/``anchor``/``alternate_seconds``) para configurações e

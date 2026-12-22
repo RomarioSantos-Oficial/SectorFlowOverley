@@ -1864,7 +1864,7 @@ class StandingsWidget(QWidget):
         row: StandingRow,
         colors: dict[str, Any],
     ) -> None:
-        """Volta e tempo de pit lado a lado (``L33 | 1:11``).
+        """Volta e tempo de pit em duas celulas separadas (``L33`` e ``1:11``).
 
         Cada parte é medida na fonte real escolhida e desenhada com a
         sua cor; o conjunto é centrado e a fonte só encolhe até caber
@@ -1885,9 +1885,10 @@ class StandingsWidget(QWidget):
         if not stop_text and not time_text and label not in {"GAR", "DNF", "DQ", "FIN"}:
             # Linha antiga/prévia só com o texto completo.
             legacy = str(getattr(row, "pit_cell_text", "") or "")
-            if " | " in legacy:
+            if " | " in legacy or " " in legacy:
                 stop_text, time_text = (
-                    part.strip() for part in legacy.split(" | ", 1)
+                    part.strip()
+                    for part in legacy.replace(" | ", " ").split(" ", 1)
                 )
             elif legacy:
                 time_text = legacy
@@ -1923,38 +1924,100 @@ class StandingsWidget(QWidget):
                 (label, QColor(colors.get("pit_time_text", "#FFFFFF")), None)
             ]
         else:
-            # Volta mais rápida no pit mantém o fundo rosa com
-            # significado; o fundo normal é personalizável.
-            background = QColor(
+            # Duas celulas separadas lado a lado, cada uma com o
+            # fundo completo na sua cor (volta azul, tempo laranja),
+            # sem separador. Volta mais rapida no pit mantem o fundo
+            # da celula do tempo na cor vinculada do piloto.
+            time_background = QColor(
                 colors.get("player_background", "#B51B69")
                 if row.is_class_fastest and row.in_pits
                 else colors.get("pit_background", "#D95B00")
             )
-            segments = []
-            if stop_text:
-                segments.append(
-                    (
-                        stop_text,
-                        QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
-                        # Fundo proprio da volta (L4), bem diferente
-                        # do fundo do tempo, que fica como esta.
-                        QColor(
-                            colors.get("pit_stop_lap_background", "#123A8F")
-                        ),
-                    )
-                )
+            lap_background = QColor(
+                colors.get("pit_stop_lap_background", "#123A8F")
+            )
+            cells: list[tuple[QRectF, str, QColor, QColor]] = []
             if stop_text and time_text:
-                segments.append(
-                    ("|", QColor(colors.get("pit_separator", "#FFFFFF")), None)
+                gap = max(1.0, 2.0 * self._scale)
+                try:
+                    lap_width = float(
+                        self.config.get("pit_stop_lap_width", 52.0) or 52.0
+                    ) * self._scale
+                except (TypeError, ValueError):
+                    lap_width = 52.0 * self._scale
+                # A celula da volta respeita a largura editavel, sem
+                # espremer a do tempo abaixo de um minimo legivel.
+                lap_width = max(
+                    18.0 * self._scale,
+                    min(lap_width, cell.width() - gap - 30.0 * self._scale),
                 )
-            if time_text:
-                segments.append(
-                    (
-                        time_text,
-                        QColor(colors.get("pit_time_text", "#FFFFFF")),
-                        None,
-                    )
+                lap_rect = QRectF(
+                    cell.left(), cell.top(), lap_width, cell.height()
                 )
+                time_rect = QRectF(
+                    cell.left() + lap_width + gap,
+                    cell.top(),
+                    cell.width() - lap_width - gap,
+                    cell.height(),
+                )
+                cells.append((
+                    lap_rect,
+                    stop_text,
+                    QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
+                    lap_background,
+                ))
+                cells.append((
+                    time_rect,
+                    time_text,
+                    QColor(colors.get("pit_time_text", "#FFFFFF")),
+                    time_background,
+                ))
+            elif stop_text:
+                cells.append((
+                    QRectF(cell),
+                    stop_text,
+                    QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
+                    lap_background,
+                ))
+            elif time_text:
+                cells.append((
+                    QRectF(cell),
+                    time_text,
+                    QColor(colors.get("pit_time_text", "#FFFFFF")),
+                    time_background,
+                ))
+            if not cells:
+                return
+            # Fonte propria da celula de pit (editor); encolhe por
+            # celula so ate o texto caber na largura dela, sem
+            # cortar ao esticar, trocar fonte ou mudar larguras.
+            base_font = self._section_font("pit_font_size", 24.0, cell)
+            horizontal_padding = max(2.0, 5.0 * self._scale)
+            for sub_rect, text, color, sub_background in cells:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(sub_background)
+                painter.drawRoundedRect(
+                    sub_rect,
+                    BADGE_RADIUS * self._scale,
+                    BADGE_RADIUS * self._scale,
+                )
+                font = QFont(base_font)
+                available = max(
+                    1.0, sub_rect.width() - 2.0 * horizontal_padding
+                )
+                while (
+                    font.pixelSize() > 6
+                    and QFontMetrics(font).horizontalAdvance(text) > available
+                ):
+                    font.setPixelSize(font.pixelSize() - 1)
+                painter.setFont(font)
+                painter.setPen(color)
+                painter.drawText(
+                    sub_rect,
+                    Qt.AlignmentFlag.AlignCenter,
+                    text,
+                )
+            return
         if not segments:
             return
         painter.setPen(Qt.PenStyle.NoPen)
@@ -1962,21 +2025,9 @@ class StandingsWidget(QWidget):
         painter.drawRoundedRect(
             cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
         )
-        # Fonte própria da célula de pit (editor), sem depender do
-        # tamanho uniforme das linhas.
         font = self._section_font("pit_font_size", 24.0, cell)
         horizontal_padding = max(2.0, 5.0 * self._scale)
-        chip_pad = max(2.0, 3.0 * self._scale)
-        # O fundo proprio da volta entra na conta para nao encostar
-        # no separador nem sair da celula ao apertar a largura.
-        chip_extra = (
-            2.0 * chip_pad
-            if any(bg is not None for _t, _c, bg in segments)
-            else 0.0
-        )
-        available = max(
-            1.0, cell.width() - 2.0 * horizontal_padding - chip_extra
-        )
+        available = max(1.0, cell.width() - 2.0 * horizontal_padding)
 
         def measured(candidate: QFont) -> tuple[list[float], float, float]:
             metrics = QFontMetrics(candidate)
@@ -1998,19 +2049,6 @@ class StandingsWidget(QWidget):
         painter.setFont(font)
         x = cell.center().x() - total / 2.0
         for (text, color, segment_bg), width in zip(segments, widths):
-            if segment_bg is not None:
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(segment_bg)
-                painter.drawRoundedRect(
-                    QRectF(
-                        x - chip_pad,
-                        cell.top() + 2.0 * self._scale,
-                        width + 2.0 * chip_pad,
-                        cell.height() - 4.0 * self._scale,
-                    ),
-                    BADGE_RADIUS * self._scale,
-                    BADGE_RADIUS * self._scale,
-                )
             painter.setPen(color)
             painter.drawText(
                 QRectF(x, cell.top(), width, cell.height()),

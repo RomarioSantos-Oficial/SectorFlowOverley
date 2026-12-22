@@ -36,7 +36,7 @@ class PitCellTests(unittest.TestCase):
     def test_lap_and_time_side_by_side_without_alternating(self) -> None:
         # Referência da Joana: L33 amarelo | 1:11 branco, juntos.
         for now in (100.0, 102.9, 103.0, 130.0):
-            self.assertEqual(cell(now=now), "L33 | 1:11")
+            self.assertEqual(cell(now=now), "L33 1:11")
         parts = pit_cell_parts(
             active_pit=True,
             label="",
@@ -54,8 +54,8 @@ class PitCellTests(unittest.TestCase):
     def test_independent_lap_durations_example(self) -> None:
         # Tempo por 2 voltas, volta da parada por 3.
         base = dict(active_pit=False, exit_lap=33)
-        self.assertEqual(cell(completed_laps=33, **base), "L33 | 1:11")
-        self.assertEqual(cell(completed_laps=34, **base), "L33 | 1:11")
+        self.assertEqual(cell(completed_laps=33, **base), "L33 1:11")
+        self.assertEqual(cell(completed_laps=34, **base), "L33 1:11")
         self.assertEqual(cell(completed_laps=35, **base), "L33")
         self.assertEqual(cell(completed_laps=36, **base), "")
         # Se a volta expirar antes, fica só o tempo.
@@ -129,7 +129,7 @@ class PitCellTests(unittest.TestCase):
         self.assertRegex(row.pit_time_text, r"^0:0\d$")
         self.assertEqual(
             row.pit_cell_text,
-            f"{row.pit_stop_lap_text} | {row.pit_time_text}",
+            f"{row.pit_stop_lap_text} {row.pit_time_text}",
         )
 
         driver.in_pits = False
@@ -237,7 +237,7 @@ class PitCellTests(unittest.TestCase):
             "Manter volta da parada por:",
             "Fundo da célula de pit:",
             "Cor da volta da parada:",
-            "Cor do separador do pit:",
+            "Largura da célula da volta da parada:",
             "Cor do tempo de pit:",
         ):
             self.assertIn(label, editor)
@@ -254,19 +254,23 @@ class PitCellTests(unittest.TestCase):
         ):
             self.assertIn(f'self._set("{key}"', editor)
         self.assertIn('self._section_font("pit_font_size"', widget)
-        # Sem alternância: volta, separador e tempo desenhados como
-        # segmentos medidos, cada um com a sua cor personalizável.
+        # Sem alternância e sem separador: volta e tempo em duas
+        # células separadas, fundo completo e cor personalizável,
+        # largura da célula da volta editável na aba Pit.
         self.assertNotIn("pit_alternate_seconds", editor)
         self.assertNotIn("pit_alternate_seconds", widget)
         for key in (
             "pit_background",
             "pit_stop_lap_background",
             "pit_stop_lap_text",
-            "pit_separator",
             "pit_time_text",
         ):
             self.assertIn(f'"{key}"', editor)
             self.assertIn(f'colors.get("{key}"', widget)
+        self.assertNotIn("pit_separator", editor)
+        self.assertNotIn("pit_separator", widget)
+        self.assertIn('self._set("pit_stop_lap_width", value)', editor)
+        self.assertIn('"pit_stop_lap_width"', widget)
         self.assertIn("pit_stop_lap_text", widget)
         self.assertIn("pit_time_text", widget)
         self.assertIn('("pit", 124.0)', widget)

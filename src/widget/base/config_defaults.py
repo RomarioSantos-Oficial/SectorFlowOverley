@@ -257,6 +257,10 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "pit_status_laps": 2,
     "show_pit_stop_lap": True,
     "pit_stop_lap_laps": 3,
+    # Largura (px) da celula da volta da parada dentro da coluna de
+    # pit; a celula do tempo fica com o restante da coluna. As duas
+    # sao celulas separadas, fundo completo, sem separador.
+    "pit_stop_lap_width": 52.0,
     "maximum_categories": 3,
     "player_category_rows": 8,
     "other_category_rows": 3,
@@ -369,15 +373,14 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     # receber a volta = azul) e editaveis no editor do Relative.
     "relative_lapping_name": "#F04452",
     "relative_lapped_name": "#268CFF",
-    # Célula de pit lado a lado (L33 | 1:11): fundo normal, volta
-    # destacada, separador e tempo. GAR/DNF/DQ e volta mais rápida
-    # no pit usam a cor vinculada do piloto (player_background).
+    # Pit em duas celulas separadas (L33 e 1:11), sem separador:
+    # fundo completo da celula do tempo e fundo completo da celula
+    # da volta, bem diferentes; editaveis na aba Pit. GAR/DNF/DQ e
+    # volta mais rapida no pit usam a cor vinculada do piloto
+    # (player_background).
     "pit_background": "#D95B00",
-    # Fundo proprio da volta (L4), bem diferente do fundo do tempo,
-    # para separar visualmente; editavel na aba Pit.
     "pit_stop_lap_background": "#123A8F",
     "pit_stop_lap_text": "#FFD21F",
-    "pit_separator": "#FFFFFF",
     "pit_time_text": "#FFFFFF",
 }
 

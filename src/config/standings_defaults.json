@@ -123,7 +123,6 @@
     "pit_background": "#D95B00",
     "pit_stop_lap_background": "#123A8F",
     "pit_stop_lap_text": "#FFD21F",
-    "pit_separator": "#FFFFFF",
     "pit_time_text": "#FFFFFF"
   },
   "global_header_font_size": 20,
@@ -172,5 +171,6 @@
   "position_animation_seconds": 3,
   "show_pit_stop_lap": true,
   "pit_stop_lap_laps": 3,
+  "pit_stop_lap_width": 52.0,
   "pit_font_size": 24
 }

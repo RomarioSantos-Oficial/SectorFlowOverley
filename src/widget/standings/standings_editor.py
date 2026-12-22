@@ -321,7 +321,7 @@ class StandingsEditor(QDialog):
         form = QFormLayout(group)
         note = QLabel(
             "Volta da parada e tempo de pit lado a lado em corrida "
-            "(ex.: L33 | 1:11); em practice/quali, só o tempo."
+            "em duas células separadas (ex.: L33 e 1:11); em practice/quali, só o tempo."
         )
         note.setObjectName("mutedNote")
         note.setWordWrap(True)
@@ -342,6 +342,19 @@ class StandingsEditor(QDialog):
             lambda value: self._set_column_width("pit", value)
         )
         form.addRow("Largura da coluna Tempo do pit:", pit_width)
+        pit_stop_lap_width = QDoubleSpinBox()
+        pit_stop_lap_width.setRange(24.0, 300.0)
+        pit_stop_lap_width.setSingleStep(2.0)
+        pit_stop_lap_width.setSuffix(" px")
+        pit_stop_lap_width.setValue(
+            float(self._value("pit_stop_lap_width") or 52.0)
+        )
+        pit_stop_lap_width.valueChanged.connect(
+            lambda value: self._set("pit_stop_lap_width", value)
+        )
+        form.addRow(
+            "Largura da célula da volta da parada:", pit_stop_lap_width
+        )
         pit_status_laps = QSpinBox()
         pit_status_laps.setRange(0, 10)
         pit_status_laps.setSuffix(" voltas")
@@ -377,7 +390,6 @@ class StandingsEditor(QDialog):
             ("pit_background", "Fundo da célula de pit:"),
             ("pit_stop_lap_background", "Fundo da volta da parada:"),
             ("pit_stop_lap_text", "Cor da volta da parada:"),
-            ("pit_separator", "Cor do separador do pit:"),
             ("pit_time_text", "Cor do tempo de pit:"),
         ):
             self._add_pit_color_row(form, key, label)
