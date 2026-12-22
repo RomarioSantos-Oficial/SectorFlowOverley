@@ -486,7 +486,7 @@ class OverlayManager(QObject):
         entry = presets.get(str(preset_id), {})
         rule = entry.get("auto", {}) if isinstance(entry, dict) else {}
         return {
-            "enabled": config_bool(rule.get("enabled", False), False),
+            "enabled": bool(rule.get("enabled", False)),
             "car": str(rule.get("car", "") or ""),
             "track": str(rule.get("track", "") or ""),
         } if isinstance(rule, dict) else {
@@ -1231,10 +1231,15 @@ class OverlayManager(QObject):
         )
         if published != list(url_config.get("published_widgets", [])):
             url_config["published_widgets"] = published
-            controller = self.widgets.get("url")
-            if controller is not None and hasattr(controller, "update_config"):
-                controller.update_config(deepcopy(url_config))
-            self._configure_url_sources()
+        local_published = _publish_on_activation(
+            url_config.get("published_local_widgets", url_config.get("published_widgets", [])), widget_id
+        )
+        if local_published != list(url_config.get("published_local_widgets", [])):
+            url_config["published_local_widgets"] = local_published
+        controller = self.widgets.get("url")
+        if controller is not None and hasattr(controller, "update_config"):
+            controller.update_config(deepcopy(url_config))
+        self._configure_url_sources()
 
     def show_widget(self, widget_id: str) -> None:
         self.config_data["widgets"][widget_id]["enabled"] = True
@@ -1927,7 +1932,11 @@ class OverlayManager(QObject):
     def _configure_url_sources(self) -> None:
         controller = self.widgets.get("url")
         if not isinstance(controller, UrlServerWidget): return
-        selected = list(self.config_data.get("widgets", {}).get("url", {}).get("published_widgets", []))
+        _url_cfg = self.config_data.get("widgets", {}).get("url", {})
+        selected = list(dict.fromkeys(
+            list(_url_cfg.get("published_widgets", []))
+            + list(_url_cfg.get("published_local_widgets", _url_cfg.get("published_widgets", [])))
+        ))
         sources: dict[str, QWidget] = {}
         for widget_id in selected:
             if widget_id == "url": continue

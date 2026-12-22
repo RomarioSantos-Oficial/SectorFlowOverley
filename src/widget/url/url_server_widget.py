@@ -223,6 +223,19 @@ class UrlServerWidget(QWidget):
             self._privacy_image_cache = load_privacy_image(self.config)
         return self._privacy_image_cache
 
+    def _client_allowed(self, widget_id: str, client_ip: str) -> bool:
+        # Romario (2026-12-22): compartilhamento separado por tipo.
+        # Rede (celular/outro PC) e local (OBS no mesmo PC) ligam e
+        # desligam independentes, por widget.
+        if client_ip in ("127.0.0.1", "::1"):
+            published = self.config.get(
+                "published_local_widgets",
+                self.config.get("published_widgets", []),
+            )
+        else:
+            published = self.config.get("published_widgets", [])
+        return widget_id in (published or [])
+
     def capture_frames(self) -> None:
         if self._server is None:
             # Romario (2026-12-22): ativar a telemetria no
@@ -351,12 +364,14 @@ class UrlServerWidget(QWidget):
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]
+                    if not owner._client_allowed(key, self.client_address[0]):
+                        self._send_not_found(); return
                     if not owner._mark_client_active(key):
                         self._send_not_found(); return
                     self._send_html(owner._widget_html(key, self.client_address[0]))
                 elif path.startswith("/frame/") and path.endswith(".png"):
                     key = path[len("/frame/"):-4]
-                    if not owner._mark_client_active(key):
+                    if not owner._client_allowed(key, self.client_address[0]) or not owner._mark_client_active(key):
                         # Widget desativado/despublicado com a fonte
                         # ainda aberta no OBS: transparente total,
                         # nunca 404 -- o HTML de erro no <img> virava

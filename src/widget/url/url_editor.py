@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -342,16 +343,31 @@ class UrlEditor(QDialog):
         group = QGroupBox("Publicação individual")
         widgets_form = QFormLayout(group)
         chosen = set(self.config.get("published_widgets", []))
+        chosen_local = set(self.config.get("published_local_widgets", self.config.get("published_widgets", [])))
         # Ordem alfabetica pelo nome exibido no idioma atual, igual
         # a lista do painel web.
         ordered = sorted_widget_ids(
             AVAILABLE, {key: tr(WIDGET_LABELS.get(key, key)) for key in AVAILABLE}
         )
         for key in ordered:
-            box = QCheckBox("Compartilhar")
+            box = QCheckBox("Compartilhar na rede")
             box.setChecked(key in chosen)
             box.toggled.connect(lambda value, current=key: self._toggle(current, value))
-            widgets_form.addRow(WIDGET_LABELS.get(key, key.replace("_", " ").title()) + ":", box)
+            info_net = QPushButton("i")
+            info_net.setToolTip("Rede: celular ou outro PC na mesma rede (Wi-Fi ou cabo), ate 30 quadros.")
+            info_net.clicked.connect(lambda _c=False: QMessageBox.information(self, "Link de rede", "Para celular ou outro PC na mesma rede, por Wi-Fi ou cabo de rede. Atualiza ate 30 quadros por segundo."))
+            net_row = QWidget(); net_layout = QHBoxLayout(net_row); net_layout.setContentsMargins(0,0,0,0)
+            net_layout.addWidget(box); net_layout.addWidget(info_net); net_layout.addStretch(1)
+            widgets_form.addRow(WIDGET_LABELS.get(key, key.replace("_", " ").title()) + ":", net_row)
+            box_local = QCheckBox("Compartilhar local (OBS)")
+            box_local.setChecked(key in chosen_local)
+            box_local.toggled.connect(lambda value, current=key: self._toggle_local(current, value))
+            info_local = QPushButton("i")
+            info_local.setToolTip("Local: apenas OBS/navegador neste mesmo PC (127.0.0.1), ate 120 quadros.")
+            info_local.clicked.connect(lambda _c=False: QMessageBox.information(self, "Link local (OBS)", "Apenas para OBS ou navegador neste mesmo PC, pelo endereco 127.0.0.1. Atualiza ate 120 quadros por segundo."))
+            local_toggle_row = QWidget(); lt_layout = QHBoxLayout(local_toggle_row); lt_layout.setContentsMargins(0,0,0,0)
+            lt_layout.addWidget(box_local); lt_layout.addWidget(info_local); lt_layout.addStretch(1)
+            widgets_form.addRow("", local_toggle_row)
             url_line = QLineEdit()
             url_line.setReadOnly(True)
             copy_button = QPushButton(tr("Copiar link"))
@@ -417,6 +433,13 @@ class UrlEditor(QDialog):
         if value:
             selected.append(key)
         self._set("published_widgets", selected)
+
+    def _toggle_local(self, key: str, value: bool) -> None:
+        current = self.config.get("published_local_widgets", self.config.get("published_widgets", []))
+        selected = [item for item in current if item != key]
+        if value:
+            selected.append(key)
+        self._set("published_local_widgets", selected)
 
     def _choose_privacy_image(self) -> None:
         path, _filter = QFileDialog.getOpenFileName(
