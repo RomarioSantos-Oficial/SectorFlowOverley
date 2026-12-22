@@ -323,7 +323,8 @@ class StandingsEditor(QDialog):
             "Volta da parada numa caixinha dentro da célula do tempo "
             "em corrida (ex.: L33 e 1:11); em practice/quali, só o tempo. "
             "As larguras crescem juntas: aumentar uma aumenta a célula "
-            "inteira, sem roubar espaço da outra."
+            "inteira, sem roubar espaço da outra: a volta ocupa 40% "
+            "e o tempo 60% da célula."
         )
         note.setObjectName("mutedNote")
         note.setWordWrap(True)
@@ -342,7 +343,7 @@ class StandingsEditor(QDialog):
         pit_width.setValue(float(widths.get("pit", 118.0 if self.IS_RELATIVE else 124.0)))
         form.addRow("Largura da coluna Tempo do pit:", pit_width)
         pit_stop_lap_width = QDoubleSpinBox()
-        pit_stop_lap_width.setRange(24.0, 300.0)
+        pit_stop_lap_width.setRange(9.6, 240.0)  # 40% da coluna (24-600)
         pit_stop_lap_width.setSingleStep(2.0)
         pit_stop_lap_width.setSuffix(" px")
         pit_stop_lap_width.setValue(
@@ -351,11 +352,14 @@ class StandingsEditor(QDialog):
         form.addRow(
             "Largura da caixinha da volta da parada:", pit_stop_lap_width
         )
-        # As duas larguras crescem juntas, sem uma roubar da outra:
-        # aumentar a caixinha aumenta a coluna no mesmo tanto (o
-        # tempo mantem o espaco dele) e aumentar a coluna escala a
-        # caixinha na mesma proporcao (volta e tempo crescem
-        # juntos). Antes, a caixinha crescia comendo o tempo.
+        # As duas larguras crescem juntas na proporcao 40/60 da
+        # Joana: a volta ocupa 40% da celula geral e o tempo os
+        # outros 60%, sem uma roubar da outra. Editar a caixinha
+        # define a coluna (caixinha / 0,4) e editar a coluna
+        # define a caixinha (40% da coluna).
+        pit_stop_lap_width.blockSignals(True)
+        pit_stop_lap_width.setValue(pit_width.value() * 0.40)
+        pit_stop_lap_width.blockSignals(False)
         pit_widths_state = {
             "column": pit_width.value(),
             "lap": pit_stop_lap_width.value(),
@@ -363,7 +367,7 @@ class StandingsEditor(QDialog):
 
         def sync_pit_widths(column: float, lap: float) -> None:
             column = max(24.0, min(600.0, column))
-            lap = max(24.0, min(300.0, lap))
+            lap = column * 0.40
             pit_widths_state["column"] = column
             pit_widths_state["lap"] = lap
             for control, value in (
@@ -378,13 +382,10 @@ class StandingsEditor(QDialog):
             self._emit()
 
         def on_pit_column_width(value: float) -> None:
-            old_column = pit_widths_state["column"] or value
-            ratio = value / old_column if old_column else 1.0
-            sync_pit_widths(value, pit_widths_state["lap"] * ratio)
+            sync_pit_widths(value, value * 0.40)
 
         def on_pit_lap_width(value: float) -> None:
-            delta = value - pit_widths_state["lap"]
-            sync_pit_widths(pit_widths_state["column"] + delta, value)
+            sync_pit_widths(value / 0.40, value)
 
         pit_width.valueChanged.connect(on_pit_column_width)
         pit_stop_lap_width.valueChanged.connect(on_pit_lap_width)

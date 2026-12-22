@@ -223,8 +223,12 @@ class StandingsLayoutUnitTests(unittest.TestCase):
         self.assertIn("#d95b00", names)
         # Fundo do tempo ao redor da caixinha (acima dela) e no
         # lado do tempo; caixinha azul completa dentro da celula.
+        # Proporcao 40/60: celula de 134px a partir de x=3, a
+        # volta fica nos primeiros 40% (ate ~x=57) e o tempo nos
+        # outros 60%.
         self.assertEqual(image.pixelColor(10, 6).name(), "#d95b00")
         self.assertEqual(image.pixelColor(10, 17).name(), "#123a8f")
+        self.assertEqual(image.pixelColor(60, 17).name(), "#d95b00")
         self.assertEqual(image.pixelColor(130, 17).name(), "#d95b00")
 
     def test_large_grids_use_adaptive_render_interval(self) -> None:

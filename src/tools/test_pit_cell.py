@@ -247,8 +247,8 @@ class PitCellTests(unittest.TestCase):
             "Cor do tempo de pit:",
         ):
             self.assertIn(label, editor)
-        # Larguras crescem juntas: caixinha maior aumenta a coluna
-        # no mesmo tanto e coluna maior escala a caixinha.
+        # Larguras crescem juntas na proporcao 40/60: volta com
+        # 40% da celula geral e tempo com os outros 60%.
         self.assertIn("on_pit_column_width", editor)
         self.assertIn("on_pit_lap_width", editor)
         self.assertIn("pit_widths_state", editor)
@@ -280,7 +280,9 @@ class PitCellTests(unittest.TestCase):
         self.assertNotIn("pit_separator", editor)
         self.assertNotIn("pit_separator", widget)
         self.assertIn('self.config["pit_stop_lap_width"] = lap', editor)
-        self.assertIn('"pit_stop_lap_width"', widget)
+        self.assertIn("cell.width() * 0.40", widget)
+        self.assertIn("cell.width() * 0.60", widget)
+        self.assertIn("value / 0.40", editor)
         self.assertIn("pit_stop_lap_text", widget)
         self.assertIn("pit_time_text", widget)
         self.assertIn('("pit", 124.0)', widget)

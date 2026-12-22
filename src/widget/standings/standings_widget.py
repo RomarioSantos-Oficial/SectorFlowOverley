@@ -1983,25 +1983,14 @@ class StandingsWidget(QWidget):
                 # volta dentro, com respiro do fundo ao redor.
                 fill(cell, time_background)
                 margin = max(2.0, 3.0 * self._scale)
-                try:
-                    lap_width = float(
-                        self.config.get("pit_stop_lap_width", 52.0) or 52.0
-                    ) * self._scale
-                except (TypeError, ValueError):
-                    lap_width = 52.0 * self._scale
-                # A caixinha respeita a largura editavel, sem
-                # espremer o tempo abaixo de um minimo legivel.
-                lap_width = max(
-                    18.0 * self._scale,
-                    min(
-                        lap_width,
-                        cell.width() - 2.0 * margin - 30.0 * self._scale,
-                    ),
-                )
+                # Proporcao fixa da Joana: a volta ocupa no maximo
+                # 40% da celula geral e o tempo os outros 60%.
+                lap_segment = cell.width() * 0.40
+                gap = max(1.5, 2.0 * self._scale)
                 lap_rect = QRectF(
                     cell.left() + margin,
                     cell.top() + margin,
-                    lap_width,
+                    max(1.0, lap_segment - margin - gap),
                     max(1.0, cell.height() - 2.0 * margin),
                 )
                 fill(lap_rect, lap_background)
@@ -2011,9 +2000,9 @@ class StandingsWidget(QWidget):
                     QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
                 )
                 time_rect = QRectF(
-                    lap_rect.right(),
+                    cell.left() + lap_segment,
                     cell.top(),
-                    cell.right() - lap_rect.right(),
+                    cell.width() * 0.60,
                     cell.height(),
                 )
                 draw_text(

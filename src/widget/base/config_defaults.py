@@ -260,7 +260,7 @@ _STANDINGS_COMMON: dict[str, Any] = {
     # Largura (px) da celula da volta da parada dentro da coluna de
     # pit; a celula do tempo fica com o restante da coluna. As duas
     # sao celulas separadas, fundo completo, sem separador.
-    "pit_stop_lap_width": 52.0,
+    "pit_stop_lap_width": 49.6,
     "maximum_categories": 3,
     "player_category_rows": 8,
     "other_category_rows": 3,

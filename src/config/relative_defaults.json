@@ -158,6 +158,6 @@
   "position_animation_seconds": 3,
   "show_pit_stop_lap": true,
   "pit_stop_lap_laps": 3,
-  "pit_stop_lap_width": 52.0,
+  "pit_stop_lap_width": 47.2,
   "pit_font_size": 22
 }
