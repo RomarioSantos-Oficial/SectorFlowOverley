@@ -275,12 +275,12 @@
       "enabled": false,
       "monitor": 0,
       "position": {
-        "x": 0.3,
-        "y": 0.04
+        "x": 0.7005208333333334,
+        "y": 0.1425925925925926
       },
       "size": {
-        "width": 0.4,
-        "height": 0.12
+        "width": 0.16666666666666666,
+        "height": 0.05277777777777778
       },
       "scale": 1,
       "internal_scale": 1,
@@ -460,12 +460,12 @@
       "enabled": false,
       "monitor": 0,
       "position": {
-        "x": 0.05,
-        "y": 0.18
+        "x": 0.39375,
+        "y": 0.475
       },
       "size": {
-        "width": 0.27,
-        "height": 0.18
+        "width": 0.034895833333333334,
+        "height": 0.11296296296296296
       },
       "scale": 1,
       "internal_scale": 1,
@@ -680,12 +680,12 @@
       "enabled": false,
       "monitor": 0,
       "position": {
-        "x": 0.01,
-        "y": 0.02
+        "x": 0.0,
+        "y": 0.002777777777777778
       },
       "size": {
-        "width": 0.74,
-        "height": 0.72
+        "width": 0.3046875,
+        "height": 0.3925925925925926
       },
       "scale": 1,
       "internal_scale": 1,
@@ -966,12 +966,12 @@
       "enabled": false,
       "monitor": 0,
       "position": {
-        "x": 0.02,
-        "y": 0.25
+        "x": 0.2994791666666667,
+        "y": 0.6787037037037037
       },
       "size": {
-        "width": 0.58,
-        "height": 0.5
+        "width": 0.275,
+        "height": 0.2388888888888889
       },
       "scale": 1,
       "internal_scale": 1,
@@ -1642,12 +1642,12 @@
       "enabled": false,
       "monitor": 0,
       "position": {
-        "x": 0.3,
-        "y": 0.04
+        "x": 0.7005208333333334,
+        "y": 0.1425925925925926
       },
       "size": {
-        "width": 0.4,
-        "height": 0.12
+        "width": 0.16666666666666666,
+        "height": 0.05277777777777778
       },
       "scale": 1,
       "internal_scale": 1,
@@ -1827,12 +1827,12 @@
       "enabled": false,
       "monitor": 0,
       "position": {
-        "x": 0.05,
-        "y": 0.18
+        "x": 0.39375,
+        "y": 0.475
       },
       "size": {
-        "width": 0.27,
-        "height": 0.18
+        "width": 0.034895833333333334,
+        "height": 0.11296296296296296
       },
       "scale": 1,
       "internal_scale": 1,
@@ -2047,12 +2047,12 @@
       "enabled": false,
       "monitor": 0,
       "position": {
-        "x": 0.01,
-        "y": 0.02
+        "x": 0.0,
+        "y": 0.002777777777777778
       },
       "size": {
-        "width": 0.74,
-        "height": 0.72
+        "width": 0.3046875,
+        "height": 0.3925925925925926
       },
       "scale": 1,
       "internal_scale": 1,
@@ -2072,10 +2072,6 @@
       "render_interval_seconds": 0.2,
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
-      "show_pit_stop_lap": true,
-      "pit_stop_lap_laps": 3,
-      "pit_stop_lap_width": 49.6,
-      "pit_font_size": 24,
       "maximum_categories": 3,
       "position_change_in_class": true,
       "show_global_header": true,
@@ -2093,6 +2089,7 @@
       "show_badge": true,
       "use_badge_images": true,
       "badge_directory": "images/badge",
+      "badge_size": 56,
       "show_brand_logo": true,
       "show_tyre": true,
       "tyre_icon_scale": 1.25,
@@ -2218,7 +2215,10 @@
       },
       "position_animation_enabled": true,
       "position_animation_seconds": 3,
-      "badge_size": 56
+      "show_pit_stop_lap": true,
+      "pit_stop_lap_laps": 3,
+      "pit_stop_lap_width": 49.6,
+      "pit_font_size": 24
     },
     "damage": {
       "enabled": false,
@@ -2333,12 +2333,12 @@
       "enabled": false,
       "monitor": 0,
       "position": {
-        "x": 0.02,
-        "y": 0.25
+        "x": 0.2994791666666667,
+        "y": 0.6787037037037037
       },
       "size": {
-        "width": 0.58,
-        "height": 0.5
+        "width": 0.275,
+        "height": 0.2388888888888889
       },
       "scale": 1,
       "internal_scale": 1,
@@ -2359,10 +2359,6 @@
       "render_interval_seconds": 0.2,
       "lap_highlight_seconds": 5,
       "pit_status_laps": 2,
-      "show_pit_stop_lap": true,
-      "pit_stop_lap_laps": 3,
-      "pit_stop_lap_width": 47.2,
-      "pit_font_size": 22,
       "maximum_categories": 3,
       "player_category_rows": 8,
       "other_category_rows": 3,
@@ -2387,6 +2383,7 @@
       "show_badge": true,
       "use_badge_images": true,
       "badge_directory": "images/badge",
+      "badge_size": 56,
       "show_brand_logo": true,
       "show_car_number": true,
       "show_laps": false,
@@ -2491,7 +2488,10 @@
       "driver_name_format": "full",
       "position_animation_enabled": true,
       "position_animation_seconds": 3,
-      "badge_size": 56
+      "show_pit_stop_lap": true,
+      "pit_stop_lap_laps": 3,
+      "pit_stop_lap_width": 47.2,
+      "pit_font_size": 22
     },
     "radar": {
       "enabled": false,
@@ -3013,12 +3013,12 @@
           "enabled": false,
           "monitor": 0,
           "position": {
-            "x": 0.3,
-            "y": 0.04
+            "x": 0.7005208333333334,
+            "y": 0.1425925925925926
           },
           "size": {
-            "width": 0.4,
-            "height": 0.12
+            "width": 0.16666666666666666,
+            "height": 0.05277777777777778
           },
           "scale": 1,
           "internal_scale": 1,
@@ -3178,12 +3178,12 @@
           "enabled": false,
           "monitor": 0,
           "position": {
-            "x": 0.05,
-            "y": 0.18
+            "x": 0.39375,
+            "y": 0.475
           },
           "size": {
-            "width": 0.27,
-            "height": 0.18
+            "width": 0.034895833333333334,
+            "height": 0.11296296296296296
           },
           "scale": 1,
           "internal_scale": 1,
@@ -3390,12 +3390,12 @@
           "enabled": false,
           "monitor": 0,
           "position": {
-            "x": 0.01,
-            "y": 0.02
+            "x": 0.0,
+            "y": 0.002777777777777778
           },
           "size": {
-            "width": 0.74,
-            "height": 0.72
+            "width": 0.3046875,
+            "height": 0.3925925925925926
           },
           "scale": 1,
           "internal_scale": 1,
@@ -3675,12 +3675,12 @@
           "enabled": false,
           "monitor": 0,
           "position": {
-            "x": 0.02,
-            "y": 0.25
+            "x": 0.2994791666666667,
+            "y": 0.6787037037037037
           },
           "size": {
-            "width": 0.58,
-            "height": 0.5
+            "width": 0.275,
+            "height": 0.2388888888888889
           },
           "scale": 1,
           "internal_scale": 1,
@@ -4355,12 +4355,12 @@
           "enabled": false,
           "monitor": 0,
           "position": {
-            "x": 0.3,
-            "y": 0.04
+            "x": 0.7005208333333334,
+            "y": 0.1425925925925926
           },
           "size": {
-            "width": 0.4,
-            "height": 0.12
+            "width": 0.16666666666666666,
+            "height": 0.05277777777777778
           },
           "scale": 1,
           "internal_scale": 1,
@@ -4520,12 +4520,12 @@
           "enabled": false,
           "monitor": 0,
           "position": {
-            "x": 0.05,
-            "y": 0.18
+            "x": 0.39375,
+            "y": 0.475
           },
           "size": {
-            "width": 0.27,
-            "height": 0.18
+            "width": 0.034895833333333334,
+            "height": 0.11296296296296296
           },
           "scale": 1,
           "internal_scale": 1,
@@ -4732,12 +4732,12 @@
           "enabled": false,
           "monitor": 0,
           "position": {
-            "x": 0.01,
-            "y": 0.02
+            "x": 0.0,
+            "y": 0.002777777777777778
           },
           "size": {
-            "width": 0.74,
-            "height": 0.72
+            "width": 0.3046875,
+            "height": 0.3925925925925926
           },
           "scale": 1,
           "internal_scale": 1,
@@ -5017,12 +5017,12 @@
           "enabled": false,
           "monitor": 0,
           "position": {
-            "x": 0.02,
-            "y": 0.25
+            "x": 0.2994791666666667,
+            "y": 0.6787037037037037
           },
           "size": {
-            "width": 0.58,
-            "height": 0.5
+            "width": 0.275,
+            "height": 0.2388888888888889
           },
           "scale": 1,
           "internal_scale": 1,
