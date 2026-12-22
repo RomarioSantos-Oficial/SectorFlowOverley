@@ -69,8 +69,8 @@ class RadarWidget(QWidget):
     mapa, carros, linhas e textos diminuem/aumentam juntos.
     """
 
-    BASE_WIDTH = 460
-    BASE_HEIGHT = 60
+    BASE_WIDTH = 400
+    BASE_HEIGHT = 300
 
     def __init__(
         self,
@@ -89,6 +89,8 @@ class RadarWidget(QWidget):
         # margem fora das linhas para mostrar carro fora da pista.
         self.track_half_width_fraction = 0.38
         self.show_player_marker = False
+        self.yellow_color = QColor("#FFEA00")
+        self.blue_color = QColor("#1E88E5")
         self.setSizePolicy(
             QSizePolicy.Policy.Fixed,
             QSizePolicy.Policy.Fixed,
@@ -145,6 +147,8 @@ class RadarWidget(QWidget):
         self.show_player_marker = config_bool(
             config.get("show_player_marker", False), False
         )
+        self.yellow_color = QColor(colors.get("yellow_bg", "#FFEA00"))
+        self.blue_color = QColor(colors.get("blue_bg", "#1E88E5"))
         self.update()
 
     def lane_positions(self, width: float) -> tuple[float, float]:
@@ -229,6 +233,10 @@ class RadarWidget(QWidget):
         painter.setPen(QPen(self.line_color, max(1.0, 2.5 * scale)))
         painter.drawLine(QPointF(left_lane, 0.0), QPointF(left_lane, height))
         painter.drawLine(QPointF(right_lane, 0.0), QPointF(right_lane, height))
+        center_pen = QPen(self.line_color, max(1.0, 1.8 * scale))
+        center_pen.setStyle(Qt.PenStyle.DashLine)
+        painter.setPen(center_pen)
+        painter.drawLine(QPointF(center_x, 0.0), QPointF(center_x, height))
 
         font = painter.font()
         font.setPixelSize(max(6, round(9 * scale)))
@@ -254,7 +262,7 @@ class RadarWidget(QWidget):
             # carro preto antigo.
             painter.setBrush(
                 QBrush(
-                    QColor(229, 57, 53)
+                    self.yellow_color
                     if self.player_is_yellow_hazard
                     else QColor(245, 245, 245)
                 )
@@ -290,9 +298,9 @@ class RadarWidget(QWidget):
             )
 
             car_color = (
-                QColor(25, 118, 210)
+                self.blue_color
                 if (self.is_blue_radar or car.is_blue_context)
-                else QColor(229, 57, 53)
+                else self.yellow_color
             )
 
             if car.radar_order == 1:
@@ -362,7 +370,7 @@ class FlagsWidget(QWidget):
     )
     selected = Signal(str)
 
-    BASE_WIDTH = 520.0
+    BASE_WIDTH = 420.0
     BASE_FONT_SIZE = 16.0
     MINIMUM_WIDTH = 110
 
@@ -984,6 +992,12 @@ class FlagsWidget(QWidget):
         )
         self.yellow_band_frame.setVisible(show_band)
         self.blue_band_frame.setVisible(show_band)
+        # Sem nome do piloto nem rotulos: ficam faixa, distancia/
+        # tempo/setor e radar, como a Joana pediu.
+        self.yellow_driver_frame.hide()
+        self.blue_driver_frame.hide()
+        self.yellow_distance_title.hide()
+        self.blue_distance_title.hide()
 
         self.yellow_radar.set_ui_scale(s)
         self.blue_radar.set_ui_scale(s)
@@ -1227,6 +1241,8 @@ class FlagsWidget(QWidget):
         self.blue_band.setStyleSheet(
             f"color: {self._contrast_text_color(blue_bg)};"
         )
+        self.yellow_distance.setStyleSheet(f"color: {yellow_bg};")
+        self.blue_distance.setStyleSheet(f"color: {blue_bg};")
         self.yellow_distance_frame.setStyleSheet(
             f"""
             background-color: {yellow_pill_bg};
@@ -1890,6 +1906,9 @@ class FlagsWidget(QWidget):
             1,
             self.main_layout.sizeHint().height(),
         )
+        if self.yellow_ativa or self.blue_ativa:
+            # Proporcao quadrada, tamanho de uma bandeira.
+            desired = max(desired, self.width())
 
         if abs(
             self.height() - desired

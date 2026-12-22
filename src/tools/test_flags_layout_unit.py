@@ -45,8 +45,8 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertEqual(widget.minimumWidth(), 110)
         self.assertEqual(widget.width(), 110)
         self.assertLessEqual(widget.main_layout.minimumSize().width(), 110)
-        self.assertAlmostEqual(widget._responsive_scale, 110 / 520, places=3)
-        self.assertEqual(widget.yellow_radar.width(), 97)
+        self.assertAlmostEqual(widget._responsive_scale, 110 / 420, places=3)
+        self.assertEqual(widget.yellow_radar.width(), 105)
         widget.close()
 
     def test_legacy_minimum_scale_does_not_restore_old_220_pixel_limit(self) -> None:
@@ -371,6 +371,16 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertIn("QFrame#YellowBand", widget.styleSheet())
         self.assertIn("background-color: #FFEA00", widget.styleSheet())
         self.assertIn("184m", widget.yellow_distance.text())
+        self.assertTrue(widget.yellow_driver_frame.isHidden())
+        self.assertTrue(widget.yellow_distance_title.isHidden())
+        self.assertIn("color: #FFEA00", widget.yellow_distance.styleSheet())
+        self.assertEqual(widget.yellow_radar.yellow_color.name(), "#ffea00")
+        self.assertEqual(widget.blue_radar.blue_color.name(), "#1e88e5")
+        widget.resize(320, 200)
+        widget._metrics_gate = type(widget._metrics_gate)()
+        widget._apply_responsive_metrics()
+        widget._fit_content()
+        self.assertEqual(widget.height(), widget.width())
         self.assertFalse(widget.yellow_band_frame.isHidden())
         widget.close()
 
