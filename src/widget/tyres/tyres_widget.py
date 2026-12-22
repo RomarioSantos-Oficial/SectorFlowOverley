@@ -336,6 +336,18 @@ def tyres_tyre_design_width(config: dict[str, Any]) -> float:
     ]
     needs.append(_tyres_measured_width(
         tyres_font_name(config, "wear"), sizes["wear"], "100%", 900))
+    # Temperatura e desgaste editados alargam pelo crescimento
+    # medido, mesmo quando o outro texto ainda é o mais largo do
+    # cartão: sem isso aumentar o desgaste cabia na largura que a
+    # temperatura já exigia e o painel não acompanhava a edição.
+    primary_baseline = max(max(needs), configured - 10.0)
+    for element, models in (
+        ("tyre_temp", tyres_tyre_temperature_models(config)),
+        ("wear", ("100%",)),
+    ):
+        if _tyres_font_explicit(config, element):
+            needs.append(_tyres_secondary_design_need(
+                config, element, models, 900, primary_baseline))
     # Textos secundários editados entram pelo crescimento medido.
     # Antes só pneu/desgaste entravam: superfície, pressão,
     # detalhes e status batiam no teto do ajuste e aumentar a fonte
