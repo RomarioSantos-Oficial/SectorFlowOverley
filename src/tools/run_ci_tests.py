@@ -116,7 +116,13 @@ def main() -> int:
               + ", ".join(failures))
         # Anotação do GitHub Actions: o nome de cada arquivo que
         # falhou aparece na página da execução, sem precisar abrir
-        # o log inteiro para saber onde quebrou.
+        # o log inteiro para saber onde quebrou. A primeira
+        # anotação lista todos de uma vez (a página/e-mail só
+        # mostram o começo), as seguintes detalham cada arquivo.
+        print(
+            "::error title=Testes falhando::"
+            + ", ".join(failures)
+        )
         for name in failures:
             detail = failure_details.get(name, "")
             suffix = f" -- {detail}" if detail else ""
