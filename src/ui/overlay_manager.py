@@ -19,7 +19,7 @@ from src.widget.flags.flags_widget import FlagsWidget
 from src.widget.battery.battery_widget import BatteryWidget
 from src.widget.damage.damage_widget import DamageWidget
 from src.widget.relative.relative_widget import RelativeWidget
-from src.widget.tyres.tyres_widget import TyresWidget
+from src.widget.tyres.tyres_widget import TyresWidget, tyres_panel_design_width
 from src.widget.weather.weather_widget import WeatherWidget
 from src.widget.map.map_widget import TrackMapWidget
 from src.widget.standings.delta_history_store import DeltaHistoryStore
@@ -64,6 +64,7 @@ from src.ui.config_io import (
     read_json_object,
     restored_widget_config,
 )
+from src.ui.geometry_autosave import GeometryAutosave
 from src.ui.performance import (
     Diagnostics,
     UpdateGate,
@@ -123,6 +124,7 @@ class OverlayManager(QObject):
         migrated = self._ensure_profiles() or migrated
         migrated = self._reapply_current_theme_on_open() or migrated
         migrated = self._migrate_player_background() or migrated
+        migrated = self._sync_linked_player_color() or migrated
         migrated = self._migrate_race_widget_visual_theme() or migrated
         if migrated:
             self.save_config()
@@ -140,6 +142,7 @@ class OverlayManager(QObject):
         ):
             DeltaHistoryStore(self._delta_history_path).delete()
         self.widgets: dict[str, QWidget] = {}
+        self._geometry_autosaves: dict[str, GeometryAutosave] = {}
         # Timers parados de widgets desativados (Fase B): guardados
         # para religar exatamente os que estavam ativos ao reativar.
         self._stopped_timers: dict[int, list[tuple[QTimer, int]]] = {}
@@ -157,6 +160,7 @@ class OverlayManager(QObject):
         project_root = Path(__file__).resolve().parents[2]
         self._overlay_check_log = project_root / "data" / "online_debug" / "overlay_checks.log"
         self._last_overlay_log_signature: tuple[Any, ...] | None = None
+        self._syncing_linked_color = False
         self._privacy_status: dict[str, Any] = {"reason": "waiting_garage"}
         self._last_privacy_session: Any = None
         self._last_privacy_overlays_active = False
@@ -509,6 +513,146 @@ class OverlayManager(QObject):
                     migrated = True
         return migrated
 
+
+    # Cores separadas (pedido da Joana, 2026-12-22):
+    # - Fundo da linha/nome do piloto (player_background):
+    #   independente, so vale entre Standings e Relative.
+    # - Cor conjunta de volta mais rapida/GAR/DNF/DQ
+    #   (fastest_status_background no Standings/Relative e
+    #   fastest/fastest_panel no Delta): mudar uma muda as
+    #   outras do grupo, sem mudar a linha do piloto.
+    # Rosa #B51B69 continua sendo o padrao das duas.
+    _JOINT_COLOR_TARGETS = (
+        ("standings", "fastest_status_background"),
+        ("relative", "fastest_status_background"),
+        ("delta", "fastest"),
+        ("delta", "fastest_panel"),
+    )
+    _PLAYER_COLOR_TARGETS = (
+        ("standings", "player_background"),
+        ("relative", "player_background"),
+    )
+
+    @staticmethod
+    def _joint_color_source(widget_id: str) -> str | None:
+        if widget_id in {"standings", "relative"}:
+            return "fastest_status_background"
+        if widget_id == "delta":
+            return "fastest"
+        return None
+
+    def _sync_linked_player_color(self) -> bool:
+        """Na abertura, semeia/sincroniza cada grupo separado.
+
+        Config antiga (tudo vinculado em player_background)
+        mantem o visual: a cor conjunta nasce da cor vinculada
+        antiga. Depois disso os dois grupos nao se misturam.
+        """
+        changed = False
+        configurations = [
+            self.config_data.get("widgets"),
+            self.config_data.get("defaults"),
+        ]
+        configurations.extend(
+            profile.get("widgets")
+            for profile in self.config_data.get("profiles", {}).values()
+            if isinstance(profile, dict)
+        )
+        for configuration in configurations:
+            if not isinstance(configuration, dict):
+                continue
+
+            def colors_of(widget_id: str) -> dict | None:
+                widget_config = configuration.get(widget_id)
+                if not isinstance(widget_config, dict):
+                    return None
+                colors = widget_config.setdefault("colors", {})
+                return colors if isinstance(colors, dict) else None
+
+            # Linha do piloto: Standings manda no Relative.
+            player = None
+            for widget_id in ("standings", "relative"):
+                colors = colors_of(widget_id)
+                if colors and colors.get("player_background"):
+                    player = str(colors["player_background"])
+                    break
+            if player:
+                for widget_id, key in self._PLAYER_COLOR_TARGETS:
+                    colors = colors_of(widget_id)
+                    if colors is not None and colors.get(key) != player:
+                        colors[key] = player
+                        changed = True
+            # Cor conjunta: chave nova manda; sem ela, nasce da
+            # cor vinculada antiga (player_background) ou do
+            # Delta, preservando o visual de quem ja usava.
+            joint = None
+            for widget_id in ("standings", "relative"):
+                colors = colors_of(widget_id)
+                if colors and colors.get("fastest_status_background"):
+                    joint = str(colors["fastest_status_background"])
+                    break
+            if not joint:
+                joint = player
+            if not joint:
+                colors = colors_of("delta")
+                if colors and colors.get("fastest"):
+                    joint = str(colors["fastest"])
+            if joint:
+                for widget_id, key in self._JOINT_COLOR_TARGETS:
+                    colors = colors_of(widget_id)
+                    if colors is not None and colors.get(key) != joint:
+                        colors[key] = joint
+                        changed = True
+        return changed
+
+    def _propagate_linked_player_color(
+        self, widget_id: str, previous: dict[str, Any], config: dict[str, Any]
+    ) -> None:
+        if getattr(self, "_syncing_linked_color", False):
+            return
+        # Cada grupo propaga so dentro dele: linha do piloto
+        # nao arrasta volta rapida/GAR/DNF/DQ, e vice-versa.
+        groups: list[tuple[str, tuple[tuple[str, str], ...]]] = []
+        if widget_id in {"standings", "relative"}:
+            groups.append(("player_background", self._PLAYER_COLOR_TARGETS))
+        joint_key = self._joint_color_source(widget_id)
+        if joint_key is not None:
+            groups.append((joint_key, self._JOINT_COLOR_TARGETS))
+        widgets = self.config_data.get("widgets", {})
+        if not isinstance(widgets, dict):
+            return
+        self._syncing_linked_color = True
+        try:
+            for source_key, targets in groups:
+                new_value = str(
+                    (config.get("colors") or {}).get(source_key, "") or ""
+                )
+                old_value = str(
+                    (previous.get("colors") or {}).get(source_key, "") or ""
+                )
+                if not new_value or new_value == old_value:
+                    continue
+                for target_id, target_key in targets:
+                    if target_id == widget_id:
+                        colors = config.setdefault("colors", {})
+                        if isinstance(colors, dict):
+                            colors[target_key] = new_value
+                        continue
+                    target = widgets.get(target_id)
+                    if not isinstance(target, dict):
+                        continue
+                    updated = deepcopy(target)
+                    colors = updated.setdefault("colors", {})
+                    if not isinstance(colors, dict):
+                        continue
+                    colors[target_key] = new_value
+                    if updated == target:
+                        continue
+                    self.update_widget_config(target_id, updated)
+                    widgets = self.config_data.get("widgets", {})
+        finally:
+            self._syncing_linked_color = False
+
     def _migrate_race_widget_visual_theme(self) -> bool:
         """Migrate exact legacy defaults while leaving customized values alone."""
         migrations = {
@@ -836,6 +980,16 @@ class OverlayManager(QObject):
             widget.apply_normalized_geometry(screen.geometry())
         if hasattr(widget, "geometry_changed"):
             widget.geometry_changed.connect(self._save_widget_geometry)
+        if widget_id != "url":
+            # Regra da Joana: arrastar/redimensionar ja grava no
+            # widgets.json, sem Salvar layout nem desligar a edicao.
+            self._geometry_autosaves[widget_id] = GeometryAutosave(
+                widget,
+                widget_id,
+                self._save_widget_geometry,
+                lambda: self.edit_mode,
+                parent=self,
+            )
 
         self.widgets[widget_id] = widget
         if config_bool(config.get("enabled", True), True) and (
@@ -1022,6 +1176,8 @@ class OverlayManager(QObject):
 
         if not isinstance(self.config_data.get("widgets"), dict):
             self.config_data["widgets"] = {}
+        self.config_data["widgets"][widget_id] = deepcopy(config)
+        self._propagate_linked_player_color(widget_id, previous, config)
         self.config_data["widgets"][widget_id] = deepcopy(config)
 
         if widget_id in {"standings", "relative"}:
@@ -1355,6 +1511,7 @@ class OverlayManager(QObject):
         if (
             radar is not None
             and config_bool(radar_config.get("enabled", False), False)
+            and not radar.property("sectorflow_url_source")
             and due("radar", now)
         ):
             radar.update_from_session(session)
@@ -1363,7 +1520,7 @@ class OverlayManager(QObject):
         battery_config = self.config_data.get("widgets", {}).get(
             "battery", {}
         )
-        if battery is not None and config_bool(battery_config.get("enabled", False), False) and due("battery", now):
+        if battery is not None and config_bool(battery_config.get("enabled", False), False) and not battery.property("sectorflow_url_source") and due("battery", now):
             # Continua atualizando mesmo oculto para reaparecer ao entrar em um Hypercar.
             battery.update_from_session(session)
 
@@ -1383,7 +1540,7 @@ class OverlayManager(QObject):
         flags_config = self.config_data.get("widgets", {}).get(
             "flags", {}
         )
-        if flags is not None and config_bool(flags_config.get("enabled", False), False) and due("flags", now):
+        if flags is not None and config_bool(flags_config.get("enabled", False), False) and not flags.property("sectorflow_url_source") and due("flags", now):
             flags.update_from_session(session)
 
         weather = self.widgets.get("weather")
@@ -1417,7 +1574,7 @@ class OverlayManager(QObject):
         map_config = self.config_data.get("widgets", {}).get(
             "map", {}
         )
-        if map_widget is not None and config_bool(map_config.get("enabled", False), False) and due("map", now):
+        if map_widget is not None and config_bool(map_config.get("enabled", False), False) and not map_widget.property("sectorflow_url_source") and due("map", now):
             # Continua aprendendo o traçado enquanto o widget está habilitado.
             map_widget.update_from_session(session)
 
@@ -1425,7 +1582,7 @@ class OverlayManager(QObject):
         standings_config = self.config_data.get("widgets", {}).get(
             "standings", {}
         )
-        if standings is not None and config_bool(standings_config.get("enabled", False), False) and due("standings", now):
+        if standings is not None and config_bool(standings_config.get("enabled", False), False) and not standings.property("sectorflow_url_source") and due("standings", now):
             standings.update_from_session(session)
         self._update_url_sources(session, now, due)
 
@@ -1570,6 +1727,11 @@ class OverlayManager(QObject):
             elif hasattr(widget, "update_from_session"):
                 widget.update_from_session(session)
     def set_edit_mode(self, enabled: bool) -> None:
+        if not enabled:
+            # Desligar a edicao tambem grava o que estiver pendente
+            # do arraste (o salvamento ja e automatico durante ele).
+            for autosave in self._geometry_autosaves.values():
+                autosave.flush()
         changed = bool(enabled) != self.edit_mode
         self.edit_mode = bool(enabled)
         widgets = self.config_data.get("widgets", {})
@@ -1964,6 +2126,8 @@ class OverlayManager(QObject):
         self.config_saved.emit(self.config_path)
 
     def close_all(self) -> None:
+        for autosave in self._geometry_autosaves.values():
+            autosave.flush()
         for widget in self.widgets.values():
             widget.close()
         self.widgets.clear()
@@ -2021,6 +2185,38 @@ class OverlayManager(QObject):
         if self._shared_online_client is not None:
             self._shared_online_client.update_config(source_config)
 
+    @staticmethod
+    def _seed_joint_color_from_legacy(data: dict[str, Any]) -> None:
+        """Config antiga sem fastest_status_background: a cor
+        conjunta nasce da cor vinculada antiga (player_background)
+        antes de a mescla de defaults preencher o rosa de fabrica,
+        preservando o visual de quem personalizou a cor vinculada.
+        """
+        configurations = [data.get("widgets"), data.get("defaults")]
+        profiles = data.get("profiles")
+        if isinstance(profiles, dict):
+            configurations.extend(
+                profile.get("widgets")
+                for profile in profiles.values()
+                if isinstance(profile, dict)
+            )
+        for configuration in configurations:
+            if not isinstance(configuration, dict):
+                continue
+            for widget_id in ("standings", "relative"):
+                widget = configuration.get(widget_id)
+                if not isinstance(widget, dict):
+                    continue
+                colors = widget.get("colors")
+                if not isinstance(colors, dict):
+                    continue
+                if not colors.get("fastest_status_background") and colors.get(
+                    "player_background"
+                ):
+                    colors["fastest_status_background"] = colors[
+                        "player_background"
+                    ]
+
     def _load_config(self) -> dict[str, Any]:
         """Carrega a config salva, migrando defaults antigos (defensivo).
 
@@ -2074,6 +2270,7 @@ class OverlayManager(QObject):
             # os arquivos *_defaults.json ao lado. A migracao sincroniza os
             # defaults salvos com o catalogo empacotado e mescla chaves
             # novas, preservando escolhas e geometrias ja salvas.
+            self._seed_joint_color_from_legacy(data)
             self._config_migrated = migrate_saved_config(data, factory)
 
         # Raiz válida mas seções com tipo errado (edição manual/corrupção
@@ -2147,9 +2344,13 @@ class OverlayManager(QObject):
             if not isinstance(config, dict):
                 return
         else:
-            config = self.config_data["widgets"][widget_id]
-        config.setdefault("position", {})
-        config.setdefault("size", {})
+            config = self.config_data.get("widgets", {}).get(widget_id)
+            if not isinstance(config, dict):
+                return
+        if not isinstance(config.get("position"), dict):
+            config["position"] = {}
+        if not isinstance(config.get("size"), dict):
+            config["size"] = {}
         minimum_width, minimum_height = self._geometry_minimum_ratios(widget_id)
         saved_width = max(minimum_width, min(1.0, width))
         saved_height = max(minimum_height, min(1.0, height))
@@ -2191,6 +2392,16 @@ class OverlayManager(QObject):
             config["column_width_reference_total"] = reference_total
             if hasattr(widget, "config"):
                 widget.config["column_width_reference_total"] = reference_total
+        elif widget_id == "tires":
+            # Tyres roda isolado: sem widget local, a referencia
+            # ficava antiga e reaplicar a geometria salva
+            # multiplicava a largura de novo a cada clique/arraste,
+            # fazendo o painel crescer do nada. A largura salva ja
+            # e a atual, entao a referencia passa a ser o desenho
+            # atual (fator 1 ao reaplicar).
+            config["column_width_reference_total"] = float(
+                tyres_panel_design_width(config)
+            )
         self.save_config()
 
     @staticmethod

@@ -610,11 +610,17 @@ def _privacy_poll_script(reload_when_unprotected: bool) -> str:
         "document.body.getAttribute('data-protected')==='1';"
         "var version=document.body.getAttribute('data-version');"
         "function apply(d){var img=document.getElementById('privacy-img');"
-        "if(d.protected){document.body.style.background='#000';"
+        # html E body: o CSS nasce html,body{background:#000} e limpar
+        # so o body deixava o html preto -- retangulo preto do tamanho
+        # da fonte no OBS ao sair da garagem (print da Joana, status
+        # inativa dentro do carro). Fora da garagem: transparente total.
+        "if(d.protected){document.documentElement.style.background='#000';"
+        "document.body.style.background='#000';"
         "if(String(d.version)!==version){version=String(d.version);"
         "img.src='/privacy-image?v='+version;}"
         "img.style.display='block';wasProtected=true;}"
         "else{" + reload_js +
+        "document.documentElement.style.background='transparent';"
         "document.body.style.background='transparent';"
         "img.style.display='none';}}"
         "function poll(){fetch('/privacy-state?ts='+Date.now(),"

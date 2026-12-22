@@ -236,7 +236,7 @@ class FlagsLogic:
             # Janela -2 s a +10 s em relacao ao jogador, com a
             # ultima posicao conhecida se a amostra vier sem
             # posicao: causador identificado nao some do radar.
-            distance, pose, _cached = self._effective_pose(
+            distance, pose, cached = self._effective_pose(
                 session, player, row
             )
             reference_ms = max(player_speed / 3.6, 10.0)
@@ -261,6 +261,7 @@ class FlagsLogic:
                     relative_orientation_rad=radar_orientation,
                     is_blue=False,
                     player=player,
+                    cached=cached,
                 )
             )
 
@@ -431,6 +432,7 @@ class FlagsLogic:
                     relative_orientation_rad=radar_orientation,
                     is_blue=True,
                     player=player,
+                    cached=cached,
                 ),
                 row,
                 cached,
@@ -532,6 +534,8 @@ class FlagsLogic:
                     tempo_gap=3.2,
                     raw_pos_x=-1.7,
                     raw_pos_y=-80.0,
+                    path_lateral_m=-8.4,
+                    track_edge_m=7.0,
                     speed_kmh=12.0,
                     radar_order=1,
                     sector=2,
@@ -553,6 +557,8 @@ class FlagsLogic:
                     distance=-92.0,
                     raw_pos_x=1.2,
                     raw_pos_y=92.0,
+                    path_lateral_m=3.5,
+                    track_edge_m=7.0,
                     speed_kmh=285.0,
                     is_blue_context=True,
                     radar_order=1,
@@ -651,6 +657,7 @@ class FlagsLogic:
         is_blue: bool,
         relative_orientation_rad: float = 0.0,
         player: Any | None = None,
+        cached: dict[str, Any] | None = None,
     ) -> FlagCar:
         driver_name = str(getattr(row, "driver_name", "") or "").strip()
         parts = driver_name.split()
@@ -671,8 +678,20 @@ class FlagsLogic:
             raw_pos_x=raw_pos_x,
             raw_pos_y=raw_pos_y,
             relative_orientation_rad=relative_orientation_rad,
-            path_lateral_m=self._float(row, "path_lateral_m"),
-            track_edge_m=self._float(row, "track_edge_m"),
+            # Amostra sem posicao usa a ultima conhecida na pista:
+            # o lado LS/RS do causador nao some nem troca.
+            path_lateral_m=(
+                float(cached["path_lateral_m"])
+                if cached is not None
+                and abs(self._float(row, "path_lateral_m")) <= 0.001
+                else self._float(row, "path_lateral_m")
+            ),
+            track_edge_m=(
+                float(cached["track_edge_m"])
+                if cached is not None
+                and abs(self._float(row, "track_edge_m")) <= 0.5
+                else self._float(row, "track_edge_m")
+            ),
             player_path_lateral_m=(
                 self._float(player, "path_lateral_m") if player is not None else 0.0
             ),

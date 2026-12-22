@@ -462,6 +462,65 @@ class FlagsEditor(QDialog):
             opacity,
         )
 
+        for key, label, default in (
+            ("simple_black_style", "Estilo simples de fundo preto:", True),
+            (
+                "show_flag_top_band",
+                "Faixa superior posição/categoria:",
+                True,
+            ),
+            ("show_player_marker", "Mostrar seu carro no radar:", False),
+        ):
+            check = QCheckBox()
+            check.setChecked(
+                config_bool(self.config.get(key, default), default)
+            )
+            check.toggled.connect(
+                lambda value, current=key: self._set(current, value)
+            )
+            form.addRow(label, check)
+
+        track_width = QDoubleSpinBox()
+        track_width.setRange(40.0, 44.0)
+        track_width.setSingleStep(1.0)
+        track_width.setSuffix(" %")
+        try:
+            track_width_value = float(
+                self.config.get("track_half_width_percent", 41.0)
+            )
+        except (TypeError, ValueError):
+            track_width_value = 41.0
+        track_width.setValue(track_width_value)
+        track_width.setToolTip(
+            "Distância das linhas LS/RS até o meio do radar. "
+            "Maior deixa a pista mais larga."
+        )
+        track_width.valueChanged.connect(
+            lambda value: self._set("track_half_width_percent", value)
+        )
+        form.addRow("Largura da pista no radar:", track_width)
+
+        radar_size = QDoubleSpinBox()
+        radar_size.setRange(30.0, 100.0)
+        radar_size.setSingleStep(5.0)
+        radar_size.setSuffix(" %")
+        try:
+            radar_size_value = float(
+                self.config.get("radar_size_percent", 50.0)
+            )
+        except (TypeError, ValueError):
+            radar_size_value = 55.0
+        radar_size.setValue(radar_size_value)
+        radar_size.setToolTip(
+            "Tamanho do radar em relacao ao original. "
+            "50% deixa cerca de 30% da area e o cartao "
+            "cerca de 40% mais baixo."
+        )
+        radar_size.valueChanged.connect(
+            lambda value: self._set("radar_size_percent", value)
+        )
+        form.addRow("Tamanho do radar:", radar_size)
+
         labels = {
             "yellow_bg": "Fundo amarelo",
             "yellow_light": "Cápsulas amarelas",
@@ -469,6 +528,9 @@ class FlagsEditor(QDialog):
             "blue_light": "Cápsulas azuis",
             "green_bg": "Fundo verde",
             "green_fg": "Texto verde",
+            "radar_background": "Fundo do radar",
+            "radar_line": "Linhas LS/RS",
+            "radar_text": "Texto LS/RS",
             "edit_border": "Borda de edição",
         }
 

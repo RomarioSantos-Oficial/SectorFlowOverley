@@ -226,12 +226,16 @@ class DriverPanelEditor(QDialog):
         form = QFormLayout(group)
 
         interval = QComboBox()
-        interval.addItems(("5 s", "10 s", "15 s", "20 s", "30 s", "45 s", "60 s", "90 s", "120 s", "180 s", "300 s", "600 s", "Volta", "Sessão"))
-        interval.setCurrentText(
+        # Texto traduzivel, codigo gravado sempre o mesmo: gravar o
+        # texto exibido quebrava a funcao em idioma != pt-BR.
+        for label in ("5 s", "10 s", "15 s", "20 s", "30 s", "45 s", "60 s", "90 s", "120 s", "180 s", "300 s", "600 s", "Volta", "Sessão"):
+            interval.addItem(label, label)
+        interval.setCurrentIndex(max(0, interval.findData(
             "Volta" if config_bool(self.config.get("compare_personal_best", False), False)
             else str(self.config.get("graph_interval", "10 s"))
-        )
-        def set_interval(value: str) -> None:
+        )))
+        def set_interval(_index: int) -> None:
+            value = str(interval.currentData() or "10 s")
             self._set_root("graph_interval", value)
             # "Volta" e a comparacao com a melhor volta sao a mesma
             # coisa: sem sincronizar, escolher "Volta" nao ligava a
@@ -240,7 +244,7 @@ class DriverPanelEditor(QDialog):
             self._set_root("compare_personal_best", value == "Volta")
             compare_best.setChecked(value == "Volta")
 
-        interval.currentTextChanged.connect(set_interval)
+        interval.currentIndexChanged.connect(set_interval)
         form.addRow("Intervalo exibido:", interval)
 
         graph_width = QSpinBox()
@@ -450,9 +454,10 @@ class DriverPanelEditor(QDialog):
         form.addRow("Posição da velocidade:", speed_position)
 
         style = QComboBox()
-        style.addItems(("Circular", "GT", "Fórmula", "Somente ângulo", "Imagem personalizada"))
-        style.setCurrentText(str(self.config.get("steering_style", "Circular")))
-        style.currentTextChanged.connect(lambda value: self._set_root("steering_style", value))
+        for label in ("Circular", "GT", "Fórmula", "Somente ângulo", "Imagem personalizada"):
+            style.addItem(label, label)
+        style.setCurrentIndex(max(0, style.findData(str(self.config.get("steering_style", "Circular")))))
+        style.currentIndexChanged.connect(lambda _index: self._set_root("steering_style", style.currentData()))
         form.addRow("Estilo do volante:", style)
 
         image_row = QHBoxLayout()
@@ -467,8 +472,8 @@ class DriverPanelEditor(QDialog):
                 image_path.setText(path)
                 self._set_root("custom_wheel_image", path)
         choose.clicked.connect(choose_image)
-        image_path.editingFinished.connect(
-            lambda: self._set_root("custom_wheel_image", image_path.text().strip())
+        image_path.textChanged.connect(
+            lambda _text=None: self._set_root("custom_wheel_image", image_path.text().strip())
         )
         image_row.addWidget(image_path)
         image_row.addWidget(choose)

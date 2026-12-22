@@ -582,12 +582,13 @@ class WeatherWidget(QWidget):
         )
 
         self.setGeometry(*clamp_geometry(
-            x, y, width, max(70, self.height()),
+            x, y, width, max(1, int(screen_geometry.height() * float(size.get("height", 0.12)) * scale)),
             screen_geometry.left(), screen_geometry.top(),
             screen_geometry.width(), screen_geometry.height(),
             minimum_width=self.minimumWidth(), minimum_height=1,
         ))
         self._schedule_metrics()
+        QTimer.singleShot(0, self._fit_content)
 
     def update_from_session(
         self,
@@ -677,12 +678,8 @@ class WeatherWidget(QWidget):
             WeatherForecast
         ],
     ) -> None:
-        self.track_temp.setText(
-            f"{self._temperature(sample.track_temp_c):.1f}"
-        )
-        self.air_temp.setText(
-            f"{self._temperature(sample.air_temp_c):.1f}"
-        )
+        self.track_temp.setText(self._temperature_text(sample.track_temp_c))
+        self.air_temp.setText(self._temperature_text(sample.air_temp_c))
 
         current_state = (
             WeatherTrendPredictor.weather_state(
@@ -815,7 +812,7 @@ class WeatherWidget(QWidget):
                 else "Tempo até o próximo bloco de clima informado pelo LMU."
             )
             card["temp"].setText(
-                f"{self._temperature(forecast.air_temp_c):.1f}"
+                self._temperature_text(forecast.air_temp_c)
             )
             self._set_icon(
                 card["icon"],
@@ -1696,6 +1693,13 @@ class WeatherWidget(QWidget):
         ).upper()
 
         return convert_temperature_c(value_c, unit)
+
+    def _temperature_text(self, value_c: float) -> str:
+        # Kelvin/Fahrenheit sempre com a letra: numero convertido sem
+        # unidade fica ambiguo. Celsius mantem o visual historico.
+        unit = str(self.config.get("temperature_unit", "C")).upper()
+        suffix = "" if unit == "C" else self._temperature_symbol()
+        return f"{self._temperature(value_c):.1f}{suffix}"
 
     def _temperature_symbol(
         self,

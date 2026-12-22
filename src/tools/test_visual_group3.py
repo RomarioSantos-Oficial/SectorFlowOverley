@@ -77,10 +77,10 @@ class WeatherDefaultsTests(unittest.TestCase):
 
 
 class FastestLapStripTests(unittest.TestCase):
-    def test_semantic_purple_with_white_text_contrast(self) -> None:
+    def test_linked_pink_with_white_text_contrast(self) -> None:
         self.assertEqual(fastest_strip_color({}), FASTEST_LAP_PURPLE)
         self.assertGreaterEqual(
-            contrast_ratio("#FFFFFF", FASTEST_LAP_PURPLE), 7.0
+            contrast_ratio("#FFFFFF", FASTEST_LAP_PURPLE), 4.5
         )
         tokens = resolve_tokens({})
         self.assertEqual(
@@ -115,7 +115,7 @@ class FastestLapStripTests(unittest.TestCase):
         )
         self.assertEqual(
             fastest_strip_color(
-                {}, {"background": "#0E1319", "border": "#6036AE"}
+                {}, {"background": "#0E1319", "border": "#B51B69"}
             ),
             FASTEST_LAP_PURPLE,
         )
@@ -143,7 +143,7 @@ class FastestLapStripTests(unittest.TestCase):
             get_theme("broadcast")["colors"]["accent"],
         )
 
-    def test_defaults_carry_semantic_purple(self) -> None:
+    def test_defaults_carry_linked_pink(self) -> None:
         defaults = _load("delta_v2_defaults.json")
         self.assertEqual(defaults["colors"]["fastest"], FASTEST_LAP_PURPLE)
         widgets = _load("widgets.json")

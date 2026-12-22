@@ -64,12 +64,16 @@ class RadarWidget(QWidget):
     """
     Radar idêntico ao desenho de referência, mas responsivo.
 
-    O tamanho base continua 160x60. Ao redimensionar o widget principal,
-    mapa, carros, linhas e textos diminuem/aumentam juntos.
+    Tamanho base 400x300, reduzido por padrao para cerca de
+    metade do tamanho linear (uns 30% da area), como a Joana
+    pediu: o radar estava gigante e vazio. O percentual e
+    editavel no editor ("Tamanho do radar"); carro, linhas
+    LS/RS, tracejado central e rotulos mantem o tamanho da
+    escala do cartao para continuar legiveis.
     """
 
-    BASE_WIDTH = 160
-    BASE_HEIGHT = 60
+    BASE_WIDTH = 400
+    BASE_HEIGHT = 300
 
     def __init__(
         self,
@@ -81,6 +85,18 @@ class RadarWidget(QWidget):
         self.cars_data: list[FlagCar] = []
         self.player_is_yellow_hazard = False
         self.ui_scale = 1.0
+        self.background_color = QColor("#000000")
+        self.line_color = QColor("#FFFFFF")
+        self.text_color = QColor("#FFFFFF")
+        # Linhas LS/RS bem afastadas do centro: pista larga, com
+        # margem fora das linhas para mostrar carro fora da pista.
+        self.track_half_width_fraction = 0.41
+        self.show_player_marker = False
+        self.yellow_color = QColor("#FFEA00")
+        self.blue_color = QColor("#1E88E5")
+        # Fracao do tamanho base do radar (0.50 = cerca de 30%
+        # da area original). Editavel no editor das Flags.
+        self.size_fraction = 0.50
         self.setSizePolicy(
             QSizePolicy.Policy.Fixed,
             QSizePolicy.Policy.Fixed,
@@ -95,23 +111,31 @@ class RadarWidget(QWidget):
             0.20,
             min(2.50, float(scale)),
         )
+        self._apply_fixed_size()
+        self.update()
+
+    def _apply_fixed_size(self) -> None:
+        # Minimo que ainda comporta LS/RS inteiros e legiveis
+        # fora das linhas, mesmo com o overlay no menor tamanho
+        # e o radar em 30% no editor.
         self.setFixedSize(
             max(
-                32,
+                56,
                 round(
                     self.BASE_WIDTH
                     * self.ui_scale
+                    * self.size_fraction
                 ),
             ),
             max(
-                12,
+                42,
                 round(
                     self.BASE_HEIGHT
                     * self.ui_scale
+                    * self.size_fraction
                 ),
             ),
         )
-        self.update()
 
     def update_radar_data(
         self,
@@ -122,15 +146,160 @@ class RadarWidget(QWidget):
         self.player_is_yellow_hazard = bool(player_is_yellow_hazard)
         self.update()
 
+    def set_appearance(self, config: dict[str, Any]) -> None:
+        colors = config.get("colors", {})
+        if not isinstance(colors, dict):
+            colors = {}
+        self.background_color = QColor(colors.get("radar_background", "#000000"))
+        self.line_color = QColor(colors.get("radar_line", "#FFFFFF"))
+        self.text_color = QColor(colors.get("radar_text", "#FFFFFF"))
+        try:
+            percent = float(config.get("track_half_width_percent", 41.0))
+        except (TypeError, ValueError):
+            percent = 41.0
+        # Pista um pouco mais larga (pedido da Joana): o minimo
+        # aplicado sobe para 40%, mesmo com config antiga em 38%.
+        self.track_half_width_fraction = max(0.40, min(0.44, percent / 100.0))
+        self.show_player_marker = config_bool(
+            config.get("show_player_marker", False), False
+        )
+        self.yellow_color = QColor(colors.get("yellow_bg", "#FFEA00"))
+        self.blue_color = QColor(colors.get("blue_bg", "#1E88E5"))
+        try:
+            size_percent = float(config.get("radar_size_percent", 50.0))
+        except (TypeError, ValueError):
+            size_percent = 55.0
+        self.size_fraction = max(0.30, min(1.00, size_percent / 100.0))
+        self._apply_fixed_size()
+        self.update()
+
+    def lane_positions(self, width: float) -> tuple[float, float]:
+        center = width / 2.0
+        half = width * self.track_half_width_fraction
+        return center - half, center + half
+
+    def car_size(self) -> tuple[float, float]:
+        scale = self.ui_scale
+        return max(4.0, 10.0 * scale), max(9.0, 20.0 * scale)
+
+    def car_margin(self) -> float:
+        """Metade do carro + anel + folga: nada corta na borda."""
+        car_width, _ = self.car_size()
+        ring = max(2.0, 2.6 * self.ui_scale)
+        return car_width / 2.0 + ring + 1.0
+
+    @staticmethod
+    def lane_label_font(width: float) -> QFont:
+        """Fonte de LS/RS proporcional ao radar real.
+
+        Antes a fonte e a caixa dos rotulos seguiam a escala do
+        cartao com pisos fixos (10px/20px): com o overlay pequeno
+        ou o radar reduzido no editor, os pisos empurravam LS/RS
+        para dentro das linhas e eles quebravam conforme o
+        tamanho. Agora tudo deriva da largura real do radar.
+        """
+        font = QFont()
+        font.setPixelSize(max(6, min(42, round(width * 0.085))))
+        font.setBold(True)
+        return font
+
+    def lane_label_rects(
+        self, width: float, height: float
+    ) -> tuple[QRectF, QRectF]:
+        """LS/RS embaixo da pista, fora das linhas, maiores.
+
+        Ficam abaixo do fim das linhas (a pista termina antes
+        deles), com o centro sempre fora da linha do seu lado e
+        a caixa inteira dentro do radar, em qualquer tamanho do
+        overlay e qualquer percentual do radar no editor.
+        """
+        left_lane, right_lane = self.lane_positions(width)
+        font = self.lane_label_font(width)
+        metrics = QFontMetricsF(font)
+        text_w = max(
+            metrics.horizontalAdvance("LS"),
+            metrics.horizontalAdvance("RS"),
+        )
+        label_w = min(width, text_w + 2.0)
+        label_h = min(height, font.pixelSize() * 1.35)
+        gap = max(1.0, width * 0.01)
+        y = max(0.0, height - label_h - 1.0)
+        left_rect = QRectF(
+            max(0.0, min(width - label_w, left_lane - gap - label_w)),
+            y, label_w, label_h,
+        )
+        right_rect = QRectF(
+            max(0.0, min(width - label_w, right_lane + gap)),
+            y, label_w, label_h,
+        )
+        return left_rect, right_rect
+
+    def track_bottom(self, height: float) -> float:
+        """Onde as linhas da pista terminam, acima de LS/RS."""
+        # Radar e 4:3, entao a altura estima a mesma fonte que
+        # lane_label_rects calcula pela largura.
+        font_px = max(6, min(42, round(height * 4.0 / 3.0 * 0.085)))
+        label_h = font_px * 1.35
+        return max(8.0, height - label_h - 2.0)
+
+    def car_x(self, car: FlagCar, width: float) -> float:
+        """Posicao lateral absoluta na pista, estavel nas curvas.
+
+        O centro do radar e o centro da pista e LS/RS sao as bordas
+        reais (mTrackEdge). Nao subtrai a posicao lateral da
+        jogadora: era isso que fazia um carro parado fora da pista
+        trocar de lado quando ela fazia a curva ou mudava de faixa.
+        Dentro da pista fica entre as linhas; fora, alem da linha
+        do lado correspondente.
+        """
+        edge = abs(float(car.track_edge_m))
+        if edge > 0.5:
+            ratio = float(car.path_lateral_m) / edge
+        elif abs(float(car.path_lateral_m)) > 0.001:
+            ratio = float(car.path_lateral_m) / 7.0
+        else:
+            # Fonte sem posicao na pista (preview antigo): usa a
+            # posicao fisica apenas como fallback.
+            ratio = float(car.raw_pos_x) / 7.0
+        # Fora da pista usa o espaco todo ate a borda do radar,
+        # sem cortar o carro: o limite e a borda menos a margem
+        # do carro com anel, nao um teto fixo de razao.
+        usable_half = max(1.0, width / 2.0 - self.car_margin())
+        max_ratio = usable_half / max(
+            1.0, width * self.track_half_width_fraction
+        )
+        ratio = max(-max_ratio, min(max_ratio, ratio))
+        return width / 2.0 + ratio * width * self.track_half_width_fraction
+
+    @staticmethod
+    def car_track_distance(car: FlagCar) -> float:
+        """Distancia ao longo da pista: + a frente, - atras.
+
+        Nao usa a projecao fisica em relacao ao carro da jogadora,
+        que gira junto com ela nas curvas e fazia o causador variar
+        de lado/posicao no radar.
+        """
+        if abs(float(car.distance)) > 0.001:
+            return float(car.distance)
+        return -float(car.raw_pos_y)
+
     def sizeHint(self) -> QSize:
         return QSize(
-            round(
-                self.BASE_WIDTH
-                * self.ui_scale
+            max(
+                56,
+                round(
+                    self.BASE_WIDTH
+                    * self.ui_scale
+                    * self.size_fraction
+                ),
             ),
-            round(
-                self.BASE_HEIGHT
-                * self.ui_scale
+            max(
+                42,
+                round(
+                    self.BASE_HEIGHT
+                    * self.ui_scale
+                    * self.size_fraction
+                ),
             ),
         )
 
@@ -141,9 +310,7 @@ class RadarWidget(QWidget):
         del event
 
         painter = QPainter(self)
-        painter.setRenderHint(
-            QPainter.RenderHint.Antialiasing
-        )
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         width = float(self.width())
         height = float(self.height())
@@ -153,228 +320,94 @@ class RadarWidget(QWidget):
         max_radar_distance = max(
             140.0,
             max(
-                (
-                    abs(car.raw_pos_y)
-                    if abs(car.raw_pos_y) > 0.001
-                    else abs(car.distance)
-                    for car in self.cars_data
-                ),
+                (abs(self.car_track_distance(car)) for car in self.cars_data),
                 default=0.0,
-            )
-            * 1.08,
+            ) * 1.08,
         )
 
-        # Deixa a faixa da pista mais larga e reserva uma margem visível para
-        # carros que ultrapassaram a borda (LS/RS).
-        left_lane = width * 0.20
-        right_lane = width * 0.80
+        # Fundo simples preto (editavel) e pista larga: LS/RS sao as
+        # bordas reais da pista, bem afastadas do meio, com margem
+        # dos dois lados para o carro fora da pista aparecer fora
+        # da linha, como no exemplo simples da Joana.
+        painter.fillRect(self.rect(), self.background_color)
+        left_lane, right_lane = self.lane_positions(width)
+        painter.setPen(QPen(self.line_color, max(1.0, 2.5 * scale)))
+        track_bottom = self.track_bottom(height)
+        painter.drawLine(QPointF(left_lane, 0.0), QPointF(left_lane, track_bottom))
+        painter.drawLine(QPointF(right_lane, 0.0), QPointF(right_lane, track_bottom))
+        center_pen = QPen(self.line_color, max(1.0, 1.8 * scale))
+        center_pen.setStyle(Qt.PenStyle.DashLine)
+        painter.setPen(center_pen)
+        painter.drawLine(QPointF(center_x, 0.0), QPointF(center_x, track_bottom))
 
-        painter.setPen(
-            QPen(
-                QColor(0, 0, 0, 140),
-                max(1.0, 3.0 * scale),
-            )
+        painter.setFont(self.lane_label_font(width))
+        painter.setPen(QPen(self.text_color))
+        # LS/RS embaixo da pista, fora das linhas e maiores,
+        # como a Joana pediu.
+        left_label, right_label = self.lane_label_rects(width, height)
+        painter.drawText(
+            left_label,
+            Qt.AlignmentFlag.AlignCenter,
+            "LS",
         )
-        painter.drawLine(
-            QPoint(
-                round(left_lane),
-                0,
-            ),
-            QPoint(
-                round(left_lane),
-                round(height),
-            ),
-        )
-        painter.drawLine(
-            QPoint(
-                round(right_lane),
-                0,
-            ),
-            QPoint(
-                round(right_lane),
-                round(height),
-            ),
-        )
-
-        dash_pen = QPen(
-            QColor(0, 0, 0, 100),
-            max(1.0, 2.0 * scale),
-            Qt.PenStyle.DashLine,
-        )
-        painter.setPen(dash_pen)
-        painter.drawLine(
-            QPoint(
-                round(center_x),
-                0,
-            ),
-            QPoint(
-                round(center_x),
-                round(height),
-            ),
+        painter.drawText(
+            right_label,
+            Qt.AlignmentFlag.AlignCenter,
+            "RS",
         )
 
-        painter.setPen(
-            QPen(
-                QColor(0, 0, 0, 180)
-            )
-        )
-        font = painter.font()
-        font.setPixelSize(
-            max(
-                6,
-                round(9 * scale),
-            )
-        )
-        font.setBold(True)
-        painter.setFont(font)
+        car_width, car_height = self.car_size()
+        car_radius = max(1.0, 3.0 * scale)
 
-        painter.save()
-        painter.translate(
-            width * 0.16,
-            center_y + 15 * scale,
-        )
-        painter.rotate(-90)
-        painter.drawText(0, 0, "LS")
-        painter.restore()
-
-        painter.save()
-        painter.translate(
-            width * 0.94,
-            center_y + 15 * scale,
-        )
-        painter.rotate(-90)
-        painter.drawText(0, 0, "RS")
-        painter.restore()
-
-        car_width = max(
-            4.0,
-            10.0 * scale,
-        )
-        car_height = max(
-            9.0,
-            20.0 * scale,
-        )
-        car_radius = max(
-            1.0,
-            3.0 * scale,
-        )
-
-        # Anel branco ao redor do jogador: o preto/vermelho do marcador
-        # não some sobre a faixa clara nem sobre o cartão amarelo.
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(
-            QPen(QColor(255, 255, 255, 235), max(1.0, 1.6 * scale))
-        )
-        ring = max(1.5, 2.0 * scale)
-        painter.drawRoundedRect(
-            QRectF(
-                center_x - car_width / 2 - ring,
-                center_y - car_height / 2 - ring,
-                car_width + 2 * ring,
-                car_height + 2 * ring,
-            ),
-            car_radius + ring,
-            car_radius + ring,
-        )
-        painter.setBrush(
-            QBrush(
-                QColor(229, 57, 53)
-                if self.player_is_yellow_hazard
-                else QColor(0, 0, 0)
-            )
-        )
-        painter.setPen(
-            QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale))
-        )
-        painter.drawRoundedRect(
-            QRectF(
-                center_x - car_width / 2,
-                center_y - car_height / 2,
-                car_width,
-                car_height,
-            ),
-            car_radius,
-            car_radius,
-        )
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor(255, 255, 255, 235)))
-        painter.drawPolygon(
-            QPolygonF(
-                (
-                    QPointF(center_x - car_width * 0.28, center_y - car_height * 0.22),
-                    QPointF(center_x, center_y - car_height * 0.48),
-                    QPointF(center_x + car_width * 0.28, center_y - car_height * 0.22),
+        if self.show_player_marker:
+            # Opcional no editor; por padrao nao aparece. Quando
+            # ligado, e um marcador claro no centro da pista, nao o
+            # carro preto antigo.
+            painter.setBrush(
+                QBrush(
+                    self.yellow_color
+                    if self.player_is_yellow_hazard
+                    else QColor(245, 245, 245)
                 )
             )
-        )
+            painter.setPen(QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale)))
+            painter.drawRoundedRect(
+                QRectF(
+                    center_x - car_width / 2,
+                    center_y - car_height / 2,
+                    car_width,
+                    car_height,
+                ),
+                car_radius,
+                car_radius,
+            )
+
         for car in self.cars_data:
-            raw_pos_x = float(car.raw_pos_x)
-            raw_pos_y = float(car.raw_pos_y)
-
-            if abs(raw_pos_x) < 0.001 and abs(raw_pos_y) < 0.001:
-                # A memória física pode ainda estar em zero na primeira
-                # amostra, mas o gap da pista já permite colocar o carro.
-                raw_pos_y = -float(car.distance)
-
-            pos_y = (
-                center_y
-                + raw_pos_y
-                * (
-                    height / 2.0
-                    / max_radar_distance
-                )
+            # Horizontal: posicao absoluta na pista (LS/RS = bordas).
+            # Vertical: distancia ao longo da pista. Nenhum dos dois
+            # gira com o carro da jogadora nas curvas, entao o lado
+            # do causador nao troca nem fica variando.
+            pos_x = self.car_x(car, width)
+            pos_y = center_y - self.car_track_distance(car) * (
+                height / 2.0 / max_radar_distance
             )
-            # Usa a posição lateral relativa à linha central da pista. Para
-            # carros sem esses campos (ex.: preview antigo), mantém o radar
-            # físico local como fallback.
-            has_track_position = (
-                abs(car.path_lateral_m) > 0.001
-                or abs(car.track_edge_m) > 0.001
-                or abs(car.player_path_lateral_m) > 0.001
-            )
-            lateral = (
-                car.path_lateral_m - car.player_path_lateral_m
-                if has_track_position
-                else raw_pos_x
-            )
-            edge = max(
-                3.0,
-                abs(car.track_edge_m),
-                abs(car.player_track_edge_m),
-            )
-            # Um lado da pista ocupa 30% da largura; fora da borda o ícone
-            # continua além da linha, sem ser preso dentro do asfalto.
-            lateral_px = lateral * (width * 0.30 / edge)
-            if has_track_position and abs(car.path_lateral_m) > max(0.5, abs(car.track_edge_m)):
-                side = 1.0 if car.path_lateral_m >= 0 else -1.0
-                outside_m = abs(car.path_lateral_m) - abs(car.track_edge_m)
-                lateral_px = side * (width * 0.30 + min(width * 0.12, outside_m * width * 0.025))
-            pos_x = center_x + lateral_px
-
-            pos_x = max(
-                car_width / 2 + 1,
-                min(width - car_width / 2 - 1, pos_x),
-            )
+            margin = self.car_margin()
+            pos_x = max(margin, min(width - margin, pos_x))
             pos_y = max(
-                car_height / 2,
+                car_height / 2 + max(2.0, 2.6 * scale),
                 min(
-                    height - car_height / 2,
+                    track_bottom - car_height / 2 - max(2.0, 2.6 * scale),
                     pos_y,
                 ),
             )
 
             car_color = (
-                QColor(25, 118, 210)
-                if (
-                    self.is_blue_radar
-                    or car.is_blue_context
-                )
-                else QColor(229, 57, 53)
+                self.blue_color
+                if (self.is_blue_radar or car.is_blue_context)
+                else self.yellow_color
             )
 
             if car.radar_order == 1:
-                # Causador/envolvido principal: anel branco de destaque,
-                # sem número sobre o carro.
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(
                     QPen(QColor(255, 255, 255, 240), max(1.2, 1.8 * scale))
@@ -390,23 +423,15 @@ class RadarWidget(QWidget):
                     car_radius + ring,
                     car_radius + ring,
                 )
-            painter.setBrush(
-                QBrush(car_color)
-            )
-            # Contorno escuro: vermelho/azul da bandeira intactos,
-            # separados da faixa clara do radar.
-            painter.setPen(
-                QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale))
-            )
-            painter.save()
-            painter.translate(pos_x, pos_y)
-            painter.rotate(
-                -float(car.relative_orientation_rad) * 180.0 / 3.141592653589793
-            )
+            painter.setBrush(QBrush(car_color))
+            painter.setPen(QPen(QColor(0, 0, 0, 220), max(0.8, 1.2 * scale)))
+            # Icone sempre em pe, alinhado a pista: a orientacao em
+            # relacao a jogadora mudava a cada curva e fazia o carro
+            # rodado parecer trocar de lado.
             painter.drawRoundedRect(
                 QRectF(
-                    -car_width / 2,
-                    -car_height / 2,
+                    pos_x - car_width / 2,
+                    pos_y - car_height / 2,
                     car_width,
                     car_height,
                 ),
@@ -418,13 +443,12 @@ class RadarWidget(QWidget):
             painter.drawPolygon(
                 QPolygonF(
                     (
-                        QPointF(-car_width * 0.28, -car_height * 0.22),
-                        QPointF(0, -car_height * 0.48),
-                        QPointF(car_width * 0.28, -car_height * 0.22),
+                        QPointF(pos_x - car_width * 0.28, pos_y - car_height * 0.22),
+                        QPointF(pos_x, pos_y - car_height * 0.48),
+                        QPointF(pos_x + car_width * 0.28, pos_y - car_height * 0.22),
                     )
                 )
             )
-            painter.restore()
 
 
 class FlagsWidget(QWidget):
@@ -450,7 +474,7 @@ class FlagsWidget(QWidget):
     )
     selected = Signal(str)
 
-    BASE_WIDTH = 520.0
+    BASE_WIDTH = 420.0
     BASE_FONT_SIZE = 16.0
     MINIMUM_WIDTH = 110
 
@@ -534,34 +558,16 @@ class FlagsWidget(QWidget):
             self.yellow_card
         )
 
-        self.yellow_top = QHBoxLayout()
-        self.yellow_category_frame, self.yellow_category = (
-            self._create_info_pill(
-                "Categoria",
-                "yellow_light",
-            )
+        # Faixa superior na cor da bandeira, como no exemplo da
+        # Joana: posicao na categoria e categoria (ex.: P21 - GT3).
+        self.yellow_band_frame, self.yellow_band = (
+            self._create_flag_band("YellowBand")
         )
         self.yellow_driver_frame, self.yellow_driver = (
             self._create_info_pill(
                 "Piloto",
                 "yellow_light",
             )
-        )
-        self.yellow_position_frame, self.yellow_position = (
-            self._create_info_pill(
-                "Posição",
-                "yellow_light",
-            )
-        )
-        self.yellow_top.addWidget(
-            self.yellow_category_frame
-        )
-        self.yellow_top.addWidget(
-            self.yellow_driver_frame,
-            stretch=1,
-        )
-        self.yellow_top.addWidget(
-            self.yellow_position_frame
         )
 
         self.yellow_distance_frame = QFrame()
@@ -599,8 +605,11 @@ class FlagsWidget(QWidget):
             alignment=Qt.AlignmentFlag.AlignCenter,
         )
 
-        self.yellow_outer.addLayout(
-            self.yellow_top
+        self.yellow_outer.addWidget(
+            self.yellow_band_frame
+        )
+        self.yellow_outer.addWidget(
+            self.yellow_driver_frame
         )
         self.yellow_outer.addWidget(
             self.yellow_distance_frame,
@@ -626,34 +635,14 @@ class FlagsWidget(QWidget):
             self.blue_card
         )
 
-        self.blue_top = QHBoxLayout()
-        self.blue_category_frame, self.blue_category = (
-            self._create_info_pill(
-                "Categoria",
-                "blue_light",
-            )
+        self.blue_band_frame, self.blue_band = (
+            self._create_flag_band("BlueBand")
         )
         self.blue_driver_frame, self.blue_driver = (
             self._create_info_pill(
                 "Piloto",
                 "blue_light",
             )
-        )
-        self.blue_position_frame, self.blue_position = (
-            self._create_info_pill(
-                "Posição",
-                "blue_light",
-            )
-        )
-        self.blue_top.addWidget(
-            self.blue_category_frame
-        )
-        self.blue_top.addWidget(
-            self.blue_driver_frame,
-            stretch=1,
-        )
-        self.blue_top.addWidget(
-            self.blue_position_frame
         )
 
         self.blue_distance_frame = QFrame()
@@ -691,8 +680,11 @@ class FlagsWidget(QWidget):
             alignment=Qt.AlignmentFlag.AlignCenter,
         )
 
-        self.blue_outer.addLayout(
-            self.blue_top
+        self.blue_outer.addWidget(
+            self.blue_band_frame
+        )
+        self.blue_outer.addWidget(
+            self.blue_driver_frame
         )
         self.blue_outer.addWidget(
             self.blue_distance_frame,
@@ -720,6 +712,47 @@ class FlagsWidget(QWidget):
             self.green_flag
         )
         self.green_flag.hide()
+
+    def _create_flag_band(
+        self,
+        object_name: str,
+    ) -> tuple[QFrame, QLabel]:
+        frame = QFrame()
+        frame.setObjectName(object_name)
+        frame.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setSpacing(0)
+        label = self._label("---", value=True)
+        label.setProperty("flagBand", True)
+        layout.addWidget(label)
+        frame._flags_layout = layout  # type: ignore[attr-defined]
+        return frame, label
+
+    @staticmethod
+    def _flag_band_text(alert: Any) -> str:
+        category = str(getattr(alert, "category", "") or "").strip()
+        position = int(getattr(alert, "position", 0) or 0)
+        if position > 0 and category:
+            return f"P{position} - {category}"
+        if position > 0:
+            return f"P{position}"
+        return category or "---"
+
+    @staticmethod
+    def _contrast_text_color(background: str) -> str:
+        color = QColor(background)
+        if not color.isValid():
+            return "#000000"
+        luminance = (
+            0.2126 * color.redF()
+            + 0.7152 * color.greenF()
+            + 0.0722 * color.blueF()
+        )
+        return "#000000" if luminance > 0.55 else "#FFFFFF"
 
     def _create_info_pill(
         self,
@@ -882,12 +915,13 @@ class FlagsWidget(QWidget):
         )
 
         self.setGeometry(*clamp_geometry(
-            x, y, width, max(50, self.height()),
+            x, y, width, max(1, int(screen_geometry.height() * float(size.get("height", 0.18)) * scale)),
             screen_geometry.left(), screen_geometry.top(),
             screen_geometry.width(), screen_geometry.height(),
             minimum_width=self.minimumWidth(), minimum_height=1,
         ))
         self._schedule_responsive_update()
+        QTimer.singleShot(0, self._fit_content)
 
     def resizeEvent(
         self,
@@ -979,10 +1013,6 @@ class FlagsWidget(QWidget):
             1,
             round(5 * s),
         )
-        top_spacing = max(
-            1,
-            round(10 * s),
-        )
         pill_h_margin = max(
             1,
             round(10 * s),
@@ -1014,19 +1044,11 @@ class FlagsWidget(QWidget):
                 outer_spacing
             )
 
-        for top in (
-            self.yellow_top,
-            self.blue_top,
-        ):
-            top.setSpacing(top_spacing)
-
         for frame in (
-            self.yellow_category_frame,
+            self.yellow_band_frame,
             self.yellow_driver_frame,
-            self.yellow_position_frame,
-            self.blue_category_frame,
+            self.blue_band_frame,
             self.blue_driver_frame,
-            self.blue_position_frame,
         ):
             layout = frame._flags_layout  # type: ignore[attr-defined]
             layout.setContentsMargins(
@@ -1070,33 +1092,22 @@ class FlagsWidget(QWidget):
                 radar_v_margin,
             )
 
-        category_min = max(
-            20,
-            round(92 * s),
+        show_band = config_bool(
+            self.config.get("show_flag_top_band", True), True
         )
-        position_min = max(
-            18,
-            round(74 * s),
-        )
-
-        for frame in (
-            self.yellow_category_frame,
-            self.blue_category_frame,
-        ):
-            frame.setMinimumWidth(
-                category_min
-            )
-
-        for frame in (
-            self.yellow_position_frame,
-            self.blue_position_frame,
-        ):
-            frame.setMinimumWidth(
-                position_min
-            )
+        self.yellow_band_frame.setVisible(show_band)
+        self.blue_band_frame.setVisible(show_band)
+        # Sem nome do piloto nem rotulos: ficam faixa, distancia/
+        # tempo/setor e radar, como a Joana pediu.
+        self.yellow_driver_frame.hide()
+        self.blue_driver_frame.hide()
+        self.yellow_distance_title.hide()
+        self.blue_distance_title.hide()
 
         self.yellow_radar.set_ui_scale(s)
         self.blue_radar.set_ui_scale(s)
+        self.yellow_radar.set_appearance(self.config)
+        self.blue_radar.set_appearance(self.config)
         self._apply_reference_style(s)
         self._elide_pill_labels()
 
@@ -1137,6 +1148,24 @@ class FlagsWidget(QWidget):
             "green_fg",
             "#FFFFFF",
         )
+        radar_bg = colors.get("radar_background", "#000000")
+        # Estilo simples de fundo preto (padrao, desligavel no
+        # editor): cartao preto, texto branco e a cor da bandeira
+        # so na borda/destaque, como o exemplo da Joana. Desligado,
+        # volta o cartao colorido anterior com as cores salvas.
+        simple = config_bool(
+            self.config.get("simple_black_style", True), True
+        )
+        yellow_card_bg = radar_bg if simple else yellow_bg
+        blue_card_bg = radar_bg if simple else blue_bg
+        yellow_border = yellow_bg if simple else "rgba(0, 0, 0, 0.85)"
+        blue_border = blue_bg if simple else "rgba(0, 0, 0, 0.85)"
+        yellow_pill_bg = "#111111" if simple else yellow_light
+        blue_pill_bg = "#111111" if simple else blue_light
+        label_color = "#FFFFFF" if simple else "#000000"
+        green_card_bg = radar_bg if simple else green_bg
+        green_text = green_bg if simple else green_fg
+        green_border = green_bg if simple else "rgba(0, 0, 0, 0.85)"
 
         base_font = max(
             1.0,
@@ -1162,6 +1191,10 @@ class FlagsWidget(QWidget):
                 * 0.90
                 * scale
             ),
+        )
+        band_size = max(
+            1,
+            round(base_font * 1.15 * scale),
         )
         green_size = max(
             1,
@@ -1210,7 +1243,6 @@ class FlagsWidget(QWidget):
             return measure_text_width(font, text)
 
         outer = max(1.0, round(5 * scale))
-        top_gap = max(1.0, round(10 * scale))
         pill_pad = 2 * max(1.0, round(10 * scale))
         available = max(1.0, self.width() - 2 * outer)
 
@@ -1221,11 +1253,9 @@ class FlagsWidget(QWidget):
             ) + pill_pad
 
         driver_model = "W" * 14
-        top_need = (
-            pill_need("HYPERCAR", "Categoria")
-            + pill_need(driver_model, "Piloto")
-            + pill_need("P88", "Posição")
-            + 2 * top_gap
+        top_need = max(
+            measured(band_size, "P88 - HYPERCAR") + pill_pad,
+            pill_need(driver_model, "Piloto"),
         )
         distance_need = max(
             measured(value_size, "888m | 88.8s"),
@@ -1242,6 +1272,7 @@ class FlagsWidget(QWidget):
         if factor < 1.0:
             title_size = max(1, round(title_size * factor))
             value_size = max(1, round(value_size * factor))
+            band_size = max(1, round(band_size * factor))
             green_size = max(1, round(green_size * factor))
         self._pill_font_family = family
         self._pill_value_size = value_size
@@ -1254,29 +1285,39 @@ class FlagsWidget(QWidget):
             }}
 
             QFrame#YellowCard {{
-                background-color: {yellow_bg};
-                border: {card_border}px solid rgba(0, 0, 0, 0.85);
+                background-color: {yellow_card_bg};
+                border: {card_border}px solid {yellow_border};
                 border-radius: {radius_card}px;
             }}
 
             QFrame#BlueCard {{
-                background-color: {blue_bg};
-                border: {card_border}px solid rgba(0, 0, 0, 0.85);
+                background-color: {blue_card_bg};
+                border: {card_border}px solid {blue_border};
                 border-radius: {radius_card}px;
             }}
 
+            QFrame#YellowBand {{
+                background-color: {yellow_bg};
+                border-radius: {radius_pill}px;
+            }}
+
+            QFrame#BlueBand {{
+                background-color: {blue_bg};
+                border-radius: {radius_pill}px;
+            }}
+
             QFrame[pillColorKey="yellow_light"] {{
-                background-color: {yellow_light};
+                background-color: {yellow_pill_bg};
                 border-radius: {radius_pill}px;
             }}
 
             QFrame[pillColorKey="blue_light"] {{
-                background-color: {blue_light};
+                background-color: {blue_pill_bg};
                 border-radius: {radius_pill}px;
             }}
 
             QLabel {{
-                color: #000000;
+                color: {label_color};
                 font-family: "{family}";
                 background: transparent;
             }}
@@ -1291,39 +1332,52 @@ class FlagsWidget(QWidget):
                 font-size: {value_size}px;
                 font-weight: 900;
             }}
+
+            QLabel[flagBand="true"] {{
+                font-size: {band_size}px;
+                font-weight: 900;
+            }}
             """
         )
 
+        self.yellow_band.setStyleSheet(
+            f"color: {self._contrast_text_color(yellow_bg)};"
+        )
+        self.blue_band.setStyleSheet(
+            f"color: {self._contrast_text_color(blue_bg)};"
+        )
+        self.yellow_distance.setStyleSheet(f"color: {yellow_bg};")
+        self.blue_distance.setStyleSheet(f"color: {blue_bg};")
         self.yellow_distance_frame.setStyleSheet(
             f"""
-            background-color: {yellow_light};
+            background-color: {yellow_pill_bg};
             border-radius: {radius_pill}px;
             """
         )
         self.yellow_radar_frame.setStyleSheet(
             f"""
-            background-color: {yellow_light};
+            background-color: {radar_bg};
             border-radius: {radius_radar}px;
             """
         )
         self.blue_distance_frame.setStyleSheet(
             f"""
-            background-color: {blue_light};
+            background-color: {blue_pill_bg};
             border-radius: {radius_pill}px;
             """
         )
         self.blue_radar_frame.setStyleSheet(
             f"""
-            background-color: {blue_light};
+            background-color: {radar_bg};
             border-radius: {radius_radar}px;
             """
         )
         self.green_flag.setStyleSheet(
             f"""
             QLabel {{
-                color: {green_fg};
-                background-color: {green_bg};
-                border: {card_border}px solid rgba(0, 0, 0, 0.85);
+                color: {green_text};
+                background-color: {green_card_bg};
+                border: {card_border}px solid {green_border};
                 border-radius: {radius_card}px;
                 padding: {green_padding_v}px {green_padding_h}px;
                 font-family: "{family}";
@@ -1355,12 +1409,10 @@ class FlagsWidget(QWidget):
         font.setPixelSize(max(1, size))
         metrics = QFontMetricsF(font)
         pairs = (
-            (self.yellow_category_frame, self.yellow_category),
+            (self.yellow_band_frame, self.yellow_band),
             (self.yellow_driver_frame, self.yellow_driver),
-            (self.yellow_position_frame, self.yellow_position),
-            (self.blue_category_frame, self.blue_category),
+            (self.blue_band_frame, self.blue_band),
             (self.blue_driver_frame, self.blue_driver),
-            (self.blue_position_frame, self.blue_position),
         )
         for frame, label in pairs:
             full = label.property("fullText")
@@ -1405,16 +1457,11 @@ class FlagsWidget(QWidget):
         # Os painéis de amarela e azul podem ficar visíveis ao mesmo tempo.
         if yellow.active:
 
-            self._set_pill_text(self.yellow_category,
-                yellow.category
+            self._set_pill_text(
+                self.yellow_band, self._flag_band_text(yellow)
             )
             self._set_pill_text(self.yellow_driver,
                 yellow.driver
-            )
-            self._set_pill_text(self.yellow_position,
-                f"P{yellow.position}"
-                if yellow.position > 0
-                else "---"
             )
 
             sector_suffix = self._sector_suffix(yellow)
@@ -1484,6 +1531,16 @@ class FlagsWidget(QWidget):
                 "blue_bg",
                 "#1E88E5",
             )
+            simple = config_bool(
+                self.config.get("simple_black_style", True), True
+            )
+            card_bg = (
+                colors.get("radar_background", "#000000")
+                if simple else yellow_bg
+            )
+            card_border_color = (
+                yellow_bg if simple else "rgba(0, 0, 0, 0.85)"
+            )
             radius = max(
                 5,
                 round(
@@ -1503,8 +1560,8 @@ class FlagsWidget(QWidget):
                 set_stylesheet_if_changed(self.yellow_card,
                     f"""
                     QFrame#YellowCard {{
-                        background-color: {yellow_bg};
-                        border: 2px solid rgba(0, 0, 0, 0.85);
+                        background-color: {card_bg};
+                        border: 2px solid {card_border_color};
                         border-radius: {radius}px;
                         border-bottom: {border}px
                         solid {blue_bg};
@@ -1516,8 +1573,8 @@ class FlagsWidget(QWidget):
                 set_stylesheet_if_changed(self.yellow_card,
                     f"""
                     QFrame#YellowCard {{
-                        background-color: {yellow_bg};
-                        border: 2px solid rgba(0, 0, 0, 0.85);
+                        background-color: {card_bg};
+                        border: 2px solid {card_border_color};
                         border-radius: {radius}px;
                     }}
                     """
@@ -1530,16 +1587,11 @@ class FlagsWidget(QWidget):
         # Caso 2: somente azul.
         if blue.active and not yellow.active:
 
-            self._set_pill_text(self.blue_category,
-                blue.category
+            self._set_pill_text(
+                self.blue_band, self._flag_band_text(blue)
             )
             self._set_pill_text(self.blue_driver,
                 blue.driver
-            )
-            self._set_pill_text(self.blue_position,
-                f"P{blue.position}"
-                if blue.position > 0
-                else "---"
             )
             if blue.cars:
                 self.blue_distance.setText(
@@ -1955,6 +2007,9 @@ class FlagsWidget(QWidget):
         self._fitting = True
         self.main_layout.activate()
 
+        # Altura pelo conteudo, sem forcar o quadrado: com o
+        # radar reduzido, o cartao fica cerca de 40% mais baixo
+        # que o quadrado anterior, como a Joana pediu.
         desired = max(
             1,
             self.main_layout.sizeHint().height(),

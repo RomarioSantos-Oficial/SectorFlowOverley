@@ -62,9 +62,9 @@ class StandingsEditor(QDialog):
         ("position", "Posição", 46.0),
         ("change", "Mudança de posição", 60.0),
         ("flag", "Bandeira", 62.5),
-        ("badge", "Badge", 60.0),
+        ("badge", "Badge", 66.0),
         ("driver", "Nome do piloto", 180.0),
-        ("pit", "Tempo do pit", 90.0),
+        ("pit", "Tempo do pit", 124.0),
         ("brand", "Marca", 72.0),
         ("number", "Número do carro", 58.0),
         ("laps", "Voltas", 70.0),
@@ -185,6 +185,26 @@ class StandingsEditor(QDialog):
             form.addRow(label, check)
         self.layout_content.addWidget(group)
 
+    def _add_badge_size_row(self, form: QFormLayout) -> None:
+        """Tamanho da badge (px), logo abaixo das opcoes da badge.
+
+        A coluna e a altura da linha acompanham o tamanho escolhido
+        no widget, entao aumentar aqui nao corta nem sobrepoe.
+        """
+        control = QDoubleSpinBox()
+        control.setRange(24.0, 110.0)
+        control.setSingleStep(2.0)
+        control.setSuffix(" px")
+        try:
+            current = float(self._value("badge_size"))
+        except (TypeError, ValueError):
+            current = 56.0
+        control.setValue(max(24.0, min(110.0, current)))
+        control.valueChanged.connect(
+            lambda value: self._set("badge_size", value)
+        )
+        form.addRow("Tamanho da badge:", control)
+
     def _build_columns(self) -> None:
         group = QGroupBox("Colunas")
         form = QFormLayout(group)
@@ -217,6 +237,8 @@ class StandingsEditor(QDialog):
             check.setChecked(self._checked(key, default))
             check.toggled.connect(lambda value, current=key: self._set(current, value))
             form.addRow(label, check)
+            if key == "use_badge_images":
+                self._add_badge_size_row(form)
 
         add_default_flag_rows(form, self.config, self._set, self)
 
@@ -298,8 +320,11 @@ class StandingsEditor(QDialog):
         group = QGroupBox("Pit")
         form = QFormLayout(group)
         note = QLabel(
-            "Tempo de pit, volta da parada (só em corrida) e tamanho "
-            "da célula de pit."
+            "Volta da parada e tempo de pit em duas partes coladas "
+            "na mesma célula grande em corrida (ex.: L33 e 1:11); em practice/quali, só o tempo. "
+            "As larguras crescem juntas: aumentar uma aumenta a célula "
+            "inteira, sem roubar espaço da outra: a volta ocupa 40% "
+            "e o tempo 60% da célula."
         )
         note.setObjectName("mutedNote")
         note.setWordWrap(True)
@@ -315,11 +340,55 @@ class StandingsEditor(QDialog):
         pit_width.setRange(24.0, 600.0)
         pit_width.setSingleStep(2.0)
         pit_width.setSuffix(" px")
-        pit_width.setValue(float(widths.get("pit", 90.0)))
-        pit_width.valueChanged.connect(
-            lambda value: self._set_column_width("pit", value)
-        )
+        pit_width.setValue(float(widths.get("pit", 118.0 if self.IS_RELATIVE else 124.0)))
         form.addRow("Largura da coluna Tempo do pit:", pit_width)
+        pit_stop_lap_width = QDoubleSpinBox()
+        pit_stop_lap_width.setRange(9.6, 240.0)  # 40% da coluna (24-600)
+        pit_stop_lap_width.setSingleStep(2.0)
+        pit_stop_lap_width.setSuffix(" px")
+        pit_stop_lap_width.setValue(
+            float(self._value("pit_stop_lap_width") or 52.0)
+        )
+        form.addRow(
+            "Largura da célula da volta da parada:", pit_stop_lap_width
+        )
+        # As duas larguras crescem juntas na proporcao 40/60 da
+        # Joana: a volta ocupa 40% da celula geral e o tempo os
+        # outros 60%, sem uma roubar da outra. Editar a parte da volta
+        # define a coluna (volta / 0,4) e editar a coluna
+        # define a volta (40% da coluna).
+        pit_stop_lap_width.blockSignals(True)
+        pit_stop_lap_width.setValue(pit_width.value() * 0.40)
+        pit_stop_lap_width.blockSignals(False)
+        pit_widths_state = {
+            "column": pit_width.value(),
+            "lap": pit_stop_lap_width.value(),
+        }
+
+        def sync_pit_widths(column: float, lap: float) -> None:
+            column = max(24.0, min(600.0, column))
+            lap = column * 0.40
+            pit_widths_state["column"] = column
+            pit_widths_state["lap"] = lap
+            for control, value in (
+                (pit_width, column),
+                (pit_stop_lap_width, lap),
+            ):
+                control.blockSignals(True)
+                control.setValue(value)
+                control.blockSignals(False)
+            self.config.setdefault("column_widths", {})["pit"] = column
+            self.config["pit_stop_lap_width"] = lap
+            self._emit()
+
+        def on_pit_column_width(value: float) -> None:
+            sync_pit_widths(value, value * 0.40)
+
+        def on_pit_lap_width(value: float) -> None:
+            sync_pit_widths(value / 0.40, value)
+
+        pit_width.valueChanged.connect(on_pit_column_width)
+        pit_stop_lap_width.valueChanged.connect(on_pit_lap_width)
         pit_status_laps = QSpinBox()
         pit_status_laps.setRange(0, 10)
         pit_status_laps.setSuffix(" voltas")
@@ -340,16 +409,6 @@ class StandingsEditor(QDialog):
         show_pit_stop_lap.toggled.connect(
             lambda value: self._set("show_pit_stop_lap", value)
         )
-        pit_alternate_seconds = QDoubleSpinBox()
-        pit_alternate_seconds.setRange(0.5, 30.0)
-        pit_alternate_seconds.setSingleStep(0.5)
-        pit_alternate_seconds.setSuffix(" s")
-        pit_alternate_seconds.setValue(
-            float(self._value("pit_alternate_seconds"))
-        )
-        pit_alternate_seconds.valueChanged.connect(
-            lambda value: self._set("pit_alternate_seconds", value)
-        )
         pit_stop_lap_laps = QSpinBox()
         pit_stop_lap_laps.setRange(0, 10)
         pit_stop_lap_laps.setSuffix(" voltas")
@@ -360,10 +419,14 @@ class StandingsEditor(QDialog):
         form.addRow("Manter tempo do pit por:", pit_status_laps)
         form.addRow("Fonte da célula do pit:", pit_font_size)
         form.addRow("Mostrar volta da parada no pit:", show_pit_stop_lap)
-        form.addRow(
-            "Alternar tempo/volta do pit a cada:", pit_alternate_seconds
-        )
         form.addRow("Manter volta da parada por:", pit_stop_lap_laps)
+        for key, label in (
+            ("pit_background", "Fundo da célula de pit:"),
+            ("pit_stop_lap_background", "Fundo da célula da volta da parada:"),
+            ("pit_stop_lap_text", "Cor da volta da parada:"),
+            ("pit_time_text", "Cor do tempo de pit:"),
+        ):
+            self._add_pit_color_row(form, key, label)
         if not self.IS_RELATIVE:
             # Relative não desenha o cabeçalho de categoria: o desconto
             # de pit das voltas do cabeçalho seria controle morto aqui.
@@ -385,6 +448,20 @@ class StandingsEditor(QDialog):
                 planned_pit_loss,
             )
         self.layout_content.addWidget(group)
+
+    def _add_pit_color_row(
+        self, form: QFormLayout, key: str, label: str
+    ) -> None:
+        """Botão de cor da célula de pit, na aba Pit (salva em colors)."""
+        colors = self.config.setdefault("colors", {})
+        value = str(colors.setdefault(key, STANDINGS_COLOR_DEFAULTS[key]))
+        button = QPushButton(value)
+        self._style_color_button(button, value)
+        button.clicked.connect(
+            lambda checked=False, current=key: self._choose_color(current)
+        )
+        self.color_buttons[key] = button
+        form.addRow(label, button)
 
     def _build_dimensions(self) -> None:
         group = QGroupBox("Tamanho e fonte")
@@ -572,12 +649,12 @@ class StandingsEditor(QDialog):
             lambda value: self._set("standings_data_hold_seconds", value)
         )
         logo_dir = QLineEdit(str(self._value("logo_directory")))
-        logo_dir.editingFinished.connect(lambda: self._set("logo_directory", logo_dir.text().strip()))
+        logo_dir.textChanged.connect(lambda _text=None: self._set("logo_directory", logo_dir.text().strip()))
         badge_dir = QLineEdit(
             str(self._value("badge_directory"))
         )
-        badge_dir.editingFinished.connect(
-            lambda: self._set("badge_directory", badge_dir.text().strip())
+        badge_dir.textChanged.connect(
+            lambda _text=None: self._set("badge_directory", badge_dir.text().strip())
         )
         form.addRow("Fonte:", font)
         form.addRow("Tamanho da fonte das linhas:", size)
@@ -681,6 +758,7 @@ class StandingsEditor(QDialog):
             "row_background": "Linha normal",
             "alternate_row_background": "Linha alternada",
             "player_background": "Fundo da linha do piloto",
+            "fastest_status_background": "Volta mais rápida / GAR / DNF / DQ",
             "player_accent": "Marcador do piloto",
             "pit_row_background": "Linha em pit/garagem",
             "row_separator": "Separador das linhas",

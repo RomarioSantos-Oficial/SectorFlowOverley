@@ -297,7 +297,10 @@ class SectorFlowApplication:
             self.driver_panel_process.set_edit_mode(self.overlay_manager.edit_mode)
             self.driver_panel_process.start()
         elif not enabled and self.driver_panel_process is not None:
-            self.driver_panel_process.close()
+            for geometry in self.driver_panel_process.pending_geometry():
+                self.overlay_manager._save_widget_geometry(*geometry)
+            for geometry in self.driver_panel_process.close() or []:
+                self.overlay_manager._save_widget_geometry(*geometry)
             self.driver_panel_process = None
 
     def _create_isolated_widget_process(
@@ -329,7 +332,8 @@ class SectorFlowApplication:
             controller = self.isolated_widget_processes.pop(widget_id)
             for geometry in controller.pending_geometry():
                 self.overlay_manager._save_widget_geometry(*geometry)
-            controller.close()
+            for geometry in controller.close() or []:
+                self.overlay_manager._save_widget_geometry(*geometry)
 
         for widget_id in sorted(enabled_ids - current_ids):
             if self.session_bus is None:
@@ -364,7 +368,8 @@ class SectorFlowApplication:
             if abs(controller.update_interval_s - desired) > 0.001:
                 for geometry in controller.pending_geometry():
                     self.overlay_manager._save_widget_geometry(*geometry)
-                controller.close()
+                for geometry in controller.close() or []:
+                    self.overlay_manager._save_widget_geometry(*geometry)
                 replacement = self._create_isolated_widget_process(widget_id)
                 replacement.set_session_active(self.overlay_manager.session_active)
                 replacement.set_edit_mode(self.overlay_manager.edit_mode)
@@ -633,8 +638,15 @@ class SectorFlowApplication:
             self.session_bus_publisher.close()
         self.menu.finish_lap_recording()
         self.session_telemetry.close()
+        # Arrastar e fechar/desligar em seguida: a ultima geometria
+        # publicada ainda pode estar na fila; grava antes de fechar
+        # para a posicao sobreviver ao reinicio do PC.
         for controller in self.widget_processes:
-            controller.close()
+            for geometry in controller.pending_geometry():
+                self.overlay_manager._save_widget_geometry(*geometry)
+        for controller in self.widget_processes:
+            for geometry in controller.close() or []:
+                self.overlay_manager._save_widget_geometry(*geometry)
         self.overlay_manager.close_all()
         try:
             clear_online_debug(PROJECT_ROOT)

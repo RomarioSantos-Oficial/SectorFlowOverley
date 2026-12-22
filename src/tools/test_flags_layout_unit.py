@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from src.telemetry.models import DriverData, SessionData
 from src.ui.overlay_manager import OverlayManager
+from src.widget.flags.flags_editor import FlagsEditor
 from src.widget.flags.flags_widget import FlagsWidget, RadarWidget
 from src.widget.flags.flags_models import FlagAlert, FlagCar, FlagsSnapshot
 
@@ -44,8 +45,11 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertEqual(widget.minimumWidth(), 110)
         self.assertEqual(widget.width(), 110)
         self.assertLessEqual(widget.main_layout.minimumSize().width(), 110)
-        self.assertAlmostEqual(widget._responsive_scale, 110 / 520, places=3)
-        self.assertEqual(widget.yellow_radar.width(), 34)
+        self.assertAlmostEqual(widget._responsive_scale, 110 / 420, places=3)
+        # Radar reduzido: metade do tamanho linear (cerca de
+        # 30% da area), como a Joana pediu, com minimo de 56px
+        # para LS/RS nao quebrarem no menor tamanho.
+        self.assertEqual(widget.yellow_radar.width(), 56)
         widget.close()
 
     def test_legacy_minimum_scale_does_not_restore_old_220_pixel_limit(self) -> None:
@@ -270,6 +274,214 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertFalse(widget.isVisible())
         widget.close()
 
+
+    def test_radar_lines_are_wide_and_show_inside_outside_track(self) -> None:
+        radar = RadarWidget()
+        left, right = radar.lane_positions(200.0)
+        # Linhas bem afastadas do meio (antes 20%/80%).
+        self.assertEqual((left, right), (18.0, 182.0))
+
+        inside_left = FlagCar(path_lateral_m=-3.5, track_edge_m=7.0)
+        outside_left = FlagCar(path_lateral_m=-8.4, track_edge_m=7.0)
+        inside_right = FlagCar(path_lateral_m=3.5, track_edge_m=7.0)
+        outside_right = FlagCar(path_lateral_m=8.4, track_edge_m=7.0)
+        self.assertGreater(radar.car_x(inside_left, 200.0), left)
+        self.assertLess(radar.car_x(outside_left, 200.0), left)
+        self.assertLess(radar.car_x(inside_right, 200.0), right)
+        self.assertGreater(radar.car_x(outside_right, 200.0), right)
+        radar.close()
+
+    def test_radar_car_far_outside_uses_border_without_clipping(self) -> None:
+        radar = RadarWidget()
+        width, height = 200.0, 150.0
+        margin = radar.car_margin()
+        far_left = FlagCar(path_lateral_m=-30.0, track_edge_m=7.0)
+        far_right = FlagCar(path_lateral_m=30.0, track_edge_m=7.0)
+        # Usa o espaco todo ate a borda, sem cortar carro nem anel.
+        self.assertAlmostEqual(radar.car_x(far_left, width), margin)
+        self.assertAlmostEqual(
+            radar.car_x(far_right, width), width - margin
+        )
+        # LS/RS embaixo da pista, fora das linhas, maiores.
+        left_lane, right_lane = radar.lane_positions(width)
+        left_label, right_label = radar.lane_label_rects(width, height)
+        self.assertLess(left_label.center().x(), left_lane)
+        self.assertGreater(right_label.center().x(), right_lane)
+        self.assertGreater(left_label.top(), radar.track_bottom(height))
+        self.assertGreater(right_label.top(), radar.track_bottom(height))
+        self.assertGreaterEqual(left_label.width(), 20.0)
+        self.assertGreaterEqual(left_label.left(), 0.0)
+        self.assertLessEqual(right_label.right(), width)
+        self.assertLessEqual(left_label.bottom(), height)
+        radar.close()
+
+    def test_radar_ls_rs_outside_and_whole_at_every_size(self) -> None:
+        # LS/RS quebravam conforme o tamanho do overlay: em
+        # tamanho pequeno caiam para dentro das linhas. Em toda
+        # escala do cartao e todo percentual do radar no editor,
+        # ficam embaixo da pista, centro fora da linha do seu
+        # lado, caixa inteira dentro do radar e texto cabendo.
+        from PySide6.QtGui import QFontMetricsF
+
+        for scale in (0.26, 0.4, 0.6, 1.0, 1.6, 2.2):
+            for percent in (30.0, 50.0, 100.0):
+                radar = RadarWidget()
+                radar.set_appearance(
+                    {"radar_size_percent": percent}
+                )
+                radar.set_ui_scale(scale)
+                width = float(radar.width())
+                height = float(radar.height())
+                left_lane, right_lane = radar.lane_positions(width)
+                left_label, right_label = radar.lane_label_rects(
+                    width, height
+                )
+                font = radar.lane_label_font(width)
+                text_w = QFontMetricsF(font).horizontalAdvance("LS")
+                with self.subTest(scale=scale, percent=percent):
+                    self.assertLess(left_label.center().x(), left_lane)
+                    self.assertGreater(
+                        right_label.center().x(), right_lane
+                    )
+                    self.assertGreaterEqual(left_label.left(), 0.0)
+                    self.assertLessEqual(right_label.right(), width)
+                    self.assertGreater(
+                        left_label.top(), radar.track_bottom(height)
+                    )
+                    self.assertLessEqual(left_label.bottom(), height)
+                    self.assertGreaterEqual(
+                        left_label.width(), text_w
+                    )
+                    self.assertGreaterEqual(font.pixelSize(), 6)
+                radar.close()
+
+    def test_radar_side_does_not_swap_with_player_position_or_curve(self) -> None:
+        radar = RadarWidget()
+        # Causador parado fora da pista em LS. A jogadora muda de
+        # faixa/faz a curva (player_path_lateral e projecao fisica
+        # mudam), mas o lado na pista continua LS.
+        car = FlagCar(
+            distance=120.0,
+            raw_pos_x=30.0,
+            raw_pos_y=45.0,
+            path_lateral_m=-8.4,
+            track_edge_m=7.0,
+            player_path_lateral_m=-6.0,
+        )
+        first = radar.car_x(car, 200.0)
+        car.player_path_lateral_m = 6.0
+        car.raw_pos_x = -30.0
+        car.raw_pos_y = -45.0
+        car.relative_orientation_rad = 2.5
+        self.assertEqual(radar.car_x(car, 200.0), first)
+        self.assertLess(first, radar.lane_positions(200.0)[0])
+        # Vertical tambem e pela pista, nao pela projecao fisica.
+        self.assertEqual(RadarWidget.car_track_distance(car), 120.0)
+        radar.close()
+
+    def test_simple_black_style_and_no_player_car_by_default(self) -> None:
+        config = self._config()
+        # Config antiga, sem as chaves novas: nasce simples preto e
+        # sem o carro preto da jogadora.
+        for key in (
+            "simple_black_style",
+            "show_player_marker",
+            "track_half_width_percent",
+        ):
+            config.pop(key, None)
+        config["colors"] = {
+            k: v for k, v in config["colors"].items()
+            if not k.startswith("radar_")
+        }
+        widget = FlagsWidget("flags", config)
+        widget.set_edit_mode(True)
+        widget._apply_responsive_metrics()
+        self.app.processEvents()
+        self.assertFalse(widget.yellow_radar.show_player_marker)
+        self.assertEqual(
+            widget.yellow_radar.background_color.name(), "#000000"
+        )
+        self.assertIn("background-color: #000000", widget.styleSheet())
+        widget.close()
+
+        editor = FlagsEditor(self._config())
+        from PySide6.QtWidgets import QLabel
+
+        labels = {label.text() for label in editor.findChildren(QLabel)}
+        self.assertIn("Estilo simples de fundo preto:", labels)
+        self.assertIn("Faixa superior posição/categoria:", labels)
+        self.assertIn("Mostrar seu carro no radar:", labels)
+        self.assertIn("Largura da pista no radar:", labels)
+        self.assertIn("Tamanho do radar:", labels)
+        self.assertIn("radar_background", editor.color_buttons)
+        self.assertIn("radar_line", editor.color_buttons)
+        self.assertIn("radar_text", editor.color_buttons)
+        editor.close()
+
+    def test_top_band_shows_category_position_in_flag_color(self) -> None:
+        widget = FlagsWidget("flags", self._config())
+        widget.snapshot = FlagsSnapshot(
+            yellow=FlagAlert(
+                active=True,
+                driver="EXEMPLO",
+                category="GT3",
+                position=21,
+                distance=184.0,
+                tempo_gap=3.2,
+                sector=2,
+                cars=[FlagCar(driver="EXEMPLO", category="GT3")],
+            )
+        )
+        widget._render_snapshot()
+        widget._apply_responsive_metrics()
+        self.app.processEvents()
+        self.assertEqual(widget.yellow_band.text(), "P21 - GT3")
+        self.assertIn("QFrame#YellowBand", widget.styleSheet())
+        self.assertIn("background-color: #FFEA00", widget.styleSheet())
+        self.assertIn("184m", widget.yellow_distance.text())
+        self.assertTrue(widget.yellow_driver_frame.isHidden())
+        self.assertTrue(widget.yellow_distance_title.isHidden())
+        self.assertIn("color: #FFEA00", widget.yellow_distance.styleSheet())
+        self.assertEqual(widget.yellow_radar.yellow_color.name(), "#ffea00")
+        self.assertEqual(widget.blue_radar.blue_color.name(), "#1e88e5")
+        widget.resize(320, 200)
+        widget._metrics_gate = type(widget._metrics_gate)()
+        widget._apply_responsive_metrics()
+        widget._fit_content()
+        # Sem quadrado forcado: com o radar reduzido o cartao
+        # fica cerca de 40% mais baixo que a largura.
+        self.assertLess(widget.height(), widget.width() * 0.75)
+        self.assertGreater(widget.height(), widget.width() * 0.45)
+        # Radar com cerca de 30% da area original (metade linear).
+        radar = widget.yellow_radar
+        scale = widget._responsive_scale
+        self.assertAlmostEqual(
+            radar.width() * radar.height()
+            / (400 * scale * 300 * scale),
+            0.50 * 0.50,
+            delta=0.03,
+        )
+        self.assertFalse(widget.yellow_band_frame.isHidden())
+        widget.close()
+
+        config = self._config()
+        config["show_flag_top_band"] = False
+        widget = FlagsWidget("flags", config)
+        widget.snapshot = FlagsSnapshot(
+            blue=FlagAlert(
+                active=True,
+                driver="AZUL",
+                category="HYPER",
+                position=2,
+                cars=[FlagCar(driver="AZUL", category="HYPER")],
+            )
+        )
+        widget._render_snapshot()
+        widget._apply_responsive_metrics()
+        self.app.processEvents()
+        self.assertEqual(widget.blue_band.text(), "P2 - HYPER")
+        self.assertTrue(widget.blue_band_frame.isHidden())
+        widget.close()
 
 if __name__ == "__main__":
     unittest.main()

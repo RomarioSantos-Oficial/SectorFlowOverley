@@ -155,12 +155,12 @@ DELTA_COLOR_DEFAULTS: dict[str, str] = {
     "muted": "#E8E8E8",
     "background": "#000000",
     "panel": "#1A1A1A",
-    "fastest_panel": "#6036AE",
+    "fastest_panel": "#B51B69",
     "grid": "#FFFFFF",
     "gain": "#00FF88",
     "loss": "#FF3B45",
     "neutral": "#E8E8E8",
-    "fastest": "#6036AE",
+    "fastest": "#B51B69",
     "warning": "#FFD21F",
     "sector_neutral": "#E8E8E8",
     "border": "#FFFFFF",
@@ -210,7 +210,7 @@ DELTA_SECTION_STYLE_DEFAULTS: dict[str, dict[str, Any]] = {
     },
     "fastest_lap": {
         "enabled": True, "background": "#0E1319", "opacity": 0.96,
-        "border_enabled": True, "border": "#6036AE",
+        "border_enabled": True, "border": "#B51B69",
         "border_width": 1.2, "radius": 8,
     },
     "sectors": {
@@ -256,8 +256,11 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "lap_highlight_seconds": 5,
     "pit_status_laps": 2,
     "show_pit_stop_lap": True,
-    "pit_alternate_seconds": 3.0,
     "pit_stop_lap_laps": 3,
+    # Largura (px) da celula da volta da parada dentro da coluna de
+    # pit; a celula do tempo fica com o restante da coluna. As duas
+    # sao celulas separadas, fundo completo, sem separador.
+    "pit_stop_lap_width": 49.6,
     "maximum_categories": 3,
     "player_category_rows": 8,
     "other_category_rows": 3,
@@ -272,6 +275,10 @@ _STANDINGS_COMMON: dict[str, Any] = {
     "auto_fit_height": True,
     "logo_directory": "images/logos",
     "badge_directory": "images/badge",
+    # Badge maior por padrao (pedido da Joana, 2026-12-22): tamanho
+    # em px na escala do widget, editavel no editor; a coluna e a
+    # altura da linha acompanham para nao cortar nem sobrepor.
+    "badge_size": 56,
     "default_flag_mode": "program",
     "default_flag_image": "",
     # Fonte de dados (config única, a do Standings — ver abaixo).
@@ -331,6 +338,10 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     "legend_background": "#000000",
     "row_background": "#1A1A1A",
     "player_background": "#B51B69",
+    # Cor conjunta (separada da linha do piloto): volta mais
+    # rapida, GAR, DNF e DQ usam esta; mudar num editor muda
+    # todos juntos, sem mudar o fundo da linha do piloto.
+    "fastest_status_background": "#B51B69",
     "player_accent": "#FFD21F",
     "pit_row_background": "#27211A",
     "yellow_row_background": "#2A250B",
@@ -366,6 +377,15 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     # receber a volta = azul) e editaveis no editor do Relative.
     "relative_lapping_name": "#F04452",
     "relative_lapped_name": "#268CFF",
+    # Pit em duas celulas separadas (L33 e 1:11), sem separador:
+    # fundo completo da celula do tempo e fundo completo da celula
+    # da volta, bem diferentes; editaveis na aba Pit. GAR/DNF/DQ e
+    # volta mais rapida no pit usam a cor conjunta
+    # fastest_status_background (separada da linha do piloto).
+    "pit_background": "#D95B00",
+    "pit_stop_lap_background": "#123A8F",
+    "pit_stop_lap_text": "#FFD21F",
+    "pit_time_text": "#FFFFFF",
 }
 
 
@@ -643,6 +663,9 @@ FLAGS_COLOR_DEFAULTS: dict[str, str] = {
     "blue_light": "#81D4FA",
     "green_bg": "#00AA00",
     "green_fg": "#FFFFFF",
+    "radar_background": "#000000",
+    "radar_line": "#FFFFFF",
+    "radar_text": "#FFFFFF",
 }
 
 DRIVER_PANEL_COLOR_DEFAULTS: dict[str, str] = {

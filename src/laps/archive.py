@@ -236,6 +236,20 @@ class LapArchiveStore:
             connection.close()
 
     def _initialise(self) -> None:
+        try:
+            self._initialise_once()
+        except sqlite3.DatabaseError:
+            # Banco corrompido nao pode impedir o programa de abrir:
+            # preserva o arquivo danificado ao lado e recria um novo.
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            backup = self.path.with_name(f"{self.path.name}.corrupt-{stamp}.bak")
+            for suffix in ("", "-wal", "-shm"):
+                source = Path(f"{self.path}{suffix}")
+                if source.exists():
+                    source.replace(Path(f"{backup}{suffix}"))
+            self._initialise_once()
+
+    def _initialise_once(self) -> None:
         connection = sqlite3.connect(self.path, timeout=8.0)
         try:
             try:
@@ -278,11 +292,35 @@ class LapArchiveStore:
                 str(row["name"])
                 for row in db.execute("PRAGMA table_info(personal_bests)")
             }
-            if "track_length_m" not in columns:
-                db.execute(
-                    "ALTER TABLE personal_bests "
-                    "ADD COLUMN track_length_m REAL NOT NULL DEFAULT 0"
-                )
+            expected_columns = {
+                "scope": "TEXT NOT NULL DEFAULT 'category'",
+                "track": "TEXT NOT NULL DEFAULT ''",
+                "track_key": "TEXT NOT NULL DEFAULT ''",
+                "category": "TEXT NOT NULL DEFAULT ''",
+                "category_key": "TEXT NOT NULL DEFAULT ''",
+                "car_model": "TEXT NOT NULL DEFAULT ''",
+                "car_filename": "TEXT NOT NULL DEFAULT ''",
+                "car_key": "TEXT NOT NULL DEFAULT ''",
+                "car_number": "TEXT NOT NULL DEFAULT ''",
+                "slot_id": "INTEGER NOT NULL DEFAULT -1",
+                "lap_seconds": "REAL NOT NULL DEFAULT 0",
+                "sector1": "REAL NOT NULL DEFAULT 0",
+                "sector2": "REAL NOT NULL DEFAULT 0",
+                "sector3": "REAL NOT NULL DEFAULT 0",
+                "trace_gzip": "BLOB NOT NULL DEFAULT X''",
+                "saved_at": "REAL NOT NULL DEFAULT 0",
+                "session_key": "TEXT NOT NULL DEFAULT ''",
+                "owner_key": "TEXT NOT NULL DEFAULT 'offline'",
+                "driver_name": "TEXT NOT NULL DEFAULT ''",
+                "pending_upload": "INTEGER NOT NULL DEFAULT 0",
+                "upload_after": "REAL",
+                "track_length_m": "REAL NOT NULL DEFAULT 0",
+            }
+            for column, definition in expected_columns.items():
+                if column not in columns:
+                    db.execute(
+                        f"ALTER TABLE personal_bests ADD COLUMN {column} {definition}"
+                    )
             db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS pb_scope_key ON personal_bests "
                 "(owner_key, scope, track_key, category_key, car_key)"
@@ -694,6 +732,8 @@ class LapRecorder:
         self._owner_key = local_owner_key()
         self._lap_contaminated = False
         self._pending_contaminated = False
+        self._last_session: Any | None = None
+        self._last_driver: Any | None = None
 
     def set_owner_key(self, owner_key: str) -> None:
         normalized = _clean(owner_key) or "offline"
@@ -748,6 +788,8 @@ class LapRecorder:
 
         if not valid_stream or driver is None or player is None:
             return saved
+        self._last_session = session
+        self._last_driver = driver
 
         if not self._session_key:
             self._session_key = f"{incoming_key}|{uuid.uuid4().hex}"
@@ -1006,6 +1048,28 @@ class LapRecorder:
         self._pending_scoring_laps = None
 
     def finish_session(self) -> None:
+        # Volta cruzada esperando o tempo oficial nao pode ser perdida
+        # se a corrida acaba, o jogo desconecta ou o programa fecha
+        # antes do prazo de confirmacao.
+        if (
+            self._pending_samples is not None
+            and not self._pending_contaminated
+            and self._last_session is not None
+            and self._last_driver is not None
+            and (
+                self._pending_scoring_laps is None
+                or (self._last_scoring_laps or 0) > self._pending_scoring_laps
+                or bool(getattr(self._last_session, "race_finished", False))
+            )
+        ):
+            record = self._complete_lap(
+                self._last_session,
+                self._last_driver,
+                samples=self._pending_samples,
+            )
+            if record is not None:
+                self.store.save_if_better(record)
+        self._pending_contaminated = False
         if self._session_key and self._session_key != self._last_finished_key:
             self._last_finished_key = self._session_key
         self._session_key = ""

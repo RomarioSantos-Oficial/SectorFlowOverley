@@ -22,9 +22,10 @@ from types import SimpleNamespace
 from typing import Any
 
 from ..base.classes import CLASS_DEFINITIONS, canonical_class, driver_class_text
+from ..base.track_state import track_state
 from ..base.yellow import standings_under_yellow
 from ..base.config_defaults import config_bool
-from ..base.pit_cell import pit_cell_text
+from ..base.pit_cell import pit_cell_parts
 from ..lap_projection import LapTotalStabilizer
 from ..lap_timer.lap_timer_tracker import (
     displayed_lap_number,
@@ -229,7 +230,7 @@ class StandingsLogic:
         self._pit_was_inside: dict[int, bool] = {}
         self._pit_exit_lap: dict[int, int] = {}
         self._pit_stop_lap: dict[int, int] = {}
-        self._pit_anchor: dict[int, float] = {}
+        self._last_race_rows: dict[int, StandingRow] = {}
         self._previous_best_laps: dict[int, float] = {}
         self._personal_best_until: dict[int, float] = {}
         self._observed_laps_once = False
@@ -270,7 +271,7 @@ class StandingsLogic:
         self._pit_was_inside.clear()
         self._pit_exit_lap.clear()
         self._pit_stop_lap.clear()
-        self._pit_anchor.clear()
+        self._last_race_rows.clear()
         self._previous_best_laps.clear()
         self._personal_best_until.clear()
         self._observed_laps_once = False
@@ -325,6 +326,7 @@ class StandingsLogic:
             )
             for driver in drivers
         ]
+        rows = self._retain_absent_race_rows(rows, session)
         self._identify_player_row(rows, session)
         self._apply_lap_states(rows, now)
         session_number = int(getattr(session, "session", 0) or 0)
@@ -374,6 +376,105 @@ class StandingsLogic:
             track_name=str(getattr(session, "track_name", "") or ""),
             categories=categories,
         )
+
+    def _retain_absent_race_rows(
+        self,
+        rows: list[StandingRow],
+        session: Any,
+    ) -> list[StandingRow]:
+        """Mantém quem saiu da lista sem inventar DNF antes do fim.
+
+        Regra da Joana: cruzar a linha e ir para a garagem nunca é
+        DNF (finalizado mostra a bandeira quadriculada; sem marca de
+        finalizado, GAR). Mas o carro que sai/desaparece sem ir para
+        a garagem e a corrida acaba é DNF mesmo, além do DNF/DQ que o
+        próprio jogo marca. Sem a linha retida, esse carro só sumia
+        da classificação e a célula de pit nunca mostrava o DNF.
+
+        A retenção vale só no Standings: o Relative mostra apenas
+        carros ativos fora da garagem, então DNF/GAR não entram lá.
+        """
+        session_number = int(getattr(session, "session", 0) or 0)
+        if not 10 <= session_number <= 13:
+            return rows
+        present = {row.slot_id for row in rows if row.slot_id > 0}
+        for row in rows:
+            if row.slot_id > 0:
+                self._last_race_rows[row.slot_id] = replace(row)
+        if config_bool(self.config.get("relative_mode", False), False):
+            return rows
+        if not bool(getattr(session, "connected", False)):
+            return rows
+        if not self._race_ended(session):
+            return rows
+        absent = [
+            replace(row)
+            for slot_id, row in self._last_race_rows.items()
+            if slot_id not in present
+        ]
+        if not absent:
+            return rows
+        absent.sort(
+            key=lambda row: (
+                row.overall_position or 9999,
+                row.class_position or 9999,
+                row.slot_id,
+            )
+        )
+        next_overall = max(
+            (row.overall_position or 0 for row in rows), default=0
+        )
+        next_class: dict[str, int] = {}
+        for row in rows:
+            next_class[row.class_key] = max(
+                next_class.get(row.class_key, 0), row.class_position or 0
+            )
+        for row in absent:
+            if row.pit_status_label not in {"FIN", "GAR", "DNF", "DQ"}:
+                # Saiu sem garagem e sem finalizar: com a corrida
+                # acabada, é DNF. A posição retida pode duplicar a de
+                # quem continuou, então o DNF entra depois dos carros
+                # ainda presentes na classificação.
+                next_overall += 1
+                next_class[row.class_key] = (
+                    next_class.get(row.class_key, 0) + 1
+                )
+                row.overall_position = next_overall
+                row.class_position = next_class[row.class_key]
+                row.finish_status = 2
+                row.finish_state = "DNF"
+                row.in_pits = False
+                row.in_garage = False
+                row.under_yellow = False
+                row.pit_status_label = "DNF"
+                row.pit_cell_text = "DNF"
+                row.pit_stop_lap_text = ""
+                row.pit_time_text = ""
+                row.pit_time_s = 0.0
+                row.pit_status_visible = config_bool(
+                    self.config.get("show_pit_status", True), True
+                )
+        return rows + absent
+
+    @staticmethod
+    def _race_ended(session: Any) -> bool:
+        """Corrida acabada de verdade, não só a bandeirada do líder.
+
+        ``race_finished``/fase 8 (sessão encerrada) valem; fase 9 é
+        jogo pausado e bandeira quadriculada do líder não encerra a
+        corrida de quem ainda está na última volta.
+        """
+        if bool(getattr(session, "race_finished", False)):
+            return True
+        try:
+            if int(getattr(session, "game_phase", 0) or 0) == 8:
+                return True
+        except (TypeError, ValueError):
+            pass
+        phase_name = normalize_identity(
+            getattr(session, "game_phase_name", "") or ""
+        )
+        return phase_name in {"sessionover", "raceover", "finished"}
 
     @staticmethod
     def _identify_player_row(rows: list[StandingRow], session: Any) -> None:
@@ -1218,7 +1319,6 @@ class StandingsLogic:
             self._pit_elapsed.pop(slot_id, None)
             self._pit_exit_lap.pop(slot_id, None)
             self._pit_stop_lap.pop(slot_id, None)
-            self._pit_anchor.pop(slot_id, None)
         elif active_pit:
             if not was_in_pits:
                 # Parada nova: a volta da parada e o tempo atualizam
@@ -1229,10 +1329,8 @@ class StandingsLogic:
                     self._pit_stop_lap[slot_id] = completed_laps + 1
                 else:
                     self._pit_stop_lap.pop(slot_id, None)
-                self._pit_anchor[slot_id] = now
                 self._pit_started[slot_id] = now
             self._pit_started.setdefault(slot_id, now)
-            self._pit_anchor.setdefault(slot_id, self._pit_started[slot_id])
             if is_race:
                 self._pit_stop_lap.setdefault(slot_id, completed_laps + 1)
             else:
@@ -1248,17 +1346,36 @@ class StandingsLogic:
             # Practice/quali nunca exibem volta da parada, mesmo que
             # um estado anterior tenha registrado uma.
             self._pit_stop_lap.pop(slot_id, None)
-        pit_status_label = (
-            "DNF"
-            if in_garage and is_race
-            else "GAR"
-            if in_garage
-            else ""
+        # DNF/DQ só quando o jogo realmente marca abandono ou
+        # desclassificação (finish_status 2/3 ou nome equivalente).
+        # Cruzar a linha e ir para o box/garagem em corrida não é
+        # DNF: sem marca oficial, garagem é só GAR.
+        finish_name = normalize_identity(
+            extra.finish_state
+            or str(getattr(driver, "finish_status_name", "") or "")
         )
+        if finish_status == 1 or finish_name in {
+            "finished", "finish", "fstatfinished",
+        }:
+            # Volta finalizada: bandeira quadriculada na celula, em
+            # corrida, treino e quali, quando o jogo der o alerta.
+            # Tem prioridade sobre GAR: cruzar a linha e ir ao box
+            # continua finalizado, nunca DNF.
+            pit_status_label = "FIN"
+        elif finish_status == 2 or finish_name in {
+            "dnf", "didnotfinish", "fstatdnf", "2",
+        }:
+            pit_status_label = "DNF"
+        elif finish_status == 3 or finish_name in {
+            "dq", "disqualified", "fstatdq", "3",
+        }:
+            pit_status_label = "DQ"
+        elif in_garage:
+            pit_status_label = "GAR"
+        else:
+            pit_status_label = ""
         pit_stop_lap = self._pit_stop_lap.get(slot_id)
-        pit_text = pit_cell_text(
-            now=now,
-            anchor=self._pit_anchor.get(slot_id),
+        pit_parts = pit_cell_parts(
             active_pit=active_pit,
             label=pit_status_label,
             pit_time_s=self._pit_elapsed.get(slot_id, 0.0),
@@ -1269,10 +1386,10 @@ class StandingsLogic:
                 self.config.get("show_pit_stop_lap", True), True
             ),
             is_race=is_race,
-            alternate_seconds=self.config.get("pit_alternate_seconds", 3.0),
             pit_time_laps=self.config.get("pit_status_laps", 2),
             stop_lap_laps=self.config.get("pit_stop_lap_laps", 3),
         )
+        pit_text = pit_parts.text
         pit_status_visible = config_bool(
             self.config.get("show_pit_status", True), True
         ) and bool(pit_text)
@@ -1432,6 +1549,8 @@ class StandingsLogic:
             pit_status_label=pit_status_label,
             pit_stop_lap=int(pit_stop_lap or 0),
             pit_cell_text=pit_text,
+            pit_stop_lap_text=pit_parts.stop_lap_text,
+            pit_time_text=pit_parts.pit_time_text,
         )
 
     @staticmethod
@@ -2044,13 +2163,9 @@ class StandingsLogic:
 
     @staticmethod
     def _grip_text(session: Any) -> str:
-        rain = float(getattr(session, "raining", 0.0) or 0.0)
-        wet = float(getattr(session, "avg_path_wetness", 0.0) or 0.0)
-        if rain >= 0.25 or wet >= 0.22:
-            return "Wet"
-        if rain >= 0.02 or wet >= 0.035:
-            return "Damp"
-        return "Dry"
+        # Classificacao unica (base/track_state.py): relative e delta
+        # mostram o mesmo Dry/Damp/Wet, com os limiares daqui.
+        return track_state(session)
 
     @staticmethod
     def _track_limits_text(session: Any) -> str:

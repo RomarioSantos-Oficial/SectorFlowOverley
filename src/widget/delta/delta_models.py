@@ -91,9 +91,11 @@ class DeltaViewData:
     flag_state: str = "green"
 
 
-# Roxo classico de volta mais rapida: e a cor que o programa ja usava na
-# borda da secao fastest_lap (#6036AE) — contraste ~8:1 com texto branco.
-FASTEST_LAP_PURPLE = "#6036AE"
+# Cor conjunta de volta mais rapida/GAR/DNF/DQ (rosa por padrao,
+# separada do fundo da linha do piloto): mudar uma do grupo muda
+# as outras, ver OverlayManager._propagate_linked_player_color.
+FASTEST_LAP_COLOR = "#B51B69"
+FASTEST_LAP_PURPLE = FASTEST_LAP_COLOR
 
 # Accents dos temas: colors.fastest ja foi recoloreado para um destes pela
 # troca de tema (antes de a cor virar semantica), entao esse valor nao e
@@ -107,7 +109,7 @@ def fastest_strip_color(colors: object, section_style: object = None) -> str:
     Personalizacao explicita vence: ``colors.fastest`` fora dos accents
     de tema, ou o fundo da secao alterado do padrao antigo (#0E1319).
     Valor igual ao accent de um tema e resto da recoloreacao antiga e
-    cai no roxo semantico (borda configurada da secao ou o padrao).
+    cai na cor conjunta padrao (borda configurada da secao ou o padrao).
     """
     palette = colors if isinstance(colors, dict) else {}
     custom = str(palette.get("fastest", "") or "").strip()
@@ -475,9 +477,9 @@ def fastest_text_color(
 ) -> str:
     """Cor das LETRAS do anúncio de melhor volta (sem fundo colorido).
 
-    Parte da cor semântica roxa (:func:`fastest_strip_color`, que já
+    Parte da cor conjunta de volta mais rapida (:func:`fastest_strip_color`, que já
     resolve personalização) e clareia em direção ao branco até ler
-    sobre o fundo — o roxo clássico #6036AE sobre preto tem contraste
+    sobre o fundo — o rosa padrao #B51B69 sobre preto tem contraste
     baixo demais para ser a cor do texto. Cor personalizada já legível
     é preservada exatamente.
     """

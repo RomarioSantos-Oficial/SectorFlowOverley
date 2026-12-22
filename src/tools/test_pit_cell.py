@@ -4,7 +4,11 @@ import pathlib
 import unittest
 
 from src.telemetry.models import DriverData, SessionData
-from src.widget.base.pit_cell import pit_cell_text
+from src.widget.base.pit_cell import (
+    format_pit_time,
+    pit_cell_parts,
+    pit_cell_text,
+)
 from src.widget.standings.standings_logic import StandingsLogic
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -16,12 +20,11 @@ def cell(**overrides):
         anchor=100.0,
         active_pit=True,
         label="",
-        pit_time_s=42.0,
-        stop_lap=10,
+        pit_time_s=71.0,
+        stop_lap=33,
         exit_lap=None,
-        completed_laps=9,
+        completed_laps=32,
         show_stop_lap=True,
-        alternate_seconds=3.0,
         pit_time_laps=2,
         stop_lap_laps=3,
     )
@@ -30,48 +33,73 @@ def cell(**overrides):
 
 
 class PitCellTests(unittest.TestCase):
-    def test_alternates_every_three_seconds(self) -> None:
-        self.assertEqual(cell(now=100.0), "42 s")
-        self.assertEqual(cell(now=102.9), "42 s")
-        self.assertEqual(cell(now=103.0), "V 10")
-        self.assertEqual(cell(now=105.9), "V 10")
-        self.assertEqual(cell(now=106.0), "42 s")
+    def test_lap_and_time_side_by_side_without_alternating(self) -> None:
+        # Referência da Joana: L33 amarelo | 1:11 branco, juntos.
+        for now in (100.0, 102.9, 103.0, 130.0):
+            self.assertEqual(cell(now=now), "L33 1:11")
+        parts = pit_cell_parts(
+            active_pit=True,
+            label="",
+            pit_time_s=71.0,
+            stop_lap=33,
+            exit_lap=None,
+            completed_laps=32,
+            show_stop_lap=True,
+        )
+        self.assertEqual(parts.stop_lap_text, "L33")
+        self.assertEqual(parts.pit_time_text, "1:11")
+        self.assertEqual(format_pit_time(42), "0:42")
+        self.assertEqual(format_pit_time(3661), "1:01:01")
 
     def test_independent_lap_durations_example(self) -> None:
-        # Tempo por 2 voltas, volta da parada por 3 (exemplo da Joana).
-        base = dict(active_pit=False, exit_lap=10)
-        self.assertIn(cell(completed_laps=10, **base), {"42 s", "V 10"})
-        self.assertIn(cell(completed_laps=11, **base), {"42 s", "V 10"})
-        self.assertEqual(cell(completed_laps=12, **base), "V 10")
-        self.assertEqual(cell(completed_laps=13, **base), "")
+        # Tempo por 2 voltas, volta da parada por 3.
+        base = dict(active_pit=False, exit_lap=33)
+        self.assertEqual(cell(completed_laps=33, **base), "L33 1:11")
+        self.assertEqual(cell(completed_laps=34, **base), "L33 1:11")
+        self.assertEqual(cell(completed_laps=35, **base), "L33")
+        self.assertEqual(cell(completed_laps=36, **base), "")
+        # Se a volta expirar antes, fica só o tempo.
+        self.assertEqual(
+            cell(
+                completed_laps=35,
+                pit_time_laps=3,
+                stop_lap_laps=2,
+                **base,
+            ),
+            "1:11",
+        )
+
+    def test_single_digit_stop_lap_has_space(self) -> None:
+        # "L 6" com espaco, alinhando com "L33".
+        self.assertEqual(cell(stop_lap=6), "L 6 1:11")
+        self.assertEqual(cell(stop_lap=33), "L33 1:11")
 
     def test_stop_lap_can_be_disabled(self) -> None:
-        self.assertEqual(cell(now=103.0, show_stop_lap=False), "42 s")
+        self.assertEqual(cell(show_stop_lap=False), "1:11")
         self.assertEqual(
             cell(
                 active_pit=False,
-                exit_lap=10,
-                completed_laps=12,
+                exit_lap=33,
+                completed_laps=35,
                 show_stop_lap=False,
             ),
             "",
         )
 
     def test_stop_lap_only_in_race_session(self) -> None:
-        # Practice/quali: só o tempo de pit, sem alternar para V 10,
-        # nem durante a parada nem depois da saída.
-        self.assertEqual(cell(now=103.0, is_race=False), "42 s")
-        self.assertEqual(cell(now=106.0, is_race=False), "42 s")
-        base = dict(active_pit=False, exit_lap=10, is_race=False)
-        self.assertEqual(cell(completed_laps=10, **base), "42 s")
-        self.assertEqual(cell(completed_laps=11, **base), "42 s")
+        # Practice/quali: só o tempo de pit, sem L33, nem durante a
+        # parada nem depois da saída.
+        self.assertEqual(cell(is_race=False), "1:11")
+        base = dict(active_pit=False, exit_lap=33, is_race=False)
+        self.assertEqual(cell(completed_laps=33, **base), "1:11")
+        self.assertEqual(cell(completed_laps=34, **base), "1:11")
         # O tempo expira pelas voltas dele; a volta da parada não
         # segura a célula em practice/quali.
-        self.assertEqual(cell(completed_laps=12, **base), "")
+        self.assertEqual(cell(completed_laps=35, **base), "")
         # Sem volta registrada (practice não registra), o tempo
         # depois da saída continua aparecendo.
         self.assertEqual(
-            cell(completed_laps=10, stop_lap=None, **base), "42 s"
+            cell(completed_laps=33, stop_lap=None, **base), "1:11"
         )
 
     def test_label_priority_and_no_stop_no_invention(self) -> None:
@@ -102,13 +130,21 @@ class PitCellTests(unittest.TestCase):
         row = logic.build(session, {}, "MEM").categories[0].rows[0]
         self.assertEqual(row.pit_stop_lap, 10)
         self.assertTrue(row.pit_status_visible)
+        self.assertEqual(row.pit_stop_lap_text, "L10")
+        self.assertRegex(row.pit_time_text, r"^0:0\d$")
+        self.assertEqual(
+            row.pit_cell_text,
+            f"{row.pit_stop_lap_text} {row.pit_time_text}",
+        )
 
         driver.in_pits = False
         driver.laps = 10
         logic.build(session, {}, "MEM")
         driver.laps = 12
         row = logic.build(session, {}, "MEM").categories[0].rows[0]
-        self.assertEqual(row.pit_cell_text, "V 10")
+        self.assertEqual(row.pit_cell_text, "L10")
+        self.assertEqual(row.pit_stop_lap_text, "L10")
+        self.assertEqual(row.pit_time_text, "")
         driver.laps = 13
         row = logic.build(session, {}, "MEM").categories[0].rows[0]
         self.assertFalse(row.pit_status_visible)
@@ -145,7 +181,7 @@ class PitCellTests(unittest.TestCase):
             # Volta da parada nem é registrada fora de corrida.
             self.assertEqual(row.pit_stop_lap, 0)
             self.assertTrue(row.pit_status_visible)
-            self.assertNotIn("V ", row.pit_cell_text)
+            self.assertNotIn("L", row.pit_cell_text)
 
             driver.in_pits = False
             driver.laps = 10
@@ -153,7 +189,7 @@ class PitCellTests(unittest.TestCase):
             driver.laps = 11
             row = logic.build(session, {}, "MEM").categories[0].rows[0]
             self.assertTrue(row.pit_status_visible)
-            self.assertNotIn("V ", row.pit_cell_text)
+            self.assertNotIn("L", row.pit_cell_text)
             driver.laps = 12
             row = logic.build(session, {}, "MEM").categories[0].rows[0]
             self.assertFalse(row.pit_status_visible)
@@ -203,11 +239,19 @@ class PitCellTests(unittest.TestCase):
             "Manter tempo do pit por:",
             "Fonte da célula do pit:",
             "Mostrar volta da parada no pit:",
-            "Alternar tempo/volta do pit a cada:",
             "Manter volta da parada por:",
+            "Fundo da célula de pit:",
+            "Cor da volta da parada:",
+            "Largura da célula da volta da parada:",
+            "Fundo da célula da volta da parada:",
+            "Cor do tempo de pit:",
         ):
             self.assertIn(label, editor)
-        self.assertIn('self._set_column_width("pit", value)', editor)
+        # Larguras crescem juntas na proporcao 40/60: volta com
+        # 40% da celula geral e tempo com os outros 60%.
+        self.assertIn("on_pit_column_width", editor)
+        self.assertIn("on_pit_lap_width", editor)
+        self.assertIn("pit_widths_state", editor)
         self.assertIn('"brand", "pit"}', widget)
         # Fonte própria + controles da volta da parada salvam pelas
         # chaves lidas pela lógica/widget.
@@ -216,11 +260,32 @@ class PitCellTests(unittest.TestCase):
             "pit_status_laps",
             "pit_font_size",
             "show_pit_stop_lap",
-            "pit_alternate_seconds",
             "pit_stop_lap_laps",
         ):
             self.assertIn(f'self._set("{key}"', editor)
         self.assertIn('self._section_font("pit_font_size"', widget)
+        # Sem alternância e sem separador: célula grande dividida
+        # em duas partes coladas 40/60, cada fundo ocupando 100%
+        # do seu espaço, cores e larguras editáveis na aba Pit.
+        self.assertNotIn("pit_alternate_seconds", editor)
+        self.assertNotIn("pit_alternate_seconds", widget)
+        for key in (
+            "pit_background",
+            "pit_stop_lap_background",
+            "pit_stop_lap_text",
+            "pit_time_text",
+        ):
+            self.assertIn(f'"{key}"', editor)
+            self.assertIn(f'colors.get("{key}"', widget)
+        self.assertNotIn("pit_separator", editor)
+        self.assertNotIn("pit_separator", widget)
+        self.assertIn('self.config["pit_stop_lap_width"] = lap', editor)
+        self.assertIn("cell.width() * 0.40", widget)
+        self.assertIn("cell.width() * 0.60", widget)
+        self.assertIn("value / 0.40", editor)
+        self.assertIn("pit_stop_lap_text", widget)
+        self.assertIn("pit_time_text", widget)
+        self.assertIn('("pit", 124.0)', widget)
 
 
 if __name__ == "__main__":

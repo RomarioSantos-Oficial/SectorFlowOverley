@@ -3,7 +3,6 @@ from __future__ import annotations
 import ctypes
 import multiprocessing
 import os
-import queue
 import time
 from copy import deepcopy
 from pathlib import Path
@@ -15,11 +14,13 @@ from PySide6.QtWidgets import QApplication
 
 from src.telemetry.lmu_workers import FastTelemetryWorker
 from src.ui.config_io import (
+    drain_geometry_queue,
     geometry_affecting_changed,
     read_json_object,
     widget_config_from_root,
 )
 from src.ui.error_log import install_global_error_logging
+from src.ui.geometry_autosave import GeometryAutosave
 from src.ui.performance import budget_scaled_interval
 
 from .driver_panel_widget import DriverPanelWidget
@@ -79,17 +80,9 @@ class DriverPanelProcessController:
         self._edit_mode.value = bool(enabled)
 
     def pending_geometry(self) -> list[tuple[Any, ...]]:
-        changes: list[tuple[Any, ...]] = []
-        while True:
-            try:
-                raw = self._geometry.get_nowait()
-            except queue.Empty:
-                break
-            if isinstance(raw, tuple) and len(raw) in {5, 6}:
-                changes.append(raw)
-        return changes
+        return drain_geometry_queue(self._geometry)
 
-    def close(self) -> None:
+    def close(self) -> list[tuple[Any, ...]]:
         self._closed = True
         self._stop.set()
         if self._process is not None and self._process.is_alive():
@@ -97,8 +90,12 @@ class DriverPanelProcessController:
         if self._process is not None and self._process.is_alive():
             self._process.terminate()
             self._process.join(timeout=1.0)
+        # Drena DEPOIS do join: o feeder assincrono do filho pode
+        # entregar a ultima geometria arrastada so no encerramento.
+        remaining = drain_geometry_queue(self._geometry)
         self._geometry.close()
         self._geometry.join_thread()
+        return remaining
 
 
 class _DriverPanelHost:
@@ -127,6 +124,12 @@ class _DriverPanelHost:
             deepcopy(self.config),
         )
         self.widget.geometry_changed.connect(self._publish_geometry)
+        self._geometry_autosave = GeometryAutosave(
+            self.widget,
+            "driver_panel",
+            self._publish_geometry,
+            lambda: bool(self.edit_mode.value),
+        )
         self.fast_telemetry = FastTelemetryWorker(interval_s=0.016)
         self._last_fast_sequence = -1
         self._last_edit_mode = False
@@ -272,6 +275,8 @@ class _DriverPanelHost:
         self._reload_config_if_changed(now)
         editing = bool(self.edit_mode.value)
         if editing != self._last_edit_mode:
+            if not editing:
+                self._geometry_autosave.flush()
             self._last_edit_mode = editing
             self.widget.set_edit_mode(editing)
             self._apply_window_flags()

@@ -20,6 +20,7 @@ from .delta_animation import (
 )
 from src.widget.base.config_defaults import DELTA_DEFAULTS, delta_element_enabled
 from src.widget.base.text_fit import resize_width_from_delta
+from src.widget.base.track_state import track_state
 from src.widget.flags.flags_logic import FlagsLogic
 from .delta_logo_manager import DeltaLogoManager
 from .delta_models import DeltaViewData, FastestLapData, session_flag_state
@@ -1323,49 +1324,8 @@ class DeltaWidget(QWidget):
     def _track_state(
         session: Any,
     ) -> str:
-        raining = float(
-            getattr(
-                session,
-                "raining",
-                0.0,
-            )
-            or 0.0
-        )
-        wetness = float(
-            getattr(
-                session,
-                "avg_path_wetness",
-                0.0,
-            )
-            or 0.0
-        )
-        grip = int(
-            getattr(
-                session,
-                "track_grip_level",
-                0,
-            )
-            or 0
-        )
-
-        # O estado da pista deve seguir a quantidade de agua acumulada
-        # na trajetoria informada pelo LMU, e nao apenas a intensidade
-        # instantanea da chuva.
-        if wetness >= 0.28:
-            return "Wet"
-
-        if wetness >= 0.02 or raining > 0.05:
-            return "Damp"
-
-        labels = {
-            0: "Green",
-            1: "Low Grip",
-            2: "Medium Grip",
-            3: "High Grip",
-            4: "Saturated",
-        }
-
-        return labels.get(
-            grip,
-            "Dry",
-        )
+        # Classificacao unica (base/track_state.py), a mesma do
+        # standings/relative: antes os limiares daqui eram outros
+        # (Wet so com 28% de agua, contra 22% do standings) e os
+        # dois mostravam Wet e DAMP ao mesmo tempo.
+        return track_state(session)

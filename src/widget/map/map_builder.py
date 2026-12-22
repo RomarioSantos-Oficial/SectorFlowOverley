@@ -18,6 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from .map_models import MapPoint, TrackMapData
+from src.private_data import user_data_directory
+from src.ui.config_io import atomic_write_json
+from src.ui.error_log import log_error
 from src.widget.base.config_defaults import config_bool
 
 
@@ -588,14 +591,10 @@ class TrackMapBuilder:
                 for point in data.sector_points
             ],
         }
-        path.write_text(
-            json.dumps(
-                payload,
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
+        try:
+            atomic_write_json(path, payload)
+        except OSError as exc:
+            log_error("salvar cache do mapa", exc)
 
     def _load_cache(
         self,
@@ -691,11 +690,11 @@ class TrackMapBuilder:
                 )
             )
         )
-        return (
-            configured
-            if configured.is_absolute()
-            else self.project_root / configured
-        )
+        if configured.is_absolute():
+            return configured
+        if configured.as_posix() == "data/track_maps":
+            return user_data_directory(self.project_root, "track_maps")
+        return self.project_root / configured
 
     @staticmethod
     def make_track_key(

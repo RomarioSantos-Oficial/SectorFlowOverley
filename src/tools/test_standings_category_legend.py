@@ -36,7 +36,7 @@ _spec.loader.exec_module(_layout)
 
 BASE_COLUMNS = (
     ("position", 46.0), ("change", 60.0), ("flag", 62.5),
-    ("badge", 60.0), ("driver", 180.0), ("pit", 90.0),
+    ("badge", 60.0), ("driver", 180.0), ("pit", 124.0),
     ("brand", 72.0), ("number", 58.0), ("laps", 70.0),
     ("best", 140.0), ("last", 140.0), ("interval", 100.0),
     ("delta", 90.0), ("gap", 100.0), ("tyre", 76.0),

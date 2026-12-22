@@ -42,6 +42,31 @@ class TyresLayoutUnitTests(unittest.TestCase):
             )
         )
 
+    def test_click_without_drag_does_not_resize_or_emit(self) -> None:
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+        widget = TyresWidget("tires", self._default_config())
+        widget.set_edit_mode(True)
+        widget.setGeometry(10, 10, 320, 240)
+        emitted = []
+        widget.geometry_changed.connect(lambda *a: emitted.append(a))
+        def mouse(kind, x, y):
+            return QMouseEvent(kind, QPointF(x, y), QPointF(10 + x, 10 + y),
+                               Qt.MouseButton.LeftButton,
+                               Qt.MouseButton.LeftButton,
+                               Qt.KeyboardModifier.NoModifier)
+        widget.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, 50, 50))
+        widget.mouseReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 50, 50))
+        self.assertEqual((widget.width(), widget.height()), (320, 240))
+        self.assertEqual(emitted, [])
+        # Arrastar de verdade move e emite, sem mudar o tamanho.
+        widget.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, 50, 50))
+        widget.mouseMoveEvent(mouse(QEvent.Type.MouseMove, 90, 70))
+        widget.mouseReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, 90, 70))
+        self.assertEqual((widget.width(), widget.height()), (320, 240))
+        self.assertEqual(len(emitted), 1)
+        widget.close()
+
     def test_default_background_is_tighter(self) -> None:
         config = self._default_config()
         self.assertEqual(config["panel_margin"], 4.0)

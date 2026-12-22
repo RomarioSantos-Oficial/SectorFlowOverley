@@ -23,7 +23,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Iterable
 
-from src.private_data import clear_online_debug
+from src.private_data import clear_online_debug, user_data_directory
+from src.ui.config_io import atomic_write_json
+from src.ui.error_log import log_error
 from src.widget.base.config_defaults import (
     config_bool,
     local_poll_interval_seconds,
@@ -308,7 +310,7 @@ class LocalStandingsEnrichment:
 
     def save_sanitized(self) -> Path:
         metadata, source, error = self.snapshot()
-        destination = self.project_root / "data" / "online_profiles" / "standings_hybrid_local.json"
+        destination = user_data_directory(self.project_root, "online_profiles") / "standings_hybrid_local.json"
         destination.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "source": source,
@@ -338,7 +340,7 @@ class LocalStandingsEnrichment:
                 for item in metadata.values()
             ],
         }
-        destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(destination, payload)
         return destination
 
     def _worker(self) -> None:
@@ -358,7 +360,12 @@ class LocalStandingsEnrichment:
                 self._wake.clear()
                 continue
             if now >= next_fetch:
-                self.fetch_once()
+                try:
+                    self.fetch_once()
+                except Exception as exc:
+                    # Thread morta nao religa: registra e tenta no
+                    # proximo intervalo em vez de parar para sempre.
+                    log_error("coleta local do standings", exc)
                 next_fetch = now + interval
             self._wake.wait(timeout=0.25)
             self._wake.clear()
@@ -367,7 +374,10 @@ class LocalStandingsEnrichment:
         if not config_bool(config.get("enable_local_api", True), True):
             return
         host = str(config.get("local_api_host", "127.0.0.1"))
-        port = int(config.get("local_api_port", 6397))
+        try:
+            port = int(config.get("local_api_port", 6397))
+        except (TypeError, ValueError):
+            port = 6397
         timeout = max(
             0.2,
             float(config.get("local_api_timeout_seconds", 0.8)),
@@ -393,7 +403,10 @@ class LocalStandingsEnrichment:
         if not config_bool(config.get("enable_local_api", True), True):
             return metadata, "CACHE" if metadata else "MEM", "REST local desativado", {}
         host = str(config.get("local_api_host", "127.0.0.1"))
-        port = int(config.get("local_api_port", 6397))
+        try:
+            port = int(config.get("local_api_port", 6397))
+        except (TypeError, ValueError):
+            port = 6397
         timeout = max(0.2, float(config.get("local_api_timeout_seconds", 0.8)))
         raw: dict[str, Any] = {}
         errors: list[str] = []
@@ -889,9 +902,7 @@ class LocalStandingsEnrichment:
     @property
     def _vehicle_catalog_path(self) -> Path:
         return (
-            self.project_root
-            / "data"
-            / "vehicle_catalog"
+            user_data_directory(self.project_root, "vehicle_catalog")
             / "lmu_vehicles.json"
         )
 
@@ -918,16 +929,9 @@ class LocalStandingsEnrichment:
         with self._lock:
             payload = copy.deepcopy(self._vehicle_catalog)
         try:
-            self._vehicle_catalog_path.parent.mkdir(
-                parents=True,
-                exist_ok=True,
-            )
-            self._vehicle_catalog_path.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-        except OSError:
-            pass
+            atomic_write_json(self._vehicle_catalog_path, payload)
+        except OSError as exc:
+            log_error("salvar catalogo de veiculos", exc)
 
     def _load_profile_cache(self) -> dict[str, DriverMetadata]:
         result: dict[str, DriverMetadata] = {}
@@ -936,7 +940,7 @@ class LocalStandingsEnrichment:
         # nao e cache de perfis e sua varredura bloqueava a inicializacao em
         # algumas maquinas. Apenas arquivos deliberadamente salvos em
         # `online_profiles` participam da carga inicial.
-        directory = self.project_root / "data" / "online_profiles"
+        directory = user_data_directory(self.project_root, "online_profiles")
         try:
             candidates = [
                 path for path in directory.iterdir()

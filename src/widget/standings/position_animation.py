@@ -1,9 +1,11 @@
 """Animação de troca de posição do Standings (lógica pura, sem Qt).
 
-Quando um carro ganha ou perde posição dentro da própria classe, o
+Quando um carro ganha ou perde posição dentro da própria classe, a
+linha inteira desliza em escadinha da posição antiga para a nova
+(quem ganha sobe, quem perde desce, passando um pelo outro) e o
 bloco de posição muda de cor por alguns segundos (ganho/perda) com
-transição suave e volta à cor da classe. Este módulo só detecta a
-troca e calcula a intensidade da transição; quem desenha é o widget.
+transição suave, voltando à cor da classe. Este módulo só detecta a
+troca e calcula deslocamento/intensidade; quem desenha é o widget.
 
 Regras para não piscar à toa:
 - a primeira leitura da sessão (e qualquer troca de sessão/perfil,
@@ -26,9 +28,27 @@ PositionEntry = tuple[str, str, int]
 
 FADE_IN_SECONDS = 0.20
 FADE_OUT_SECONDS = 0.80
-# A cor de ganho/perda nunca cobre 100% do bloco: um resto da cor da
-# classe mantém a identidade da categoria durante a animação.
-MAX_BLEND = 0.92
+# A cor de ganho/perda cobre o bloco de posição por inteiro.
+MAX_BLEND = 1.0
+# Deslocamento máximo da escadinha, em alturas de linha: trocas de
+# muitas posições de uma vez (pit em massa) não fazem a linha voar
+# por cima da categoria inteira.
+MAX_ROW_OFFSET = 3.0
+
+
+def stair_draw_order(offsets: Iterable[float]) -> list[int]:
+    """Ordem de desenho das linhas animando, da de baixo para a de cima.
+
+    Quem perde posição (deslocamento negativo, descendo) desenha
+    primeiro e quem ganha (deslocamento positivo, subindo) desenha
+    por último, passando POR CIMA de quem está perdendo — nunca por
+    baixo. Empates mantêm a ordem da classificação.
+    """
+    values = list(offsets)
+    return sorted(
+        range(len(values)),
+        key=lambda index: (values[index] > 0.0, index),
+    )
 
 
 def _smoothstep(value: float) -> float:
@@ -86,6 +106,7 @@ class _CarState:
     pending_samples: int = 0
     direction: int = 0  # +1 ganhou posição, -1 perdeu
     started_at: float = -1e18
+    from_position: int = 0
 
 
 class PositionChangeTracker:
@@ -148,6 +169,7 @@ class PositionChangeTracker:
             if state.pending_samples >= self.confirm_samples:
                 state.direction = 1 if position < state.position else -1
                 state.started_at = float(now)
+                state.from_position = state.position
                 state.position = position
                 state.pending_position = 0
                 state.pending_samples = 0
@@ -169,6 +191,29 @@ class PositionChangeTracker:
         if intensity <= 0.0:
             return 0, 0.0
         return state.direction, intensity
+
+    def row_offset(self, identity: str, now: float) -> float:
+        """Deslocamento vertical da linha, em alturas de linha.
+
+        Começa na posição antiga e desliza até a nova: quem ganhou
+        (ex. 4 -> 3) começa uma linha abaixo e sobe; quem perdeu
+        começa uma linha acima e desce. O movimento dura no máximo
+        0,9 s (ou a duração configurada, se menor); a cor de
+        ganho/perda continua pelo restante da duração.
+        """
+        state = self._cars.get(str(identity))
+        if state is None or state.direction == 0 or not state.from_position:
+            return 0.0
+        elapsed = float(now) - state.started_at
+        move_seconds = min(0.9, self.duration_seconds)
+        if elapsed < 0.0 or elapsed >= move_seconds:
+            return 0.0
+        progress = _smoothstep(elapsed / move_seconds)
+        rows = max(
+            -MAX_ROW_OFFSET,
+            min(MAX_ROW_OFFSET, float(state.from_position - state.position)),
+        )
+        return rows * (1.0 - progress)
 
     def any_active(self, now: float) -> bool:
         return any(

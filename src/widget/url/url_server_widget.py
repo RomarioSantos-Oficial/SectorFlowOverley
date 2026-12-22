@@ -35,6 +35,14 @@ except ImportError:  # Permite executar o código-fonte sem a dependência opcio
     Zeroconf = None
 
 
+# PNG 1x1 totalmente transparente: frame sem quadro novo nunca pode
+# segurar o quadro preto da protecao na fonte do OBS.
+_TRANSPARENT_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+    "0000000a49444154789c6360000000020001e221bc330000000049454e44ae426082"
+)
+
+
 def _safe_int(value: Any, default: int) -> int:
     """int() defensivo: texto manual na config nao derruba o servidor."""
     try:
@@ -74,7 +82,6 @@ class UrlServerWidget(QWidget):
         self._privacy_state_version = 0
         self._privacy_route_last_response = "nenhuma"
         self._privacy_image_cache: tuple[bytes, str] | None = None
-        self._privacy_frame_cache: tuple[bytes, str] | None = None
         self._transparent_cache: dict[tuple[int, int], bytes] = {}
         self.output_active = False
         self._lock = threading.RLock(); self._server: _Server | None = None; self._thread: threading.Thread | None = None
@@ -100,7 +107,6 @@ class UrlServerWidget(QWidget):
         old = (self.config.get("bind_host"), self.config.get("port")) if self.config else None
         self.config = config
         self._privacy_image_cache = None
-        self._privacy_frame_cache = None
         if self.privacy_protected:
             with self._lock:
                 self.frames.clear()
@@ -217,41 +223,6 @@ class UrlServerWidget(QWidget):
             self._privacy_image_cache = load_privacy_image(self.config)
         return self._privacy_image_cache
 
-    def _privacy_frame(self) -> tuple[bytes, str]:
-        # Frame do OBS no modo escolhido: tela cheia ou centralizada
-        # ocupando ~60%, sempre sem deformar (contain), fundo preto.
-        # Composto uma vez e cacheado: o OBS pede o frame varias vezes
-        # por segundo e a imagem nao muda entre pedidos.
-        if self._privacy_frame_cache is not None:
-            return self._privacy_frame_cache
-        data, mime = self._privacy_image()
-        mode = privacy_display_mode(self.config)
-        image = QImage.fromData(data)
-        if image.isNull():
-            self._privacy_frame_cache = (data, mime)
-            return data, mime
-        canvas = QImage(1280, 720, QImage.Format.Format_RGB32)
-        canvas.fill(QColor(0, 0, 0))
-        box_w = 1280 if mode == "fullscreen" else round(1280 * 0.6)
-        box_h = 720 if mode == "fullscreen" else round(720 * 0.6)
-        scaled = image.scaled(
-            box_w, box_h,
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        painter = QPainter(canvas)
-        painter.drawImage(
-            (1280 - scaled.width()) // 2,
-            (720 - scaled.height()) // 2,
-            scaled,
-        )
-        painter.end()
-        out = QByteArray(); buffer = QBuffer(out)
-        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        canvas.save(buffer, "PNG", 1)
-        self._privacy_frame_cache = (bytes(out), "image/png")
-        return self._privacy_frame_cache
-
     def capture_frames(self) -> None:
         if self._server is None: return
         if self.privacy_protected:
@@ -340,10 +311,6 @@ class UrlServerWidget(QWidget):
                 elif path == "/privacy-image":
                     payload, mime = owner._privacy_image()
                     self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
-                elif owner.privacy_protected and (path == "/" or path == "/index.html" or path.startswith("/widget/")):
-                    # Painel e widgets individuais: so a imagem de
-                    # protecao, sem lista nem dado de setup/telemetria.
-                    self._send_html(privacy_screen_html(True, mode=privacy_display_mode(owner.config), version=owner._privacy_state_version))
                 elif path == "/" or path == "/index.html": self._send_html(owner._index_html())
                 elif path.startswith("/widget/"):
                     key = path.split("/", 2)[2]
@@ -353,22 +320,29 @@ class UrlServerWidget(QWidget):
                 elif path.startswith("/frame/") and path.endswith(".png"):
                     key = path[len("/frame/"):-4]
                     if not owner._mark_client_active(key):
-                        self._send_not_found(); return
+                        # Widget desativado/despublicado com a fonte
+                        # ainda aberta no OBS: transparente total,
+                        # nunca 404 -- o HTML de erro no <img> virava
+                        # icone quebrado piscando a cada tick.
+                        payload = _TRANSPARENT_PNG
+                        self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                        return
                     if owner.privacy_protected:
-                        # OBS/celular pedindo frame: recebe a imagem de
-                        # protecao composta no modo escolhido, nunca o
-                        # widget com setup/telemetria.
-                        payload, mime = owner._privacy_frame()
-                        self.send_response(200); self.send_header("Content-Type", mime); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                        # Fonte de widget nunca mostra a imagem de
+                        # protecao (print da Joana: logo no Standings
+                        # no pit). Protegido = transparente, igual
+                        # aos outros overlays sem dados; a imagem so
+                        # aparece na tela propria /privacy-screen.
+                        payload = _TRANSPARENT_PNG
+                        self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                         return
                     with owner._lock: payload = owner.frames.get(key)
                     if payload is None:
-                        # Widget publicado e cliente reconhecido, mas o
-                        # primeiro frame ainda aguarda o timer da interface.
-                        self.send_response(204)
-                        self.send_header("Cache-Control", "no-store, no-cache")
-                        self.end_headers()
-                        return
+                        # Sem quadro novo (ex.: acabou de sair da
+                        # garagem): transparente total, nunca 204 --
+                        # com 204 o OBS segurava o quadro preto da
+                        # protecao na tela (print da Joana).
+                        payload = _TRANSPARENT_PNG
                     self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Cache-Control", "no-store, no-cache"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
                 else: self._send_not_found()
             def _send_not_found(self):
@@ -497,7 +471,13 @@ class UrlServerWidget(QWidget):
                 + '</body>'
             )
         safe=html.escape(widget_id, quote=True); fps=max(1,min(30,_safe_int(self.config.get("fps",10), 10))); delay=round(1000/fps)
-        return f'''<!doctype html><html><head><meta charset="utf-8"><style>html,body{{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}}img{{display:block;width:100%;height:100%;object-fit:contain}}</style></head><body><img id="w"><script>const i=document.getElementById('w');function tick(){{i.src='/frame/{safe}.png?t='+Date.now()}}tick();setInterval(tick,{delay});</script></body></html>'''
+        # Pre-carrega o proximo frame fora da tela e so troca depois
+        # de carregado: trocar o src direto apagava a imagem a cada
+        # tick enquanto o PNG baixava (piscando no OBS). Sem dados
+        # (compartilhamento desligado, servidor fora, erro), esconde
+        # uma vez e fica transparente e parado, tentando em silencio
+        # ate voltar -- nunca icone quebrado buscando atualizacao.
+        return f'''<!doctype html><html><head><meta charset="utf-8"><style>html,body{{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}}img{{display:block;width:100%;height:100%;object-fit:contain;opacity:0}}</style></head><body><img id="w"><script>const i=document.getElementById('w');function tick(){{const n=new Image();n.onload=function(){{i.src=n.src;i.style.opacity=1;setTimeout(tick,{delay})}};n.onerror=function(){{i.style.opacity=0;setTimeout(tick,1000)}};n.src='/frame/{safe}.png?t='+Date.now()}}tick();</script></body></html>'''
 
     def local_addresses(self) -> list[str]:
         port = _safe_int(self.config.get("port", 8765), 8765)

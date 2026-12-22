@@ -5,7 +5,13 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QPixmap
+from PySide6.QtGui import (
+    QCloseEvent,
+    QDesktopServices,
+    QFont,
+    QFontMetrics,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -31,6 +37,7 @@ from src.ui.flow_layout import FlowLayout
 from src.widget.base.editor_layout import fit_window_to_screen
 from src.ui.layout_logic import columns_for_width
 from src.ui.config_io import atomic_write_json, read_json_object
+from src.ui.error_log import log_error
 from src.ui.layout_transfer import DEFAULT_LAYOUT_FILENAMES
 from src.ui.menu_row import MenuRow
 from src.ui.performance import normalize_fps
@@ -603,12 +610,8 @@ class MainMenuWindow(QMainWindow):
             or bool(getattr(self.overlay_manager, "edit_mode", False))
         )
         run_controls.addWidget(self._labeled_field("", self.edit_mode_button))
-        self.save_layout_button = QPushButton("Salvar layout")
-        self.save_layout_button.setObjectName("toolbarButton")
-        self.save_layout_button.clicked.connect(
-            self.overlay_manager.save_config
-        )
-        run_controls.addWidget(self._labeled_field("", self.save_layout_button))
+        # Sem botao "Salvar layout": qualquer mudanca (arrastar,
+        # tamanho, fonte, editor) grava no widgets.json na hora.
         self.demo_button = QPushButton(tr("Demonstração"))
         self.demo_button.setObjectName("toolbarButton")
         self.demo_button.setCheckable(True)
@@ -701,6 +704,7 @@ class MainMenuWindow(QMainWindow):
             if self.edit_mode_button.isChecked()
             else tr("Modo edição: DESLIGADO")
         )
+        self._reserve_toolbar_toggle_widths()
         for row in self.rows.values():
             source_title = str(row.property("sectorflowTitle") or "")
             if source_title:
@@ -1041,8 +1045,8 @@ class MainMenuWindow(QMainWindow):
     def _save_update_state(self) -> None:
         try:
             self.overlay_manager.save_config()
-        except Exception:
-            pass
+        except Exception as exc:
+            log_error("salvar estado de atualizacao", exc)
 
     def _show_update_notice(self, info) -> None:
         self._update_notice = info
@@ -1165,13 +1169,15 @@ class MainMenuWindow(QMainWindow):
         preset_id = str(self.preset_combo.itemData(index) or "")
         if not preset_id:
             return
+        failures = []
         for widget_id, enabled in preset_widget_states(preset_id).items():
             try:
                 self.overlay_manager.set_widget_enabled(widget_id, enabled)
                 if widget_id in self.rows:
                     self.rows[widget_id].set_enabled_state(enabled)
-            except Exception:
-                pass
+            except Exception as exc:
+                failures.append(widget_id)
+                log_error(f"aplicar preset {preset_id} em {widget_id}", exc)
         theme_id = preset_theme(preset_id)
         if theme_id:
             # Preset promete preservar personalizações: tema conservador
@@ -1185,7 +1191,8 @@ class MainMenuWindow(QMainWindow):
                 self.theme_combo.blockSignals(True)
                 self.theme_combo.setCurrentIndex(current)
                 self.theme_combo.blockSignals(False)
-        self.overlay_manager.config_data["layout_preset"] = preset_id
+        if not failures:
+            self.overlay_manager.config_data["layout_preset"] = preset_id
         self.overlay_manager.save_config()
 
     def _toggle_demo(self, enabled: bool) -> None:
@@ -1531,6 +1538,48 @@ class MainMenuWindow(QMainWindow):
             tr("Modo edição: LIGADO") if enabled else tr("Modo edição: DESLIGADO")
         )
 
+    @staticmethod
+    def _reserve_toggle_button_width(button, texts) -> None:
+        """Reserva a largura do maior estado do botão alternável.
+
+        Ligado, o botão desenha em negrito 800 (QPushButton:checked),
+        mas o sizeHint do Qt mede o texto no peso normal: sem reserva,
+        "Modo edição: LIGADO" cortava nas pontas e, por ser mais curto
+        que DESLIGADO, o grupo Execução encolhia e o FlowLayout
+        rearranjava o menu inteiro ao ligar/desligar. Medir os dois
+        textos nos dois pesos e fixar o mínimo mantém a largura (e o
+        layout) idêntica nos dois estados, em qualquer idioma.
+        """
+        if button is None:
+            return
+        button.ensurePolished()
+        normal = button.font()
+        bold = QFont(normal)
+        bold.setWeight(QFont.Weight(800))
+        text_width = max(
+            max(
+                QFontMetrics(normal).horizontalAdvance(text),
+                QFontMetrics(bold).horizontalAdvance(text),
+            )
+            for text in texts
+            if text
+        )
+        # Folha de estilo do menu: padding 6px 12px + borda de 1px
+        # de cada lado, mais 2px de respiro contra arredondamento.
+        button.setMinimumWidth(text_width + 28)
+
+    def _reserve_toolbar_toggle_widths(self) -> None:
+        self._reserve_toggle_button_width(
+            getattr(self, "edit_mode_button", None),
+            (tr("Modo edição: LIGADO"), tr("Modo edição: DESLIGADO")),
+        )
+        # Demonstração é o outro botão alternável da barra: mesmo
+        # negrito ao ligar, mesmo risco de corte/rearranjo.
+        self._reserve_toggle_button_width(
+            getattr(self, "demo_button", None),
+            (tr("Demonstração"),),
+        )
+
     def _apply_style(self, theme_id: str | None = None) -> None:
         """Aplica ao menu (e aos editores abertos) o tema atual.
 
@@ -1549,6 +1598,7 @@ class MainMenuWindow(QMainWindow):
         except Exception:
             theme = get_theme()
         self.setStyleSheet(build_menu_stylesheet(theme))
+        self._reserve_toolbar_toggle_widths()
         for editor in list(getattr(self, "editors", {}).values()):
             # Editor já fechado/destruído não pode travar a troca.
             self._style_editor(editor, theme)

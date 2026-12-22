@@ -331,6 +331,13 @@ class DriverPanelWidget(QWidget):
             self._current_lap_capture_started = False
             return
         self._current_lap_samples.append((ratio, throttle, brake, tc_active, abs_active))
+        if len(self._current_lap_samples) > 2400:
+            # Parado no meio da volta a lista crescia sem teto a ~62 Hz;
+            # reduz pela metade mantendo a ultima amostra.
+            last = self._current_lap_samples[-1]
+            self._current_lap_samples = self._current_lap_samples[::2]
+            if self._current_lap_samples[-1] != last:
+                self._current_lap_samples.append(last)
 
     def _comparison_graph(self) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
         if len(self._current_lap_samples) > 600:

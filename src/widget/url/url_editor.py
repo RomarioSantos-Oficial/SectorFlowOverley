@@ -140,8 +140,8 @@ class UrlEditor(QDialog):
         connection = QGroupBox("Servidor de compartilhamento")
         form = QFormLayout(connection)
         host = QLineEdit(str(self.config.get("bind_host", "0.0.0.0")))
-        host.editingFinished.connect(
-            lambda: self._set("bind_host", host.text().strip() or "0.0.0.0")
+        host.textChanged.connect(
+            lambda _text=None: self._set("bind_host", host.text().strip() or "0.0.0.0")
         )
         form.addRow("Endereço de escuta:", host)
         port = QSpinBox()
@@ -229,7 +229,8 @@ class UrlEditor(QDialog):
         privacy_form = QFormLayout(privacy)
         privacy_hint = QLabel(tr(
             "Sempre que você estiver na sessão e na garagem, a tela "
-            "compartilhada (OBS/celular) mostra só uma imagem, "
+            "de proteção (OBS/celular) mostra só uma imagem e os "
+            "widgets compartilhados ficam transparentes, "
             "escondendo o setup da transmissão. Ao sair da garagem "
             "ou pegar o controle do carro, os widgets voltam "
             "sozinhos. Na sua tela nada muda. O jogo informa que o "

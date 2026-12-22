@@ -18,7 +18,9 @@ processo principal, nos widgets isolados e no processo do driver:
 from __future__ import annotations
 
 import json
+import math
 import os
+import queue
 import tempfile
 import time
 from copy import deepcopy
@@ -153,3 +155,46 @@ def geometry_affecting_changed(old: Any, new: Any) -> bool:
         new_map.get(key) != old_map.get(key)
         for key in GEOMETRY_AFFECTING_KEYS
     )
+
+
+def drain_geometry_queue(geometry_queue: Any) -> list[tuple[Any, ...]]:
+    """Recolhe geometrias publicadas por widgets em processo isolado.
+
+    O formato atual tem 7 itens ``(widget_id, x, y, largura, altura,
+    profile_id, monitor)``; formatos antigos de 5/6 itens (sem perfil
+    e/ou sem monitor) continuam aceitos. Filtrar só 5/6 descartava em
+    silêncio toda geometria dos widgets isolados (delta, mapa, lap
+    timer, pneus, radar, flags e driver panel): arrastar parecia
+    funcionar na sessão, mas nada era gravado e ao reiniciar o
+    programa/computador eles voltavam à posição padrão salva.
+    """
+    changes: list[tuple[Any, ...]] = []
+    while True:
+        try:
+            raw = geometry_queue.get_nowait()
+        except queue.Empty:
+            break
+        if not isinstance(raw, tuple) or len(raw) not in {5, 6, 7}:
+            continue
+        widget_id, x, y, width, height = raw[:5]
+        profile_id = raw[5] if len(raw) >= 6 else ""
+        monitor = raw[6] if len(raw) >= 7 else None
+        # Item invalido nao pode abortar o lote nem derrubar o tick:
+        # os demais widgets da fila continuam sendo gravados.
+        if not isinstance(widget_id, str) or not widget_id:
+            continue
+        try:
+            values = tuple(float(value) for value in (x, y, width, height))
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(value) for value in values):
+            continue
+        if profile_id is not None and not isinstance(profile_id, str):
+            continue
+        if monitor is not None:
+            try:
+                monitor = int(monitor)
+            except (TypeError, ValueError):
+                monitor = None
+        changes.append((widget_id, *values, profile_id or "", monitor))
+    return changes

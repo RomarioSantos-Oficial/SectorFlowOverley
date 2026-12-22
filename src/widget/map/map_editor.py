@@ -917,8 +917,8 @@ class MapEditor(QDialog):
         leader_icon.setPlaceholderText(
             "Padrão: coroa vetorial (deixe vazio)"
         )
-        leader_icon.editingFinished.connect(
-            lambda: self._set(
+        leader_icon.textChanged.connect(
+            lambda _text=None: self._set(
                 "leader_marker_text",
                 leader_icon.text(),
             )
@@ -982,8 +982,8 @@ class MapEditor(QDialog):
         shared_text.setPlaceholderText(
             "Padrão: estrelinha vetorial (deixe vazio)"
         )
-        shared_text.editingFinished.connect(
-            lambda: self._set(
+        shared_text.textChanged.connect(
+            lambda _text=None: self._set(
                 "class_leader_marker_text",
                 shared_text.text().strip(),
             )
@@ -1010,8 +1010,8 @@ class MapEditor(QDialog):
             text_edit.setPlaceholderText(
                 "Herdar emblema padrão (vetorial)"
             )
-            text_edit.editingFinished.connect(
-                lambda current=category, edit=text_edit:
+            text_edit.textChanged.connect(
+                lambda _text=None, current=category, edit=text_edit:
                 self._set_class_marker_text(current, edit.text())
             )
             overrides_form.addRow(label + " — símbolo:", text_edit)

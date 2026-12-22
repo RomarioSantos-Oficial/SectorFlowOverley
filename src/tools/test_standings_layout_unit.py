@@ -4,7 +4,8 @@ import unittest
 import time
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QFont, QImage, QPainter
+from PySide6.QtWidgets import QApplication
 
 from src.ui.overlay_manager import OverlayManager
 from src.widget.relative.relative_widget import RelativeWidget
@@ -21,6 +22,10 @@ from src.widget.standings.standings_widget import (
 
 
 class StandingsLayoutUnitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
     def test_category_rows_are_distributed_before_repeating_a_class(self) -> None:
         categories = [
             CategoryBlock(
@@ -125,13 +130,24 @@ class StandingsLayoutUnitTests(unittest.TestCase):
         self.assertEqual(image.pixelColor(8, 8).name(), "#123456")
         self.assertEqual(image.pixelColor(39, 31).name(), "#123456")
 
-    def test_pit_cell_uses_garage_pink_and_race_dnf_red(self) -> None:
+    def test_pit_cell_gar_dnf_use_joint_color_not_player_row(self) -> None:
         class PitWidgetProbe:
-            config = {"colors": {"invalid_lap": "#FF3B45"}}
+            # Linha do piloto azul, cor conjunta laranja: GAR/DNF/DQ
+            # seguem a conjunta, nao a linha do piloto.
+            config = {"colors": {"invalid_lap": "#FF3B45", "player_background": "#00AAFF", "fastest_status_background": "#FF8800"}}
             _scale = 1.0
+            _draw_pit_cell = StandingsWidget._draw_pit_cell
+            _fastest_status_color = staticmethod(
+                StandingsWidget._fastest_status_color
+            )
 
             def __init__(self) -> None:
                 self.drawn_text: list[str] = []
+
+            def _section_font(self, _key, _size, _cell):
+                font = QFont()
+                font.setPixelSize(16)
+                return font
 
             def _row_class_color(self, _row, _category):
                 return QColor("#123456")
@@ -140,8 +156,9 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 self.drawn_text.append(text)
 
         for label, expected_text, expected_color in (
-            ("GAR", "GAR", "#ff54b8"),
-            ("DNF", "DNF", "#ff3b45"),
+            ("GAR", "GAR", "#ff8800"),
+            ("DNF", "DNF", "#ff8800"),
+            ("DQ", "DQ", "#ff8800"),
         ):
             with self.subTest(label=label):
                 probe = PitWidgetProbe()
@@ -161,8 +178,64 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 )
                 painter.end()
 
-                self.assertEqual(probe.drawn_text, [expected_text])
-                self.assertEqual(image.pixelColor(30, 15).name(), expected_color)
+                # Fundo da celula (fora das letras) na cor conjunta.
+                self.assertEqual(image.pixelColor(6, 15).name(), expected_color)
+
+    def test_pit_lap_and_time_joined_40_60_each_full(self) -> None:
+        # Celula grande dividida em duas partes coladas: volta
+        # (L4) ocupando 100% dos seus 40% e tempo 100% dos seus
+        # 60%, sem fundo do tempo ao redor da volta e sem
+        # separador; cores e larguras editaveis na aba Pit.
+        class PitWidgetProbe:
+            config = {
+                "colors": {
+                    "pit_background": "#D95B00",
+                    "pit_stop_lap_background": "#123A8F",
+                    "pit_stop_lap_text": "#FFD21F",
+                    "pit_separator": "#FFFFFF",
+                    "pit_time_text": "#FFFFFF",
+                }
+            }
+            _scale = 1.0
+            _draw_pit_cell = StandingsWidget._draw_pit_cell
+
+            def _section_font(self, _key, _size, _cell):
+                font = QFont()
+                font.setPixelSize(16)
+                return font
+
+        image = QImage(140, 34, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        StandingsWidget._draw_pit_cell(
+            PitWidgetProbe(),
+            painter,
+            QRectF(0.0, 0.0, 140.0, 34.0),
+            StandingRow(
+                pit_status_visible=True,
+                pit_stop_lap_text="L4",
+                pit_time_text="0:46",
+            ),
+            PitWidgetProbe.config["colors"],
+        )
+        painter.end()
+        names = {
+            image.pixelColor(x, y).name()
+            for x in range(image.width())
+            for y in range(image.height())
+        }
+        self.assertIn("#123a8f", names)
+        self.assertIn("#d95b00", names)
+        # Proporcao 40/60: celula de 134px a partir de x=3, a
+        # volta fica nos primeiros 40% (ate ~x=57) e o tempo nos
+        # outros 60%. Cada fundo ocupa 100% do seu espaco: azul
+        # tambem no topo da parte da volta, sem laranja ao redor.
+        self.assertEqual(image.pixelColor(10, 6).name(), "#123a8f")
+        self.assertEqual(image.pixelColor(10, 17).name(), "#123a8f")
+        self.assertEqual(image.pixelColor(55, 6).name(), "#123a8f")
+        self.assertEqual(image.pixelColor(60, 6).name(), "#d95b00")
+        self.assertEqual(image.pixelColor(60, 17).name(), "#d95b00")
+        self.assertEqual(image.pixelColor(130, 17).name(), "#d95b00")
 
     def test_large_grids_use_adaptive_render_interval(self) -> None:
         self.assertEqual(

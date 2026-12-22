@@ -19,6 +19,7 @@ from src.widget.standings.position_animation import (
     PositionChangeTracker,
     animation_intensity,
     blend_hex,
+    stair_draw_order,
 )
 
 
@@ -52,6 +53,41 @@ class PositionAnimationTests(unittest.TestCase):
         # Depois da duração volta ao normal.
         self.assertEqual(tracker.highlight("a", 3.5), (0, 0.0))
         self.assertFalse(tracker.any_active(3.5))
+
+    def test_row_offset_stair_gain_up_loss_down(self) -> None:
+        # Escadinha: 4 -> 3 comeca uma linha abaixo e sobe;
+        # 3 -> 4 comeca uma linha acima e desce; cruzam no meio.
+        tracker = PositionChangeTracker(duration_seconds=3.0)
+        tracker.observe("s", _entries(("a", "LMGT3", 4), ("b", "LMGT3", 3)), 0.0)
+        tracker.observe("s", _entries(("a", "LMGT3", 3), ("b", "LMGT3", 4)), 0.2)
+        tracker.observe("s", _entries(("a", "LMGT3", 3), ("b", "LMGT3", 4)), 0.4)
+        self.assertAlmostEqual(tracker.row_offset("a", 0.4), 1.0)
+        self.assertAlmostEqual(tracker.row_offset("b", 0.4), -1.0)
+        mid_a = tracker.row_offset("a", 0.85)
+        mid_b = tracker.row_offset("b", 0.85)
+        self.assertTrue(0.0 < mid_a < 1.0)
+        self.assertTrue(-1.0 < mid_b < 0.0)
+        self.assertAlmostEqual(mid_a, -mid_b)
+        # Movimento acaba em 0,9 s; a cor continua ate a duracao.
+        self.assertEqual(tracker.row_offset("a", 1.31), 0.0)
+        self.assertEqual(tracker.highlight("a", 1.31)[0], 1)
+
+    def test_stair_gainer_draws_on_top_of_loser(self) -> None:
+        # Classificação nova: quem ganhou (offset +) está acima de
+        # quem perdeu (offset -), mas tem que desenhar DEPOIS, por
+        # cima, ao cruzar na escadinha.
+        self.assertEqual(stair_draw_order([1.0, -1.0]), [1, 0])
+        self.assertEqual(stair_draw_order([-1.0, 1.0]), [0, 1])
+        self.assertEqual(
+            stair_draw_order([0.5, -0.5, 1.0, -1.0]), [1, 3, 0, 2]
+        )
+
+    def test_stair_only_in_standings_not_relative(self) -> None:
+        from src.widget.relative.relative_widget import RelativeWidget
+        from src.widget.standings.standings_widget import StandingsWidget
+
+        self.assertTrue(StandingsWidget.STAIR_ANIMATION)
+        self.assertFalse(RelativeWidget.STAIR_ANIMATION)
 
     def test_flip_flop_before_confirmation_cancels(self) -> None:
         tracker = PositionChangeTracker()

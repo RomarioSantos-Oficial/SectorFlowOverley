@@ -262,8 +262,9 @@ def set_app_language(language: str) -> None:
     _language = _normalise(language)
     _catalog = _load_catalog(_language)
     path = _settings_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"language": _language}, ensure_ascii=False, indent=2), encoding="utf-8")
+    from src.ui.config_io import atomic_write_json
+
+    atomic_write_json(path, {"language": _language})
     app = QApplication.instance()
     if app is not None and _runtime is not None:
         for widget in app.topLevelWidgets():

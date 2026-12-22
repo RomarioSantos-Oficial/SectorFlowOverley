@@ -81,7 +81,39 @@ class StandingsLogicUnitTests(unittest.TestCase):
         self.assertEqual(row.pit_status_label, "GAR")
         self.assertEqual(row.pit_time_s, 0.0)
 
-    def test_race_garage_replaces_pit_time_with_dnf(self) -> None:
+    def test_finished_shows_flag_label_not_dnf_any_session(self) -> None:
+        # Cruzar a linha (finish_status=1) e ir para o box/garagem
+        # não é DNF: sem marca oficial de abandono, mostra GAR.
+        driver = DriverData(
+            slot_id=1,
+            driver_name="Finished Driver",
+            vehicle_class="LMGT3",
+            position=1,
+            laps=20,
+            in_pits=True,
+            finish_status=1,
+            finish_status_name="Finished",
+        )
+        session = SessionData(connected=True, session=10, drivers=[driver])
+        logic = StandingsLogic({"show_pit_status": True})
+        row = logic.build(session, {}, "MEM").categories[0].rows[0]
+        self.assertNotEqual(row.pit_status_label, "DNF")
+
+        driver.in_garage = True
+        for session_number in (10, 1, 5):  # corrida, treino, quali
+            session.session = session_number
+            row = logic.build(session, {}, "MEM").categories[0].rows[0]
+            self.assertTrue(row.pit_status_visible)
+            self.assertEqual(row.pit_status_label, "FIN")
+        session.session = 10
+
+        # DNF de verdade: só com a marca oficial do jogo.
+        driver.finish_status = 2
+        driver.finish_status_name = "DNF"
+        row = logic.build(session, {}, "MEM").categories[0].rows[0]
+        self.assertEqual(row.pit_status_label, "DNF")
+
+    def test_race_garage_shows_gar_not_dnf(self) -> None:
         driver = DriverData(
             slot_id=1,
             driver_name="Race Driver",
@@ -98,8 +130,91 @@ class StandingsLogicUnitTests(unittest.TestCase):
         driver.in_garage = True
         row = logic.build(session, {}, "MEM").categories[0].rows[0]
         self.assertTrue(row.pit_status_visible)
-        self.assertEqual(row.pit_status_label, "DNF")
+        self.assertEqual(row.pit_status_label, "GAR")
         self.assertEqual(row.pit_time_s, 0.0)
+
+    def test_pit_cell_dnf_rules_case_by_case(self) -> None:
+        # Regra da Joana, caso a caso: finalizado+garagem = bandeira
+        # (FIN); garagem sem finalizado = GAR; DNF/DQ oficiais do
+        # jogo = DNF/DQ; quem sai/desaparece sem garagem só vira DNF
+        # quando a corrida acaba; quem continua presente na última
+        # volta, mesmo com a corrida encerrada para o líder, não é DNF.
+        def driver(slot_id, position, **overrides):
+            values = dict(
+                slot_id=slot_id,
+                driver_name=f"Driver {slot_id}",
+                vehicle_class="LMGT3",
+                position=position,
+                laps=20,
+            )
+            values.update(overrides)
+            return DriverData(**values)
+
+        def rows_by_slot(logic, session):
+            view = logic.build(session, {}, "MEM")
+            return {
+                row.slot_id: row
+                for block in view.categories
+                for row in block.rows
+            }
+
+        player = driver(1, 1, is_player=True, finish_status=1,
+                        finish_status_name="Finished")
+        active = driver(2, 2)
+        garage = driver(3, 3, in_garage=True)
+        finished_garage = driver(
+            4, 4, in_garage=True, finish_status=1,
+            finish_status_name="Finished",
+        )
+        official_dnf = driver(
+            5, 5, finish_status=2, finish_status_name="DNF"
+        )
+        official_dq = driver(
+            6, 6, finish_status=3, finish_status_name="DQ"
+        )
+        session = SessionData(
+            connected=True,
+            session=10,
+            track_length_m=7000.0,
+            drivers=[
+                player, active, garage, finished_garage,
+                official_dnf, official_dq,
+            ],
+        )
+        logic = StandingsLogic({"show_pit_status": True})
+        rows = rows_by_slot(logic, session)
+        self.assertEqual(rows[3].pit_status_label, "GAR")
+        self.assertEqual(rows[4].pit_status_label, "FIN")
+        self.assertEqual(rows[5].pit_status_label, "DNF")
+        self.assertEqual(rows[6].pit_status_label, "DQ")
+        self.assertEqual(rows[2].pit_status_label, "")
+
+        # Sumiu sem garagem, mas a corrida ainda não acabou: a linha
+        # não é retida nem vira DNF antes da hora.
+        session.drivers = [
+            player, garage, finished_garage, official_dnf, official_dq,
+        ]
+        rows = rows_by_slot(logic, session)
+        self.assertNotIn(2, rows)
+
+        # Corrida acabada: quem sumiu sem garagem é DNF; quem sumiu
+        # da garagem/finalizado/DQ mantém o estado dele, sem virar DNF.
+        session.drivers = [player]
+        session.race_finished = True
+        rows = rows_by_slot(logic, session)
+        self.assertEqual(rows[2].pit_status_label, "DNF")
+        self.assertEqual(rows[2].pit_cell_text, "DNF")
+        self.assertTrue(rows[2].pit_status_visible)
+        self.assertEqual(rows[3].pit_status_label, "GAR")
+        self.assertEqual(rows[4].pit_status_label, "FIN")
+        self.assertEqual(rows[5].pit_status_label, "DNF")
+        self.assertEqual(rows[6].pit_status_label, "DQ")
+
+        # Presente e ainda na última volta com a corrida encerrada
+        # para o líder: continua sem DNF até finalizar ou sair.
+        session.drivers = [player, active]
+        rows = rows_by_slot(logic, session)
+        self.assertNotEqual(rows[2].pit_status_label, "DNF")
 
     def test_driver_name_display_formats(self) -> None:
         self.assertEqual(format_driver_name("Romario Santos", "full"), "Romario Santos")

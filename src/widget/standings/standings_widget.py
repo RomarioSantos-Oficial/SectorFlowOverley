@@ -55,6 +55,7 @@ from .position_animation import (
     MAX_BLEND,
     PositionChangeTracker,
     blend_hex,
+    stair_draw_order,
 )
 from .standings_models import (
     CategoryBlock,
@@ -102,17 +103,20 @@ class StandingsWidget(QWidget):
     # diante. Relative nao tem linha de categoria e mantem a legenda
     # avulsa acima das linhas.
     LEGEND_IN_CATEGORY_HEADER = True
+    # Escadinha (linha deslizando) só no Standings. O Relative fica
+    # só com a troca de cor do bloco de posição, sem deslizar linha.
+    STAIR_ANIMATION = True
 
     BASE_COLUMNS = (
         ("position", 46.0),
         ("change", 60.0),
         ("flag", 62.5),
-        ("badge", 60.0),
+        ("badge", 66.0),
         # Mesmo padrão do editor (180px): com 105 aqui, abrir o editor
         # e tocar no controle fazia a largura saltar da base para o
         # valor exibido, e o nome nascia truncado sem largura manual.
         ("driver", 180.0),
-        ("pit", 90.0),
+        ("pit", 124.0),
         ("brand", 72.0),
         ("number", 58.0),
         ("laps", 70.0),
@@ -136,7 +140,7 @@ class StandingsWidget(QWidget):
         "tyre": 24.0,
         "badge": 24.0,
         "brand": 24.0,
-        "pit": 48.0,
+        "pit": 72.0,
     }
 
     def __init__(
@@ -368,7 +372,11 @@ class StandingsWidget(QWidget):
 
     def _effective_column_width(self, key: str, configured_width: float) -> float:
         width = max(24.0, float(configured_width))
-        if key in {"driver", "flag", "tyre", "badge", "brand", "pit"}:
+        if key == "badge":
+            # A coluna acompanha o tamanho escolhido da badge: largura
+            # manual menor nao corta a imagem, maior continua valendo.
+            return max(width, self._badge_size() + 10.0)
+        if key in {"driver", "flag", "tyre", "brand", "pit"}:
             return width
 
         samples: dict[str, tuple[str, float]] = {
@@ -376,7 +384,7 @@ class StandingsWidget(QWidget):
             "change": ("99 ▲", .62),
             "number": ("999", .68),
             "laps": ("999", .70),
-            "pit": ("Pit 999s", .54),
+            "pit": ("L999 | 9:59", .54),
             "best": ("9:59.999", .68),
             "last": ("9:59.999", .56),
             # INT e DELTA usam sinal e uma casa decimal. +99.9 representa
@@ -417,8 +425,8 @@ class StandingsWidget(QWidget):
                 elif key == "pit":
                     live_samples.append(
                         row.pit_status_label
-                        if row.pit_status_label in {"GAR", "DNF"}
-                        else f"{float(row.pit_time_s or 0.0):.0f} s"
+                        if row.pit_status_label in {"GAR", "DNF", "DQ", "FIN"}
+                        else str(getattr(row, "pit_cell_text", "") or "0:00")
                     )
                 elif key == "track_limits":
                     live_samples.append(str(row.track_limits_text or "--"))
@@ -700,9 +708,30 @@ class StandingsWidget(QWidget):
             maximum_scale=maximum,
         )
 
+    def _badge_size(self) -> float:
+        """Tamanho da badge em px na escala do widget (editor)."""
+        try:
+            size = float(self._value("badge_size"))
+        except (TypeError, ValueError):
+            size = 56.0
+        return max(24.0, min(110.0, size))
+
+    def _design_row_height(self) -> float:
+        """Altura da linha na escala 1.0.
+
+        Com a coluna de badge ativa, a linha cresce junto do tamanho
+        escolhido para a badge caber inteira, sem cortar nem
+        sobrepor as linhas vizinhas. Sem badge, vale a altura
+        configurada como antes.
+        """
+        height = max(14.0, float(self._value("row_height")))
+        if self._enabled_columns().get("badge", False):
+            height = max(height, self._badge_size() + 8.0)
+        return height
+
     def _row_height(self) -> float:
         """Altura uniforme da linha (Standings e Relative)."""
-        return max(14.0, float(self._value("row_height")) * self._scale)
+        return self._design_row_height() * self._scale
 
     def _desired_content_height(self) -> int:
         margin = max(
@@ -718,10 +747,7 @@ class StandingsWidget(QWidget):
         if self._bool("show_column_legend") and not self.LEGEND_IN_CATEGORY_HEADER:
             height += self._legend_height()
         category_height = self._category_header_height()
-        row_height = max(
-            14.0,
-            float(self._value("row_height")) * self._scale,
-        )
+        row_height = self._row_height()
         for category in self.view.categories:
             height += category_height + len(category.rows) * row_height
             height += max(2.0, 7.0 * self._scale)
@@ -904,6 +930,20 @@ class StandingsWidget(QWidget):
                 self._value("player_opacity"),
             )
         return self._normal_row_surface_color(row, colors)
+
+    @staticmethod
+    def _fastest_status_color(colors: dict[str, Any]) -> str:
+        """Cor conjunta: volta mais rapida, GAR, DNF e DQ.
+
+        Separada do fundo da linha do piloto (player_background):
+        mudar uma nao muda a outra. Config antiga sem a chave
+        cai na cor que era vinculada, sem mudar o visual.
+        """
+        return str(
+            colors.get("fastest_status_background")
+            or colors.get("player_background")
+            or "#B51B69"
+        )
 
     @classmethod
     def _highlight_player_cell(cls, column: str) -> bool:
@@ -1189,6 +1229,26 @@ class StandingsWidget(QWidget):
                 break
         return counts
 
+    def _row_animation_offset(
+        self, row: StandingRow, row_height: float
+    ) -> float:
+        """Deslocamento vertical (px) da escadinha de troca de posição."""
+        tracker = getattr(self, "_position_animation", None)
+        if (
+            tracker is None
+            or not self.STAIR_ANIMATION
+            or not config_bool(
+                self.config.get("position_animation_enabled", True), True
+            )
+        ):
+            return 0.0
+        return (
+            tracker.row_offset(
+                self._position_identity(row), time.monotonic()
+            )
+            * row_height
+        )
+
     def _draw_categories(self, painter: QPainter, rect: QRectF) -> float:
         categories = self.view.categories
         if not categories:
@@ -1279,16 +1339,56 @@ class StandingsWidget(QWidget):
             )
             y += category_height
 
+            # Escadinha: a linha inteira desliza da posição antiga
+            # para a nova. Linhas animando desenham por cima das
+            # demais, recortadas na faixa das linhas da categoria
+            # para não cobrir cabeçalho nem a categoria seguinte.
+            rows_top = y
+            placed: list[tuple[StandingRow, float, float]] = []
             for row in category.rows[:visible_count]:
                 if y + row_height > rect.bottom() + 1.0:
                     break
+                placed.append(
+                    (row, y, self._row_animation_offset(row, row_height))
+                )
+                y += row_height
+            rows_bottom = y
+            for row, row_y, offset in placed:
+                if offset == 0.0:
+                    self._draw_row(
+                        painter,
+                        QRectF(rect.left(), row_y, rect.width(), row_height),
+                        row,
+                        category,
+                    )
+            # Quem perde desenha primeiro; quem ganha desenha por
+            # último, passando por cima de quem está perdendo.
+            animated = [item for item in placed if item[2] != 0.0]
+            for index in stair_draw_order(
+                [offset for _row, _y, offset in animated]
+            ):
+                row, row_y, offset = animated[index]
+                painter.save()
+                painter.setClipRect(
+                    QRectF(
+                        0.0,
+                        rows_top,
+                        float(self.width()),
+                        max(0.0, rows_bottom - rows_top),
+                    )
+                )
                 self._draw_row(
                     painter,
-                    QRectF(rect.left(), y, rect.width(), row_height),
+                    QRectF(
+                        rect.left(),
+                        row_y + offset,
+                        rect.width(),
+                        row_height,
+                    ),
                     row,
                     category,
                 )
-                y += row_height
+                painter.restore()
             y += category_gap
 
         self._scale = original_scale
@@ -1784,6 +1884,217 @@ class StandingsWidget(QWidget):
         """Cor padrão do nome; widgets especializados podem sobrescrever."""
         return QColor(colors.get("text", "#FFFFFF"))
 
+    def _draw_pit_cell(
+        self,
+        painter: QPainter,
+        rect: QRectF,
+        row: StandingRow,
+        colors: dict[str, Any],
+    ) -> None:
+        """Volta e tempo de pit numa celula grande dividida (``L33`` e ``1:11``).
+
+        Cada parte é medida na fonte real escolhida e desenhada com a
+        sua cor; o conjunto é centrado e a fonte só encolhe até caber
+        na largura salva da coluna, sem cortar nem sobrepor ao
+        esticar, trocar a fonte ou mudar a largura no editor.
+        """
+        if not row.pit_status_visible:
+            return
+        cell = rect.adjusted(
+            3 * self._scale,
+            5 * self._scale,
+            -3 * self._scale,
+            -5 * self._scale,
+        )
+        label = str(getattr(row, "pit_status_label", "") or "")
+        stop_text = str(getattr(row, "pit_stop_lap_text", "") or "")
+        time_text = str(getattr(row, "pit_time_text", "") or "")
+        if not stop_text and not time_text and label not in {"GAR", "DNF", "DQ", "FIN"}:
+            # Linha antiga/prévia só com o texto completo.
+            legacy = str(getattr(row, "pit_cell_text", "") or "")
+            legacy_parts = legacy.replace(" | ", " ").split()
+            if len(legacy_parts) >= 3 and legacy_parts[0] == "L":
+                # "L 6 1:11": volta de um digito com espaco.
+                stop_text = f"L {legacy_parts[1]}"
+                time_text = " ".join(legacy_parts[2:])
+            elif len(legacy_parts) >= 2:
+                stop_text, time_text = legacy_parts[0], " ".join(
+                    legacy_parts[1:]
+                )
+            elif legacy:
+                time_text = legacy
+            else:
+                from src.widget.base.pit_cell import format_pit_time
+
+                time_text = format_pit_time(row.pit_time_s)
+        if label == "FIN":
+            # Bandeira quadriculada de volta finalizada, ocupando a
+            # celula; sem o arquivo da imagem, texto FIN legivel.
+            pixmap = self._finish_flag_pixmap(
+                max(1, int(cell.width())), max(1, int(cell.height()))
+            )
+            if pixmap is not None:
+                painter.drawPixmap(
+                    int(cell.center().x() - pixmap.width() / 2),
+                    int(cell.center().y() - pixmap.height() / 2),
+                    pixmap,
+                )
+                return
+            background = QColor("#F4F4F4")
+            segments = [("FIN", QColor("#101010"), None)]
+        elif label in {"GAR", "DNF", "DQ"}:
+            # GAR/DNF/DQ da celula de pit na cor conjunta de
+            # volta mais rapida/GAR/DNF/DQ (separada da linha
+            # do piloto). Mudar a cor em qualquer editor
+            # (Standings, Relative ou Delta) muda todos juntos,
+            # sem mudar o fundo da linha do piloto.
+            background = QColor(self._fastest_status_color(colors))
+            segments = [
+                (label, QColor(colors.get("pit_time_text", "#FFFFFF")), None)
+            ]
+        else:
+            # Uma celula grande dividida em duas partes coladas,
+            # sem separador e sem margem de uma ao redor da outra:
+            # a volta a esquerda ocupa 100% dos seus 40% com o
+            # fundo dela e o tempo na frente ocupa 100% dos seus
+            # 60% com o fundo dele. Volta mais rapida no pit
+            # mantem o fundo do tempo na cor conjunta.
+            time_background = QColor(
+                self._fastest_status_color(colors)
+                if row.is_class_fastest and row.in_pits
+                else colors.get("pit_background", "#D95B00")
+            )
+            lap_background = QColor(
+                colors.get("pit_stop_lap_background", "#123A8F")
+            )
+            if not stop_text and not time_text:
+                return
+            base_font = self._section_font("pit_font_size", 24.0, cell)
+            horizontal_padding = max(2.0, 5.0 * self._scale)
+
+            def draw_text(text_rect: QRectF, text: str, color: QColor) -> None:
+                # Fonte propria da celula de pit (editor); encolhe
+                # so ate o texto caber na area dele, sem cortar ao
+                # esticar, trocar fonte ou mudar larguras.
+                font = QFont(base_font)
+                available = max(
+                    1.0, text_rect.width() - 2.0 * horizontal_padding
+                )
+                while font.pixelSize() > 6 and (
+                    QFontMetrics(font).horizontalAdvance(text) > available
+                    or font.pixelSize() > text_rect.height() * 0.92
+                ):
+                    font.setPixelSize(font.pixelSize() - 1)
+                painter.setFont(font)
+                painter.setPen(color)
+                painter.drawText(
+                    text_rect,
+                    Qt.AlignmentFlag.AlignCenter,
+                    text,
+                )
+
+            def fill(rect: QRectF, color: QColor) -> None:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(color)
+                painter.drawRoundedRect(
+                    rect,
+                    BADGE_RADIUS * self._scale,
+                    BADGE_RADIUS * self._scale,
+                )
+
+            if stop_text and time_text:
+                # Proporcao fixa da Joana: volta com 40% e tempo
+                # com 60% da celula grande, partes coladas e cada
+                # fundo ocupando 100% do seu espaco (altura e
+                # largura), sem fundo do tempo ao redor da volta.
+                # O recorte arredondado e so da celula grande.
+                lap_rect = QRectF(
+                    cell.left(),
+                    cell.top(),
+                    cell.width() * 0.40,
+                    cell.height(),
+                )
+                time_rect = QRectF(
+                    cell.left() + cell.width() * 0.40,
+                    cell.top(),
+                    cell.width() * 0.60,
+                    cell.height(),
+                )
+                clip = QPainterPath()
+                clip.addRoundedRect(
+                    cell,
+                    BADGE_RADIUS * self._scale,
+                    BADGE_RADIUS * self._scale,
+                )
+                painter.save()
+                painter.setClipPath(clip)
+                painter.fillRect(lap_rect, lap_background)
+                painter.fillRect(time_rect, time_background)
+                painter.restore()
+                draw_text(
+                    lap_rect,
+                    stop_text,
+                    QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
+                )
+                draw_text(
+                    time_rect,
+                    time_text,
+                    QColor(colors.get("pit_time_text", "#FFFFFF")),
+                )
+            elif stop_text:
+                fill(cell, lap_background)
+                draw_text(
+                    cell,
+                    stop_text,
+                    QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
+                )
+            else:
+                fill(cell, time_background)
+                draw_text(
+                    cell,
+                    time_text,
+                    QColor(colors.get("pit_time_text", "#FFFFFF")),
+                )
+            return
+        if not segments:
+            return
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(background)
+        painter.drawRoundedRect(
+            cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
+        )
+        font = self._section_font("pit_font_size", 24.0, cell)
+        horizontal_padding = max(2.0, 5.0 * self._scale)
+        available = max(1.0, cell.width() - 2.0 * horizontal_padding)
+
+        def measured(candidate: QFont) -> tuple[list[float], float, float]:
+            metrics = QFontMetrics(candidate)
+            widths = [
+                float(metrics.horizontalAdvance(text))
+                for text, _color, _bg in segments
+            ]
+            gap = (
+                max(2.0 * self._scale, candidate.pixelSize() * 0.22)
+                if len(segments) > 1
+                else 0.0
+            )
+            return widths, gap, sum(widths) + gap * (len(segments) - 1)
+
+        widths, gap, total = measured(font)
+        while font.pixelSize() > 6 and total > available:
+            font.setPixelSize(font.pixelSize() - 1)
+            widths, gap, total = measured(font)
+        painter.setFont(font)
+        x = cell.center().x() - total / 2.0
+        for (text, color, segment_bg), width in zip(segments, widths):
+            painter.setPen(color)
+            painter.drawText(
+                QRectF(x, cell.top(), width, cell.height()),
+                Qt.AlignmentFlag.AlignCenter,
+                text,
+            )
+            x += width + gap
+
     def _draw_cell(self, painter: QPainter, key: str, rect: QRectF, row: StandingRow, category: CategoryBlock) -> None:
         colors = self.config.get("colors", {})
         row_color = self._row_class_color(row, category)
@@ -1871,10 +2182,11 @@ class StandingsWidget(QWidget):
                     flag_emoji(row.nationality, row.country_code),
                 )
         elif key == "badge":
+            badge_box = self._badge_size() * self._scale
             pixmap = self.badge_images.pixmap(
                 row.badge,
-                max(1, int(rect.width() * 0.90)),
-                max(1, int(rect.height() * 0.84)),
+                max(1, int(min(rect.width() - 4.0 * self._scale, badge_box))),
+                max(1, int(min(rect.height() - 4.0 * self._scale, badge_box))),
             )
             if pixmap is not None:
                 target = QRectF(
@@ -1888,7 +2200,16 @@ class StandingsWidget(QWidget):
                 label = badge_text(row.badge)
                 if not label:
                     return
-                target = rect.adjusted(5 * self._scale, 10 * self._scale, -5 * self._scale, -10 * self._scale)
+                pill_height = min(
+                    rect.height() - 8.0 * self._scale,
+                    self._badge_size() * self._scale,
+                )
+                target = QRectF(
+                    rect.left() + 5.0 * self._scale,
+                    rect.center().y() - pill_height / 2.0,
+                    max(1.0, rect.width() - 10.0 * self._scale),
+                    max(1.0, pill_height),
+                )
                 color = QColor(badge_color(row.badge, colors))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(color)
@@ -1973,46 +2294,7 @@ class StandingsWidget(QWidget):
         elif key == "laps":
             self._text(painter, rect, f"{row.display_lap:02d}", 0.70, True, alignment=Qt.AlignmentFlag.AlignCenter)
         elif key == "pit":
-            if not row.pit_status_visible:
-                return
-            cell = rect.adjusted(
-                3 * self._scale,
-                5 * self._scale,
-                -3 * self._scale,
-                -5 * self._scale,
-            )
-            painter.setPen(Qt.PenStyle.NoPen)
-            text = str(getattr(row, "pit_cell_text", "") or "")
-            if not text:
-                text = (
-                    row.pit_status_label
-                    if row.pit_status_label in {"GAR", "DNF"}
-                    else f"{row.pit_time_s:.0f} s"
-                )
-            if row.pit_status_label == "GAR":
-                background = QColor("#FF54B8")
-            elif row.pit_status_label == "DNF":
-                background = QColor(colors.get("invalid_lap", "#FF3B45"))
-            else:
-                background = QColor(
-                    "#FF54B8" if row.is_class_fastest and row.in_pits else "#D95B00"
-                )
-            painter.setBrush(background)
-            painter.drawRoundedRect(
-                cell, BADGE_RADIUS * self._scale, BADGE_RADIUS * self._scale
-            )
-            # Fonte própria da célula de pit (editor), sem depender do
-            # tamanho uniforme das linhas; encolhe só para não cortar.
-            font = self._section_font("pit_font_size", 24.0, cell)
-            while (
-                font.pixelSize() > 6
-                and QFontMetrics(font).horizontalAdvance(text)
-                > max(1.0, cell.width())
-            ):
-                font.setPixelSize(font.pixelSize() - 1)
-            painter.setFont(font)
-            painter.setPen(QColor("#FFFFFF"))
-            painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, text)
+            self._draw_pit_cell(painter, rect, row, colors)
         elif key == "best":
             # Só as letras desta célula: azul para a volta mais rápida
             # da categoria; nenhuma outra célula/piloto é pintado.
@@ -2124,13 +2406,15 @@ class StandingsWidget(QWidget):
             elif status == "pit":
                 text = "PIT"
                 background = QColor(
-                    "#FF54B8"
+                    self._fastest_status_color(colors)
                     if row.is_class_fastest and row.in_pits
                     else colors.get("pit", "#F97316")
                 )
                 foreground = QColor("#FFFFFF")
             elif status == "fastest":
-                background = QColor("#FF54B8")
+                # Cronômetro de volta mais rápida na cor conjunta
+                # (a mesma de GAR/DNF/DQ, separada da linha).
+                background = QColor(self._fastest_status_color(colors))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(background)
                 painter.drawRoundedRect(
@@ -2291,7 +2575,7 @@ class StandingsWidget(QWidget):
         height = max(1, int(height))
         if not self._finish_flag_loaded:
             self._finish_flag_loaded = True
-            candidate = PROJECT_ROOT / "images" / "Flags" / "bandeira_chegada.png"
+            candidate = PROJECT_ROOT / "images" / "flags" / "bandeira_chegada.png"
             if candidate.is_file():
                 source = QPixmap(str(candidate))
                 if not source.isNull():
@@ -2580,6 +2864,16 @@ class StandingsWidget(QWidget):
             enabled=self._enabled_columns(),
             exclude=exclude,
         )
+        badge_floor = self._badge_size() + 10.0
+        specs = [
+            (
+                key,
+                max(preferred, badge_floor) if key == "badge" else preferred,
+                minimum,
+                manual,
+            )
+            for key, preferred, minimum, manual in specs
+        ]
         self._layout_cache_view = self.view
         self._layout_cache_key = cache_key
         self._layout_cache_specs = specs
@@ -2660,6 +2954,7 @@ class StandingsWidget(QWidget):
             self._value("font_name"),
             self._value("font_size"),
             self._value("row_height"),
+            self._value("badge_size"),
             tuple(
                 self.config.get(key)
                 for key in (

@@ -52,6 +52,7 @@
   "show_badge": true,
   "use_badge_images": true,
   "badge_directory": "images/badge",
+  "badge_size": 56,
   "show_brand_logo": true,
   "show_car_number": true,
   "show_laps": false,
@@ -97,6 +98,7 @@
     "legend_background": "#000000",
     "row_background": "#1A1A1A",
     "player_background": "#B51B69",
+    "fastest_status_background": "#B51B69",
     "player_accent": "#FFD21F",
     "pit_row_background": "#27211A",
     "yellow_row_background": "#2A250B",
@@ -133,7 +135,11 @@
     "delta_gain": "#00FF88",
     "delta_loss": "#FF3B45",
     "relative_lapping_name": "#F04452",
-    "relative_lapped_name": "#268CFF"
+    "relative_lapped_name": "#268CFF",
+    "pit_background": "#D95B00",
+    "pit_stop_lap_background": "#123A8F",
+    "pit_stop_lap_text": "#FFD21F",
+    "pit_time_text": "#FFFFFF"
   },
   "relative_mode": true,
   "relative_cars_ahead": 5,
@@ -152,7 +158,7 @@
   "position_animation_enabled": true,
   "position_animation_seconds": 3,
   "show_pit_stop_lap": true,
-  "pit_alternate_seconds": 3.0,
   "pit_stop_lap_laps": 3,
+  "pit_stop_lap_width": 47.2,
   "pit_font_size": 22
 }

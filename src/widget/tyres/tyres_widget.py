@@ -1141,6 +1141,7 @@ class TyresWidget(QWidget):
         self._resize_start_global = QPoint()
         self._resize_start_width = 0
         self._resize_start_height = 0
+        self._press_geometry: tuple[int, int, int, int] | None = None
         self._responsive_scale = 1.0
         self._metrics_pending = False
         self._metrics_gate = StructuralGate()
@@ -1423,12 +1424,13 @@ class TyresWidget(QWidget):
         )
 
         self.setGeometry(*clamp_geometry(
-            x, y, width, max(100, self.height()),
+            x, y, width, max(1, int(screen_geometry.height() * float(size.get("height", 0.35)) * scale)),
             screen_geometry.left(), screen_geometry.top(),
             screen_geometry.width(), screen_geometry.height(),
             minimum_width=self.minimumWidth(), minimum_height=1,
         ))
         self._schedule_metrics()
+        QTimer.singleShot(0, self._fit_content)
 
     def update_telemetry(
         self,
@@ -1526,7 +1528,11 @@ class TyresWidget(QWidget):
             structural_signature(
                 self.width(),
                 self.config,
-                (not self.global_warning.isHidden(),),
+                (
+                    not self.global_warning.isHidden(),
+                    self.compound_label.text(),
+                    self.global_warning.text(),
+                ),
             )
         ):
             return
@@ -1734,7 +1740,9 @@ class TyresWidget(QWidget):
                 (f"CAR -888{suffix}", f"OPT -888{suffix}"),
                 tyre_width, 700),
             "compound": ((compound_text,), panel_width, 900),
-            "status": (("DETACHED",), tyre_width, 900),
+            "status": (
+                (self.global_warning.text() or "DETACHED", "DETACHED"),
+                panel_width, 900),
         }
 
         def fitted_size(
@@ -2057,6 +2065,12 @@ class TyresWidget(QWidget):
         self.selected.emit(
             self.widget_id
         )
+        # Clique sem arrastar nao pode mudar tamanho nem emitir
+        # geometria: era isso que fazia o Tyres crescer do nada
+        # ao clicar para mover (fit + geometria salva e reaplicada).
+        self._press_geometry = (
+            self.x(), self.y(), self.width(), self.height(),
+        )
 
         if self._resize_handle_rect().contains(
             event.position()
@@ -2143,9 +2157,14 @@ class TyresWidget(QWidget):
             event.ignore()
             return
 
-        changed = (
-            self._dragging
-            or self._resizing
+        press = self._press_geometry
+        self._press_geometry = None
+        changed = (self._dragging or self._resizing) and (
+            press is None
+            or abs(self.x() - press[0]) > 1
+            or abs(self.y() - press[1]) > 1
+            or abs(self.width() - press[2]) > 1
+            or abs(self.height() - press[3]) > 1
         )
         self._dragging = False
         self._resizing = False
