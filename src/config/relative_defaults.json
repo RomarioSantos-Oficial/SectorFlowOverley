@@ -135,6 +135,7 @@
     "relative_lapping_name": "#F04452",
     "relative_lapped_name": "#268CFF",
     "pit_background": "#D95B00",
+    "pit_stop_lap_background": "#123A8F",
     "pit_stop_lap_text": "#FFD21F",
     "pit_separator": "#FFFFFF",
     "pit_time_text": "#FFFFFF"

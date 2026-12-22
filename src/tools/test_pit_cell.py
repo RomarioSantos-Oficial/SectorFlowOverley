@@ -260,6 +260,7 @@ class PitCellTests(unittest.TestCase):
         self.assertNotIn("pit_alternate_seconds", widget)
         for key in (
             "pit_background",
+            "pit_stop_lap_background",
             "pit_stop_lap_text",
             "pit_separator",
             "pit_time_text",

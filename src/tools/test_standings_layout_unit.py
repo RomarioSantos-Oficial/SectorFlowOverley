@@ -176,6 +176,50 @@ class StandingsLayoutUnitTests(unittest.TestCase):
                 # Fundo da celula (fora das letras) na cor vinculada.
                 self.assertEqual(image.pixelColor(6, 15).name(), expected_color)
 
+    def test_pit_lap_background_differs_from_time_background(self) -> None:
+        # Fundo proprio da volta (L4) bem diferente do fundo do
+        # tempo, que fica como esta; os dois editaveis na aba Pit.
+        class PitWidgetProbe:
+            config = {
+                "colors": {
+                    "pit_background": "#D95B00",
+                    "pit_stop_lap_background": "#123A8F",
+                    "pit_stop_lap_text": "#FFD21F",
+                    "pit_separator": "#FFFFFF",
+                    "pit_time_text": "#FFFFFF",
+                }
+            }
+            _scale = 1.0
+            _draw_pit_cell = StandingsWidget._draw_pit_cell
+
+            def _section_font(self, _key, _size, _cell):
+                font = QFont()
+                font.setPixelSize(16)
+                return font
+
+        image = QImage(140, 34, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        StandingsWidget._draw_pit_cell(
+            PitWidgetProbe(),
+            painter,
+            QRectF(0.0, 0.0, 140.0, 34.0),
+            StandingRow(
+                pit_status_visible=True,
+                pit_stop_lap_text="L4",
+                pit_time_text="0:46",
+            ),
+            PitWidgetProbe.config["colors"],
+        )
+        painter.end()
+        names = {
+            image.pixelColor(x, y).name()
+            for x in range(image.width())
+            for y in range(image.height())
+        }
+        self.assertIn("#123a8f", names)
+        self.assertIn("#d95b00", names)
+
     def test_large_grids_use_adaptive_render_interval(self) -> None:
         self.assertEqual(
             StandingsWidget._adaptive_render_interval(0.20, 30),

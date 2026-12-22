@@ -369,6 +369,9 @@ STANDINGS_COLOR_DEFAULTS: dict[str, Any] = {
     # destacada, separador e tempo. GAR/DNF/DQ e volta mais rápida
     # no pit usam a cor vinculada do piloto (player_background).
     "pit_background": "#D95B00",
+    # Fundo proprio da volta (L4), bem diferente do fundo do tempo,
+    # para separar visualmente; editavel na aba Pit.
+    "pit_stop_lap_background": "#123A8F",
     "pit_stop_lap_text": "#FFD21F",
     "pit_separator": "#FFFFFF",
     "pit_time_text": "#FFFFFF",

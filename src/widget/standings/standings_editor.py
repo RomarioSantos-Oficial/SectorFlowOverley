@@ -353,6 +353,7 @@ class StandingsEditor(QDialog):
         form.addRow("Manter volta da parada por:", pit_stop_lap_laps)
         for key, label in (
             ("pit_background", "Fundo da célula de pit:"),
+            ("pit_stop_lap_background", "Fundo da volta da parada:"),
             ("pit_stop_lap_text", "Cor da volta da parada:"),
             ("pit_separator", "Cor do separador do pit:"),
             ("pit_time_text", "Cor do tempo de pit:"),

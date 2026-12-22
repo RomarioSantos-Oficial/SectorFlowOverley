@@ -1887,7 +1887,7 @@ class StandingsWidget(QWidget):
                 )
                 return
             background = QColor("#F4F4F4")
-            segments = [("FIN", QColor("#101010"))]
+            segments = [("FIN", QColor("#101010"), None)]
         elif label in {"GAR", "DNF", "DQ"}:
             # GAR/DNF/DQ da celula de pit na cor vinculada do
             # piloto: a mesma da linha dele, da faixa e do
@@ -1898,7 +1898,7 @@ class StandingsWidget(QWidget):
                 colors.get("player_background", "#B51B69")
             )
             segments = [
-                (label, QColor(colors.get("pit_time_text", "#FFFFFF")))
+                (label, QColor(colors.get("pit_time_text", "#FFFFFF")), None)
             ]
         else:
             # Volta mais rápida no pit mantém o fundo rosa com
@@ -1914,17 +1914,23 @@ class StandingsWidget(QWidget):
                     (
                         stop_text,
                         QColor(colors.get("pit_stop_lap_text", "#FFD21F")),
+                        # Fundo proprio da volta (L4), bem diferente
+                        # do fundo do tempo, que fica como esta.
+                        QColor(
+                            colors.get("pit_stop_lap_background", "#123A8F")
+                        ),
                     )
                 )
             if stop_text and time_text:
                 segments.append(
-                    ("|", QColor(colors.get("pit_separator", "#FFFFFF")))
+                    ("|", QColor(colors.get("pit_separator", "#FFFFFF")), None)
                 )
             if time_text:
                 segments.append(
                     (
                         time_text,
                         QColor(colors.get("pit_time_text", "#FFFFFF")),
+                        None,
                     )
                 )
         if not segments:
@@ -1938,13 +1944,23 @@ class StandingsWidget(QWidget):
         # tamanho uniforme das linhas.
         font = self._section_font("pit_font_size", 24.0, cell)
         horizontal_padding = max(2.0, 5.0 * self._scale)
-        available = max(1.0, cell.width() - 2.0 * horizontal_padding)
+        chip_pad = max(2.0, 3.0 * self._scale)
+        # O fundo proprio da volta entra na conta para nao encostar
+        # no separador nem sair da celula ao apertar a largura.
+        chip_extra = (
+            2.0 * chip_pad
+            if any(bg is not None for _t, _c, bg in segments)
+            else 0.0
+        )
+        available = max(
+            1.0, cell.width() - 2.0 * horizontal_padding - chip_extra
+        )
 
         def measured(candidate: QFont) -> tuple[list[float], float, float]:
             metrics = QFontMetrics(candidate)
             widths = [
                 float(metrics.horizontalAdvance(text))
-                for text, _color in segments
+                for text, _color, _bg in segments
             ]
             gap = (
                 max(2.0 * self._scale, candidate.pixelSize() * 0.22)
@@ -1959,7 +1975,20 @@ class StandingsWidget(QWidget):
             widths, gap, total = measured(font)
         painter.setFont(font)
         x = cell.center().x() - total / 2.0
-        for (text, color), width in zip(segments, widths):
+        for (text, color, segment_bg), width in zip(segments, widths):
+            if segment_bg is not None:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(segment_bg)
+                painter.drawRoundedRect(
+                    QRectF(
+                        x - chip_pad,
+                        cell.top() + 2.0 * self._scale,
+                        width + 2.0 * chip_pad,
+                        cell.height() - 4.0 * self._scale,
+                    ),
+                    BADGE_RADIUS * self._scale,
+                    BADGE_RADIUS * self._scale,
+                )
             painter.setPen(color)
             painter.drawText(
                 QRectF(x, cell.top(), width, cell.height()),
