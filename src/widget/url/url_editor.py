@@ -75,7 +75,7 @@ class UrlEditor(QDialog):
         self._status_provider = status_provider
         super().__init__(parent)
         self.config = deepcopy(config)
-        self.url_rows: dict[str, tuple[QLineEdit, QPushButton]] = {}
+        self.url_rows: dict[str, tuple[QLineEdit, QPushButton, QLineEdit, QPushButton]] = {}
         self.dashboard_line: QLineEdit | None = None
         self.dashboard_copy: QPushButton | None = None
         self.status_label: QLabel | None = None
@@ -363,8 +363,23 @@ class UrlEditor(QDialog):
             row_layout.setContentsMargins(0, 0, 0, 6)
             row_layout.addWidget(url_line, 1)
             row_layout.addWidget(copy_button)
-            widgets_form.addRow("Link:", row)
-            self.url_rows[key] = (url_line, copy_button)
+            widgets_form.addRow("Link rede:", row)
+            # Romario (2026-12-22): link local separado para OBS no
+            # mesmo PC (127.0.0.1, ate 120 quadros); o link de rede
+            # continua para celular/outro PC (ate 30).
+            local_line = QLineEdit()
+            local_line.setReadOnly(True)
+            local_copy = QPushButton(tr("Copiar link"))
+            local_copy.clicked.connect(
+                lambda _checked=False, current=key: self._copy_local_url(current)
+            )
+            local_row = QWidget()
+            local_layout = QHBoxLayout(local_row)
+            local_layout.setContentsMargins(0, 0, 0, 6)
+            local_layout.addWidget(local_line, 1)
+            local_layout.addWidget(local_copy)
+            widgets_form.addRow("Link local (OBS):", local_row)
+            self.url_rows[key] = (url_line, copy_button, local_line, local_copy)
         widgets_page.addWidget(group)
         widgets_page.addStretch(1)
 
@@ -607,11 +622,14 @@ class UrlEditor(QDialog):
             # IP atual e porta configurada, igual aos outros links:
             # mudou IP/porta, o link da protecao acompanha.
             self.privacy_link_line.setText(privacy_url(self.config, [host]))
-        for key, (line, button) in self.url_rows.items():
+        for key, (line, button, local_line, local_button) in self.url_rows.items():
             # Link direto de cada widget, com IP atual e porta
             # configurada, sempre copiavel para colar no
             # navegador/OBS sem navegar pelo painel.
             line.setText(widget_url(self.config, key, [host]))
+            local_line.setText(widget_url(self.config, key, ["127.0.0.1"]))
+            local_line.setEnabled(True)
+            local_button.setEnabled(True)
             active = key in selected
             line.setEnabled(True)
             button.setEnabled(True)
@@ -707,8 +725,14 @@ class UrlEditor(QDialog):
         if clipboard is not None:
             clipboard.setText(self.privacy_link_line.text())
 
+    def _copy_local_url(self, key: str) -> None:
+        _line, _button, local_line, _local_button = self.url_rows[key]
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(local_line.text())
+
     def _copy_url(self, key: str) -> None:
-        line, _button = self.url_rows[key]
+        line, _button, _local_line, _local_button = self.url_rows[key]
         clipboard = QApplication.clipboard()
         if clipboard is not None:
             clipboard.setText(line.text())
