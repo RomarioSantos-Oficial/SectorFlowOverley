@@ -500,6 +500,27 @@ class FlagsEditor(QDialog):
         )
         form.addRow("Largura da pista no radar:", track_width)
 
+        radar_size = QDoubleSpinBox()
+        radar_size.setRange(30.0, 100.0)
+        radar_size.setSingleStep(5.0)
+        radar_size.setSuffix(" %")
+        try:
+            radar_size_value = float(
+                self.config.get("radar_size_percent", 50.0)
+            )
+        except (TypeError, ValueError):
+            radar_size_value = 55.0
+        radar_size.setValue(radar_size_value)
+        radar_size.setToolTip(
+            "Tamanho do radar em relacao ao original. "
+            "50% deixa cerca de 30% da area e o cartao "
+            "cerca de 40% mais baixo."
+        )
+        radar_size.valueChanged.connect(
+            lambda value: self._set("radar_size_percent", value)
+        )
+        form.addRow("Tamanho do radar:", radar_size)
+
         labels = {
             "yellow_bg": "Fundo amarelo",
             "yellow_light": "Cápsulas amarelas",

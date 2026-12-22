@@ -266,7 +266,8 @@
       "simple_black_style": true,
       "show_flag_top_band": true,
       "show_player_marker": false,
-      "track_half_width_percent": 38
+      "track_half_width_percent": 38,
+      "radar_size_percent": 50
     },
     "weather": {
       "enabled": false,
@@ -1578,7 +1579,8 @@
       "simple_black_style": true,
       "show_flag_top_band": true,
       "show_player_marker": false,
-      "track_half_width_percent": 38
+      "track_half_width_percent": 38,
+      "radar_size_percent": 50
     },
     "weather": {
       "enabled": false,

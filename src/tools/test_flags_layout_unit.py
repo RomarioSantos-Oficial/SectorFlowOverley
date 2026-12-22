@@ -46,7 +46,9 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertEqual(widget.width(), 110)
         self.assertLessEqual(widget.main_layout.minimumSize().width(), 110)
         self.assertAlmostEqual(widget._responsive_scale, 110 / 420, places=3)
-        self.assertEqual(widget.yellow_radar.width(), 105)
+        # Radar reduzido: metade do tamanho linear (cerca de
+        # 30% da area), como a Joana pediu.
+        self.assertEqual(widget.yellow_radar.width(), 52)
         widget.close()
 
     def test_legacy_minimum_scale_does_not_restore_old_220_pixel_limit(self) -> None:
@@ -345,6 +347,7 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         self.assertIn("Faixa superior posição/categoria:", labels)
         self.assertIn("Mostrar seu carro no radar:", labels)
         self.assertIn("Largura da pista no radar:", labels)
+        self.assertIn("Tamanho do radar:", labels)
         self.assertIn("radar_background", editor.color_buttons)
         self.assertIn("radar_line", editor.color_buttons)
         self.assertIn("radar_text", editor.color_buttons)
@@ -380,7 +383,19 @@ class FlagsLayoutUnitTests(unittest.TestCase):
         widget._metrics_gate = type(widget._metrics_gate)()
         widget._apply_responsive_metrics()
         widget._fit_content()
-        self.assertEqual(widget.height(), widget.width())
+        # Sem quadrado forcado: com o radar reduzido o cartao
+        # fica cerca de 40% mais baixo que a largura.
+        self.assertLess(widget.height(), widget.width() * 0.75)
+        self.assertGreater(widget.height(), widget.width() * 0.45)
+        # Radar com cerca de 30% da area original (metade linear).
+        radar = widget.yellow_radar
+        scale = widget._responsive_scale
+        self.assertAlmostEqual(
+            radar.width() * radar.height()
+            / (400 * scale * 300 * scale),
+            0.50 * 0.50,
+            delta=0.03,
+        )
         self.assertFalse(widget.yellow_band_frame.isHidden())
         widget.close()
 

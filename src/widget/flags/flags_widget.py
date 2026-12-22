@@ -64,9 +64,12 @@ class RadarWidget(QWidget):
     """
     Radar idêntico ao desenho de referência, mas responsivo.
 
-    O tamanho base e 460x60, ocupando a largura do cartao. Ao
-    redimensionar o widget principal,
-    mapa, carros, linhas e textos diminuem/aumentam juntos.
+    Tamanho base 400x300, reduzido por padrao para cerca de
+    metade do tamanho linear (uns 30% da area), como a Joana
+    pediu: o radar estava gigante e vazio. O percentual e
+    editavel no editor ("Tamanho do radar"); carro, linhas
+    LS/RS, tracejado central e rotulos mantem o tamanho da
+    escala do cartao para continuar legiveis.
     """
 
     BASE_WIDTH = 400
@@ -91,6 +94,9 @@ class RadarWidget(QWidget):
         self.show_player_marker = False
         self.yellow_color = QColor("#FFEA00")
         self.blue_color = QColor("#1E88E5")
+        # Fracao do tamanho base do radar (0.50 = cerca de 30%
+        # da area original). Editavel no editor das Flags.
+        self.size_fraction = 0.50
         self.setSizePolicy(
             QSizePolicy.Policy.Fixed,
             QSizePolicy.Policy.Fixed,
@@ -105,12 +111,17 @@ class RadarWidget(QWidget):
             0.20,
             min(2.50, float(scale)),
         )
+        self._apply_fixed_size()
+        self.update()
+
+    def _apply_fixed_size(self) -> None:
         self.setFixedSize(
             max(
                 32,
                 round(
                     self.BASE_WIDTH
                     * self.ui_scale
+                    * self.size_fraction
                 ),
             ),
             max(
@@ -118,10 +129,10 @@ class RadarWidget(QWidget):
                 round(
                     self.BASE_HEIGHT
                     * self.ui_scale
+                    * self.size_fraction
                 ),
             ),
         )
-        self.update()
 
     def update_radar_data(
         self,
@@ -149,6 +160,12 @@ class RadarWidget(QWidget):
         )
         self.yellow_color = QColor(colors.get("yellow_bg", "#FFEA00"))
         self.blue_color = QColor(colors.get("blue_bg", "#1E88E5"))
+        try:
+            size_percent = float(config.get("radar_size_percent", 50.0))
+        except (TypeError, ValueError):
+            size_percent = 55.0
+        self.size_fraction = max(0.30, min(1.00, size_percent / 100.0))
+        self._apply_fixed_size()
         self.update()
 
     def lane_positions(self, width: float) -> tuple[float, float]:
@@ -195,10 +212,12 @@ class RadarWidget(QWidget):
             round(
                 self.BASE_WIDTH
                 * self.ui_scale
+                * self.size_fraction
             ),
             round(
                 self.BASE_HEIGHT
                 * self.ui_scale
+                * self.size_fraction
             ),
         )
 
@@ -244,11 +263,14 @@ class RadarWidget(QWidget):
         painter.setFont(font)
         painter.setPen(QPen(self.text_color))
         label_y = max(9.0 * scale, height * 0.16)
+        # Rotulos por dentro das linhas: com o radar reduzido,
+        # fora eles ficavam cortados ou atras do carro fora da
+        # pista.
         painter.drawText(
-            QPointF(max(2.0, left_lane - 20 * scale), label_y), "LS"
+            QPointF(left_lane + 4 * scale, label_y), "LS"
         )
         painter.drawText(
-            QPointF(min(width - 18 * scale, right_lane + 4 * scale), label_y),
+            QPointF(right_lane - 20 * scale, label_y),
             "RS",
         )
 
@@ -1902,13 +1924,13 @@ class FlagsWidget(QWidget):
         self._fitting = True
         self.main_layout.activate()
 
+        # Altura pelo conteudo, sem forcar o quadrado: com o
+        # radar reduzido, o cartao fica cerca de 40% mais baixo
+        # que o quadrado anterior, como a Joana pediu.
         desired = max(
             1,
             self.main_layout.sizeHint().height(),
         )
-        if self.yellow_ativa or self.blue_ativa:
-            # Proporcao quadrada, tamanho de uma bandeira.
-            desired = max(desired, self.width())
 
         if abs(
             self.height() - desired

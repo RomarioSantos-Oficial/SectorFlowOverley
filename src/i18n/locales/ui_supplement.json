@@ -264,7 +264,9 @@
     "Linhas LS/RS:": "LS/RS lines:",
     "Texto LS/RS:": "LS/RS text:",
     "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distance from the LS/RS lines to the middle of the radar. Higher makes the track wider.",
-    "Faixa superior posição/categoria:": "Top position/category band:"
+    "Faixa superior posição/categoria:": "Top position/category band:",
+    "Tamanho do radar:": "Radar size:",
+    "Tamanho do radar em relacao ao original. 55% deixa cerca de 30% da area e o cartao cerca de 40% mais baixo.": "Radar size relative to the original. 55% leaves about 30% of the area and the card about 40% shorter."
   },
   "es": {
     "Quantidade de previsões:": "Cantidad de previsiones:",
@@ -531,7 +533,9 @@
     "Linhas LS/RS:": "Líneas LS/RS:",
     "Texto LS/RS:": "Texto LS/RS:",
     "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distancia de las líneas LS/RS al centro del radar. Mayor hace la pista más ancha.",
-    "Faixa superior posição/categoria:": "Franja superior posición/categoría:"
+    "Faixa superior posição/categoria:": "Franja superior posición/categoría:",
+    "Tamanho do radar:": "Tamaño del radar:",
+    "Tamanho do radar em relacao ao original. 55% deixa cerca de 30% da area e o cartao cerca de 40% mais baixo.": "Tamaño del radar en relación con el original. 55% deja cerca del 30% del área y la tarjeta cerca de 40% más baja."
   },
   "fr": {
     "Quantidade de previsões:": "Nombre de prévisions :",
@@ -798,7 +802,9 @@
     "Linhas LS/RS:": "Lignes LS/RS :",
     "Texto LS/RS:": "Texte LS/RS :",
     "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distance des lignes LS/RS au centre du radar. Plus elle est grande, plus la piste est large.",
-    "Faixa superior posição/categoria:": "Bandeau supérieur position/catégorie :"
+    "Faixa superior posição/categoria:": "Bandeau supérieur position/catégorie :",
+    "Tamanho do radar:": "Taille du radar :",
+    "Tamanho do radar em relacao ao original. 55% deixa cerca de 30% da area e o cartao cerca de 40% mais baixo.": "Taille du radar par rapport à l’original. 55 % laisse environ 30 % de la surface et la carte environ 40 % plus basse."
   },
   "it": {
     "Quantidade de previsões:": "Numero di previsioni:",
@@ -1065,7 +1071,9 @@
     "Linhas LS/RS:": "Linee LS/RS:",
     "Texto LS/RS:": "Testo LS/RS:",
     "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Distanza delle linee LS/RS dal centro del radar. Maggiore rende la pista più larga.",
-    "Faixa superior posição/categoria:": "Fascia superiore posizione/categoria:"
+    "Faixa superior posição/categoria:": "Fascia superiore posizione/categoria:",
+    "Tamanho do radar:": "Dimensione del radar:",
+    "Tamanho do radar em relacao ao original. 55% deixa cerca de 30% da area e o cartao cerca de 40% mais baixo.": "Dimensione del radar rispetto all’originale. 55% lascia circa il 30% dell’area e la scheda circa 40% più bassa."
   },
   "de": {
     "Quantidade de previsões:": "Anzahl der Vorhersagen:",
@@ -1332,7 +1340,9 @@
     "Linhas LS/RS:": "LS/RS-Linien:",
     "Texto LS/RS:": "LS/RS-Text:",
     "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Abstand der LS/RS-Linien zur Radarmitte. Größer macht die Strecke breiter.",
-    "Faixa superior posição/categoria:": "Obere Positions-/Kategorie-Leiste:"
+    "Faixa superior posição/categoria:": "Obere Positions-/Kategorie-Leiste:",
+    "Tamanho do radar:": "Radargröße:",
+    "Tamanho do radar em relacao ao original. 55% deixa cerca de 30% da area e o cartao cerca de 40% mais baixo.": "Radargröße im Verhältnis zum Original. 55 % lassen etwa 30 % der Fläche und die Karte etwa 40 % niedriger."
   },
   "pl": {
     "Quantidade de previsões:": "Liczba prognoz:",
@@ -1599,7 +1609,9 @@
     "Linhas LS/RS:": "Linie LS/RS:",
     "Texto LS/RS:": "Tekst LS/RS:",
     "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "Odległość linii LS/RS od środka radaru. Większa poszerza tor.",
-    "Faixa superior posição/categoria:": "Górny pasek pozycji/kategorii:"
+    "Faixa superior posição/categoria:": "Górny pasek pozycji/kategorii:",
+    "Tamanho do radar:": "Rozmiar radaru:",
+    "Tamanho do radar em relacao ao original. 55% deixa cerca de 30% da area e o cartao cerca de 40% mais baixo.": "Rozmiar radaru względem oryginału. 55% zostawia około 30% powierzchni, a karta jest około 40% niższa."
   },
   "ko": {
     "Quantidade de previsões:": "예보 개수:",
@@ -1866,7 +1878,9 @@
     "Linhas LS/RS:": "LS/RS 선:",
     "Texto LS/RS:": "LS/RS 텍스트:",
     "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "LS/RS 선에서 레이더 중앙까지의 거리입니다. 클수록 트랙이 넓어집니다.",
-    "Faixa superior posição/categoria:": "상단 순위/카테고리 띠:"
+    "Faixa superior posição/categoria:": "상단 순위/카테고리 띠:",
+    "Tamanho do radar:": "레이더 크기:",
+    "Tamanho do radar em relacao ao original. 55% deixa cerca de 30% da area e o cartao cerca de 40% mais baixo.": "원본 대비 레이더 크기. 55%는 면적의 약 30%를 남기고 카드는 약 40% 낮아집니다."
   },
   "zh_CN": {
     "Quantidade de previsões:": "预报数量：",
@@ -2133,6 +2147,8 @@
     "Linhas LS/RS:": "LS/RS 线条：",
     "Texto LS/RS:": "LS/RS 文字：",
     "Distância das linhas LS/RS até o meio do radar. Maior deixa a pista mais larga.": "LS/RS 线条到雷达中心的距离。数值越大，赛道越宽。",
-    "Faixa superior posição/categoria:": "顶部名次/组别横条："
+    "Faixa superior posição/categoria:": "顶部名次/组别横条：",
+    "Tamanho do radar:": "雷达大小：",
+    "Tamanho do radar em relacao ao original. 55% deixa cerca de 30% da area e o cartao cerca de 40% mais baixo.": "雷达相对于原始大小的尺寸。55% 约保留 30% 面积，卡片约降低 40%。"
   }
 }
