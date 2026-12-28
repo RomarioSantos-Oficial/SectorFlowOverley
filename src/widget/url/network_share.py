@@ -773,11 +773,15 @@ def player_driving_evidence(session: Any) -> bool:
         return False
     if getattr(session, "in_control_of_vehicle", None) is True:
         return True
+    driver = _player_driver(session)
     if getattr(session, "in_control_of_vehicle", None) is False:
         # Endurance: sem o controle, a velocidade e do colega de
-        # equipe no carro, nao de quem assiste pelo monitor.
-        return False
-    driver = _player_driver(session)
+        # equipe no carro, nao de quem assiste pelo monitor. Excecao:
+        # sinal de garagem preso (in_garage=True com o carro em
+        # movimento) e contraditorio; a velocidade vence, senao a
+        # protecao fica presa na tela dirigindo (print da Joana).
+        if not (driver is not None and getattr(driver, "in_garage", False)):
+            return False
     speeds = [
         _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
         _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
@@ -949,6 +953,13 @@ def privacy_diagnostic_text(status: dict[str, Any], link: str = "") -> str:
     return "\n".join(lines)
 
 
+def _application_location(session: Any) -> int:
+    try:
+        return int(getattr(session, "application_location", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def explicit_garage_identified(session: Any) -> bool:
     """Garagem/monitor afirmados pela fonte, sem inferencia.
 
@@ -995,12 +1006,17 @@ def privacy_status_reason(
         _number(getattr(driver, "speed_kmh", 0.0)) if driver else 0.0,
         _number(getattr(getattr(session, "player", None), "speed_kmh", 0.0)),
     ]
+    monitor_explicit = (
+        getattr(session, "in_monitor", None) is True
+        or _application_location(session) == 2
+    )
     if (
-        explicit_garage_identified(session)
+        monitor_explicit
         and getattr(session, "in_control_of_vehicle", None) is False
     ):
-        # Endurance assistindo o colega: monitor/garagem explicitos
-        # vencem a velocidade do carro da equipe.
+        # Endurance assistindo o colega: monitor explicito vence a
+        # velocidade do carro da equipe. Ja in_garage do piloto com
+        # o carro em movimento e sinal preso: velocidade vence.
         return "active_garage"
     if max(speeds) > 5.0:
         return "driving"
