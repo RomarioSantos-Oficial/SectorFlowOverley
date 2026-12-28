@@ -234,8 +234,9 @@ para 90 Nm, barra dianteira 1 clique mais macia, toe dianteiro
 - Não baixar setups de terceiros sem o piloto pedir; enviar os dele
   para onde ele mandar (ex.: Discord), sempre no tópico da
   pista/layout certo, com crédito de quem fez.
-- Setup de marca paga (Coach Dave, HYMO etc.) não é do piloto: não
-  redistribuir como se fosse.
+- Setup de marca paga (Coach Dave, HYMO etc.) pode ser usado como
+  base e alterado pelo piloto que o comprou; só não se redistribui
+  o original sem alteração como se fosse próprio.
 - Pesquisar o carro/pista quando for novo (comportamento conhecido,
   pacote aero, guias), mas o valor final sai do arquivo do piloto +
   sintoma dele.
@@ -288,6 +289,12 @@ não invente etapa que não fez.
 - Se não houver base daquele carro: parar, avisar e pedir para o
   piloto salvar o setup padrão na garagem uma vez. **Nunca inventar
   um `.svm` do zero.**
+- **Qualquer setup pode servir de base** para o ajuste do piloto:
+  padrão do jogo, gratuito ou pago. Quem comprou um setup pago pode
+  alterá-lo para o seu uso; ao refazer e ajustar, o resultado é um
+  setup novo do piloto, não o original. O que não se faz é
+  redistribuir o arquivo pago original, sem alteração, como se fosse
+  próprio.
 
 ### Passo 3 — Ler e registrar a base
 - Ler o arquivo inteiro: carro/categoria, asa, barras, toe, camber,
@@ -302,8 +309,8 @@ não invente etapa que não fez.
   (retas, zebras, desgaste, curvas que definem o tempo), guias de
   setup do LMU e mudanças recentes do jogo (BoP, modelo de pneu).
 - Usar a pesquisa para **entender**, não para copiar: o valor final
-  sai do arquivo do piloto + sintoma dele. Setup pago de terceiro
-  nunca é copiado nem redistribuído.
+  sai do arquivo do piloto + sintoma dele. Setup pago de terceiro pode ser base de
+  ajuste do piloto que o comprou; o original não se redistribui.
 - Se a pesquisa contradisser o arquivo do piloto, vale o arquivo e
   o teste dele. Registrar a dúvida para o teste A/B decidir.
 
@@ -370,8 +377,9 @@ não invente etapa que não fez.
    virtual 100% onde houver, combustível em litros.
 6. Ajuste em setup feito = editar a mesma versão.
 7. Nada de janela roubando o foco do jogo enquanto o piloto dirige.
-8. Setup de terceiro/marca paga não se copia nem se redistribui
-   como próprio.
+8. Qualquer setup (grátis ou pago) pode ser base de ajuste do
+   piloto; o arquivo pago original, sem alteração, não se
+   redistribui como próprio.
 9. Crédito sempre: quem fez, para quem, em qual pista/layout.
 10. Se não sabe, diz que não sabe e pesquisa — nunca chuta valor.
 
