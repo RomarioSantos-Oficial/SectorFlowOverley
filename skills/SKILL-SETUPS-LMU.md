@@ -144,7 +144,7 @@ Não resolver curva rápida só com mecânica, nem curva lenta só com asa.
 
 ## 7. Formato de entrega (obrigatório)
 
-Toda entrega vem em **8 arquivos**:
+Toda entrega vem em **7 arquivos**:
 
 | Arquivo | Para quê |
 |---|---|
@@ -154,7 +154,6 @@ Toda entrega vem em **8 arquivos**:
 | `_Safe_Qualy` | Qualy da Safe |
 | `_Sport_Qualy` | Qualy da Sport |
 | `_Agressiva_Qualy` | Qualy da Agressiva |
-| `_Treino` | Base Sport, 18–20 L, treino de 5–10 min |
 | `_Safe_Chuva` | Pneus de chuva, mais asa, TC alto, molas macias |
 
 ### Nome do arquivo
@@ -168,7 +167,7 @@ O sufixo da tocada vai **no final** do nome.
 ### Regras de combustível, energia e pneus
 - Combustível sempre calculado **em litros**, conforme o tanque do
   carro (ler `FuelCapacitySetting` e a proporção `FuelSetting`).
-- **Treino:** 18–20 L conforme carro/categoria.
+- Não criar setup de treino (`_Treino`): o piloto usa o Sport/Qualy para treinar.
 - **Qualy:** combustível para **3 voltas** daquela pista/categoria
   (ex.: Lexus em Le Mans = 0,26 ≈ 26 L). Nunca deixar curto demais.
   Dutos de freio 1 clique mais fechados para aquecer o pneu mais
@@ -199,7 +198,7 @@ para 90 Nm, barra dianteira 1 clique mais macia, toe dianteiro
 - Nomear versão, tocada, pista/layout e carro.
 - Listar as mudanças reais com valores (antes → depois).
 - Qualy: dizer combustível/energia e dutos de freio.
-- Treino/Chuva: dizer litros e pneu de chuva.
+- Chuva: dizer pneu de chuva.
 
 ## 9. Versionamento e edição
 
@@ -326,8 +325,8 @@ não invente etapa que não fez.
   garagem.
 
 ### Passo 7 — Gerar os 8 arquivos
-- Safe, Sport, Agressiva, Qualy de cada uma, Treino (18–20 L) e
-  Safe Chuva (pneu de chuva), conforme a seção 7.
+- Safe, Sport, Agressiva, Qualy de cada uma e Safe Chuva
+  (pneu de chuva), conforme a seção 7. Sem setup de treino.
 - Combustível em litros, energia virtual 100% onde houver, pneus
   novos, Qualy para 3 voltas.
 - Escrever a descrição completa nas `Notes=` de **cada** arquivo
@@ -367,7 +366,7 @@ não invente etapa que não fez.
 3. Número que o piloto vai usar é conferido no arquivo/fonte antes
    de ser dito. Errou, corrige na hora, mostrando a prova.
 4. O que o piloto disse que está bom não se mexe.
-5. Toda entrega: 8 arquivos, Notes completas, pneu novo, energia
+5. Toda entrega: 7 arquivos (sem `_Treino`), Notes completas, pneu novo, energia
    virtual 100% onde houver, combustível em litros.
 6. Ajuste em setup feito = editar a mesma versão.
 7. Nada de janela roubando o foco do jogo enquanto o piloto dirige.
