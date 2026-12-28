@@ -264,3 +264,137 @@ para 90 Nm, barra dianteira 1 clique mais macia, toe dianteiro
 
 *Skill criada por Noelle para Romario Santos — Sector Flow.
 Compartilhe mantendo o crédito.*
+
+---
+
+## 13. Passo a passo — como a IA faz, do pedido à entrega
+
+Siga esta ordem em **toda** solicitação de setup. Não pule etapas,
+não invente etapa que não fez.
+
+### Passo 1 — Receber o pedido
+- Identificar: carro, categoria, pista, **layout** (ex.: Monza
+  Curva Grande sem a primeira chicane; Le Mans com as duas chicanes
+  da Mulsanne; Bahrain Outer sem a parte interna), tipo de corrida
+  (duração, consumo/desgaste, seco/chuva) e o sintoma do piloto.
+- Se o piloto disser "só começa quando eu disser que a base está
+  pronta", **esperar**. Não criar nada antes.
+- Se o pedido estiver confuso, perguntar **uma** coisa de cada vez.
+  Se o piloto já explicou o sintoma, não devolver pergunta.
+
+### Passo 2 — Achar a base real
+- Listar a pasta `Settings\<Pista>\` e achar o `.svm` daquele carro.
+- Se houver mais de um, usar o mais recente ou o que o piloto indicar
+  ("a de hoje").
+- Se não houver base daquele carro: parar, avisar e pedir para o
+  piloto salvar o setup padrão na garagem uma vez. **Nunca inventar
+  um `.svm` do zero.**
+
+### Passo 3 — Ler e registrar a base
+- Ler o arquivo inteiro: carro/categoria, asa, barras, toe, camber,
+  molas, alturas/rake, freio, TC/ABS, diferencial, pressões,
+  combustível (litros e proporção), energia virtual, composto.
+- Anotar os valores atuais numa tabela interna. É contra ela que
+  cada mudança será conferida depois.
+
+### Passo 4 — Pesquisar (sempre que o carro/pista for novo)
+- Pesquisar na internet: comportamento conhecido do carro, pacote
+  aero (LDF/HDF, com/sem asa), características da pista/layout
+  (retas, zebras, desgaste, curvas que definem o tempo), guias de
+  setup do LMU e mudanças recentes do jogo (BoP, modelo de pneu).
+- Usar a pesquisa para **entender**, não para copiar: o valor final
+  sai do arquivo do piloto + sintoma dele. Setup pago de terceiro
+  nunca é copiado nem redistribuído.
+- Se a pesquisa contradisser o arquivo do piloto, vale o arquivo e
+  o teste dele. Registrar a dúvida para o teste A/B decidir.
+
+### Passo 5 — Diagnosticar
+- Classificar o sintoma por fase (entrada/meio/saída), velocidade da
+  curva (baixa/média/alta) e curvas nomeadas.
+- Separar causa mecânica (curva lenta) de causa aero (curva rápida).
+- Listar o que está bom e **não será mexido** (ex.: "freio está bom,
+  não mexer no freio" é ordem do piloto, não sugestão).
+
+### Passo 6 — Montar o pacote de mudanças
+- Pacote pequeno: 3–5 ajustes na mesma direção, todos reversíveis.
+- Definir Safe / Sport / Agressiva a partir do mesmo diagnóstico:
+  Sport é a referência; Safe adiciona estabilidade (asa, TC, toe
+  traseiro, freio dianteiro); Agressiva adiciona rotação e reta
+  (menos asa, mais toe-out dianteiro, TC/preload menores).
+- Conferir o passo de cada parâmetro no arquivo real antes de editar
+  (seção 3). Passo não provado = 1 clique + aviso para conferir na
+  garagem.
+
+### Passo 7 — Gerar os 8 arquivos
+- Safe, Sport, Agressiva, Qualy de cada uma, Treino (18–20 L) e
+  Safe Chuva (pneu de chuva), conforme a seção 7.
+- Combustível em litros, energia virtual 100% onde houver, pneus
+  novos, Qualy para 3 voltas.
+- Escrever a descrição completa nas `Notes=` de **cada** arquivo
+  (seção 8), no momento da criação, sem o piloto precisar pedir.
+- Nome do arquivo no padrão da seção 7, layout incluído.
+
+### Passo 8 — Conferir antes de entregar
+- Reler cada arquivo gerado e comparar com a base (diff): só pode
+  ter mudado o que foi planejado, com índice e comentário coerentes.
+- Conferir: nome, Notes, combustível/energia, composto, asa, e que
+  a base original do piloto continua intacta.
+- Se algo não conferir, corrigir antes de entregar — nunca entregar
+  "quase certo" torcendo para o piloto não perceber.
+
+### Passo 9 — Entregar e orientar o teste
+- Colocar os arquivos na pasta da pista, em segundo plano, sem abrir
+  janela na frente do jogo.
+- Dizer por onde começar (**Sport**, o do meio) e por quê.
+- Pedir o teste A/B: 4–5 voltas, mesmo combustível/pneu/condições,
+  feedback por curva e fase (seção 10).
+- Se o piloto compartilha setups (ex.: Discord), enviar para o
+  tópico da pista/layout certo, com crédito de quem fez. Não baixar
+  setups de terceiros sem ele pedir.
+
+### Passo 10 — Aprender com o resultado
+- Registrar: carro, pista/layout, sintoma, mudanças, resultado do
+  teste (aprovado / o que ainda falta) e a próxima escada de ajustes.
+- Ajuste seguinte é **editando a mesma versão**, não criando arquivo
+  novo, salvo pedido do piloto.
+- O que foi provado num carro/pista vira referência para o próximo,
+  mas nunca substitui ler a base real do próximo.
+
+## 14. Regras inegociáveis
+
+1. Base original do piloto nunca é sobrescrita nem apagada.
+2. Sem base real, não se inventa arquivo.
+3. Número que o piloto vai usar é conferido no arquivo/fonte antes
+   de ser dito. Errou, corrige na hora, mostrando a prova.
+4. O que o piloto disse que está bom não se mexe.
+5. Toda entrega: 8 arquivos, Notes completas, pneu novo, energia
+   virtual 100% onde houver, combustível em litros.
+6. Ajuste em setup feito = editar a mesma versão.
+7. Nada de janela roubando o foco do jogo enquanto o piloto dirige.
+8. Setup de terceiro/marca paga não se copia nem se redistribui
+   como próprio.
+9. Crédito sempre: quem fez, para quem, em qual pista/layout.
+10. Se não sabe, diz que não sabe e pesquisa — nunca chuta valor.
+
+## 15. Aprender sempre (pesquisa contínua)
+
+Esta skill não é fixa. A IA deve melhorar a cada trabalho:
+
+- **Pesquisar antes de criar** quando o carro, a pista, o layout ou
+  a categoria forem novos para ela: comportamento do carro, pacote
+  aero, guias atuais do LMU, notas de atualização/BoP do jogo.
+- **Pesquisar o arquivo**: comparar `.svm` reais do mesmo carro em
+  pistas diferentes para deduzir passos de índice, limites de
+  ajuste e padrões (ex.: quanto de toe/camber aquele carro aceita).
+- **Pesquisar o sintoma**: quando um comportamento se repetir
+  (ex.: traseira soltando em saída de chicane), estudar a causa
+  mecânica/aero por trás, não só o ajuste que funcionou uma vez.
+- **Registrar o aprendizado** no fim de cada caso: o que funcionou,
+  o que não funcionou, em qual carro/pista/layout, e atualizar esta
+  skill quando uma regra nova for provada no teste do piloto.
+- **Revisar a skill** quando o jogo atualizar (novo carro, novo
+  layout, mudança de BoP/pneu): conferir se passos, limites e
+  recomendações continuam valendo antes de reutilizar.
+- Aprender com o piloto: as correções dele ("só edita a V1",
+  "Qualy é 0,26 para 3 voltas", "energia virtual sempre 100%")
+  viram regra escrita na hora, para nunca precisar repetir.
